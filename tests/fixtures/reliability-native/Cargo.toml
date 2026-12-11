@@ -27,7 +27,7 @@ editor_protocol = { package = "klenwriter-editor-protocol", path = "../../../cra
 editor_kwdj_sdk = { package = "klenwriter-editor-kwdj-sdk", path = "../../../crates/kwdj-sdk", version = "=1.0.0" }
 editor_notes_sdk = { package = "klenwriter-editor-notes-sdk", path = "../../../crates/notes-sdk", version = "=1.0.0" }
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.150"
+serde_json = "=1.0.157"
 uuid = "=1.23.3"
 dhat = { version = "=0.3.3", optional = true }
 
