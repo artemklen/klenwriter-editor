@@ -202,9 +202,9 @@ pub(crate) fn default_registry(version: KwdjProfileVersion) -> Arc<FrozenRegistr
     }))
 }
 
-impl editor_registry::RegistryProfile for crate::KwdjProfile<'_> {
+impl<const SDK: bool> editor_registry::RegistryProfile for crate::ProfileWithCommands<'_, SDK> {
     fn registry(&self) -> &FrozenRegistry {
-        crate::KwdjProfile::registry(self)
+        self.registry()
     }
 }
 

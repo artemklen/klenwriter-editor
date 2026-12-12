@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! ID-free clipboard values and native, bounded range/fragment policies.
-use super::{block, inline};
+use super::{KwdjIntent, block, inline};
 use crate::{
-    KwdjError, KwdjErrorCode, KwdjProfile, Profile, model,
+    KwdjError, KwdjErrorCode, KwdjProfileVersion, Profile, ProfileWithCommands, model,
+    table_captions::{self, TableCaption},
     table_geometry::{TableSelection, rectangle_cells, table_selection},
 };
 use editor_core::{
@@ -294,9 +295,62 @@ pub fn decode_fragment(json: &str) -> Result<Fragment, KwdjError> {
     serde_json::from_str(json).map_err(|_| error(KwdjErrorCode::InvalidJson))
 }
 
-fn preflight(
+/// SDK2 owns the extra fields as part of this one decoded command. A native
+/// Fragment remains constructible without any additional Rust fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SdkIntent<I> {
+    pub(super) intent: KwdjIntent<I>,
+    pub(super) captions: Vec<TableCaption>,
+}
+
+impl<I> From<KwdjIntent<I>> for SdkIntent<I> {
+    fn from(intent: KwdjIntent<I>) -> Self {
+        Self {
+            intent,
+            captions: Vec::new(),
+        }
+    }
+}
+
+pub fn decode_insert<I>(
+    version: KwdjProfileVersion,
+    json: &str,
+) -> Result<SdkIntent<I>, KwdjError> {
+    // Preserve the bounded, closed 1.0 path. Retry only a shape mismatch
+    // after the byte, depth and value limits have already been checked.
+    let original = match decode_fragment(json) {
+        Ok(fragment) => return Ok(KwdjIntent::InsertFragment { fragment }.into()),
+        Err(e) if version == KwdjProfileVersion::V1_1 && e.code == KwdjErrorCode::InvalidJson => e,
+        Err(e) => return Err(e),
+    };
+    // Value would silently collapse duplicate keys (including escaped keys).
+    editor_registry::preflight_json(
+        json.as_bytes(),
+        editor_registry::JsonLimits {
+            bytes: FRAGMENT_BYTES as u64,
+            depth: 96,
+            values: 131_072,
+        },
+        &mut WorkMeter::for_admission_cache(editor_core::transaction::ADMISSION_CACHE_WORK_LIMITS),
+    )
+    .map_err(|_| error(KwdjErrorCode::InvalidJson))?;
+    let mut value: serde_json::Value =
+        serde_json::from_str(json).map_err(|_| error(KwdjErrorCode::InvalidJson))?;
+    let captions = table_captions::take_captions(&mut value)?;
+    if captions.is_empty() {
+        return Err(original);
+    }
+    crate::scan_known_types(&value["content"], "/content")?;
+    let fragment = serde_json::from_value(value).map_err(|_| original)?;
+    Ok(SdkIntent {
+        intent: KwdjIntent::InsertFragment { fragment },
+        captions,
+    })
+}
+
+fn preflight<const SDK: bool>(
     fragment: &Fragment,
-    profile: &KwdjProfile<'_>,
+    profile: &ProfileWithCommands<'_, SDK>,
     mode: Profile,
     work: &mut WorkMeter,
 ) -> Result<(), KwdjError> {
@@ -334,12 +388,12 @@ fn preflight(
     {
         return Err(unsupported());
     }
-    fn walk(
+    fn walk<const SDK: bool>(
         nodes: &[model::Node],
         depth: usize,
         count: &mut usize,
         total: &mut usize,
-        p: &KwdjProfile<'_>,
+        p: &ProfileWithCommands<'_, SDK>,
         w: &mut WorkMeter,
     ) -> Result<(), KwdjError> {
         if nodes.is_empty() {
@@ -664,27 +718,48 @@ pub fn extract_for<V: CandidateRead>(
             children: roots,
         }];
     }
-    let mut content = Vec::new();
     bytes(work, (FRAGMENT_BYTES - budget.bytes).saturating_mul(12))?;
-    for node in roots {
-        let value = crate::core_bridge::encode_node(&node, "/content")?;
-        let n = serde_json::from_value(value).map_err(|_| invalid())?;
-        content.push(n);
-    }
-    let fragment = Fragment {
+    let mut wire = serde_json::to_value(Fragment {
         format_id: FRAGMENT_FORMAT.into(),
         source_profile: SourceProfile::for_version(version),
         mode,
         kind,
-        content,
+        content: Vec::new(),
         open_start,
         open_end,
+    })
+    .map_err(|_| invalid())?;
+    wire["content"] = serde_json::Value::Array(
+        roots
+            .iter()
+            .map(|node| crate::core_bridge::encode_node(node, "/content"))
+            .collect::<Result<_, _>>()?,
+    );
+    let captions = match version {
+        KwdjProfileVersion::V1_0 => Vec::new(),
+        KwdjProfileVersion::V1_1 => table_captions::take_captions(&mut wire)?,
     };
-    let length = encoded_len(&fragment, (max_bytes as usize).min(FRAGMENT_BYTES))?;
+    let fragment: Fragment = serde_json::from_value(wire).map_err(|_| invalid())?;
+    let limit = (max_bytes as usize).min(FRAGMENT_BYTES);
+    let json = if captions.is_empty() {
+        encode_fragment(&fragment, limit, work)?
+    } else {
+        let mut value = serde_json::to_value(fragment).map_err(|_| invalid())?;
+        table_captions::restore_json(&mut value, &captions);
+        encode_fragment(&value, limit, work)?
+    };
+    Ok((json, empty))
+}
+
+fn encode_fragment(
+    value: &impl Serialize,
+    limit: usize,
+    work: &mut WorkMeter,
+) -> Result<String, KwdjError> {
+    let length = encoded_len(value, limit)?;
     unit(work, length)?;
     bytes(work, length)?;
-    let json = serde_json::to_string(&fragment).map_err(|_| invalid())?;
-    Ok((json, empty))
+    serde_json::to_string(value).map_err(|_| invalid())
 }
 
 fn map_position<I: Copy>(p: Position<I>) -> Position<LocalRef<I>> {
@@ -915,12 +990,13 @@ fn inline_across<V: CandidateRead>(
     set_caret(plan, caret)
 }
 
-pub(super) fn prepare<V: CandidateRead>(
-    profile: &KwdjProfile<'_>,
+pub(super) fn prepare<V: CandidateRead, const SDK: bool>(
+    profile: &ProfileWithCommands<'_, SDK>,
     mode: Profile,
     view: &V,
     state: CommandState<'_, V::Id>,
     fragment: &Fragment,
+    captions: &[TableCaption],
     plan: &mut PlanBuilder<'_, V::Id>,
 ) -> Result<CommandPresentation, KwdjError> {
     preflight(fragment, profile, mode, plan.work())?;
@@ -930,7 +1006,23 @@ pub(super) fn prepare<V: CandidateRead>(
         .ok_or_else(|| error(KwdjErrorCode::CommandSelectionRequired))?;
     // Conservatively account the full conversion's strings/metadata before the
     // codec allocates owned generic nodes. No selected/document snapshot exists.
-    let length = encoded_len(fragment, FRAGMENT_BYTES)?;
+    let mut length = encoded_len(fragment, FRAGMENT_BYTES)?;
+    for caption in captions {
+        if profile.version() != KwdjProfileVersion::V1_1 {
+            return Err(error(KwdjErrorCode::InvalidEnvelope));
+        }
+        crate::validate::check_attribute(
+            &caption.text,
+            &caption.path(),
+            profile.limits().authored_attribute_bytes,
+        )?;
+        // Include escaped strings and the enclosing field in the same byte
+        // and work budgets as the rest of the serialized fragment.
+        length += r#","attrs":{"caption":}"#.len() + encoded_len(&caption.text, FRAGMENT_BYTES)?;
+        if length > FRAGMENT_BYTES {
+            return Err(error(KwdjErrorCode::ResourceLimitExceeded));
+        }
+    }
     bytes(plan.work(), length.saturating_mul(6))?;
     unit(plan.work(), length)?;
     let mut roots: Vec<Node> = fragment
@@ -938,6 +1030,7 @@ pub(super) fn prepare<V: CandidateRead>(
         .iter()
         .map(crate::core_bridge::convert_node)
         .collect();
+    crate::core_bridge::restore_table_captions(&mut roots, captions).ok_or_else(invalid)?;
     let native_context = context(mode, view, selection, plan.work())?;
     let verse_target = native_context.insertion_context == InsertionContext::Verse;
     let verse_wrapper = verse_target && roots.len() == 1 && local(&roots[0].type_id) == "verse";

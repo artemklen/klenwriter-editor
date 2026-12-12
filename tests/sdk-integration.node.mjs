@@ -1489,6 +1489,54 @@ test('OSR-144 packaged SDK2 refuses poetry-only admission and paste atomically i
 
 const osr186InsertFragment = 'org.klenwriter.kwdj/command/insert-fragment';
 const osr186Payload = fragment => ({ kind: 'insert_fragment', fragment_json: JSON.stringify(fragment) });
+test('OSR-305 packaged SDK2 preserves each table caption state on copy and paste', async t => {
+  const wasm = readFileSync(new URL('../packages/wasm/dist/editor_wasm_bg.wasm', import.meta.url));
+  const module = await loadSdkV2({ wasm: new Uint8Array(wasm) });
+  const baseline = counts(module);
+  const sourceProfile = {
+    profile_id: 'org.klenwriter.kwdj', profile_version: '1.1.0', codec_id: 'org.klenwriter.kwdj/json', wire_version: 1,
+  };
+  const options = {
+    abi: 'editor-sdk/2', build_id: module.manifest.build_id, admission: 'validate', access: 'editable',
+    profile: { ...sourceProfile, extensions: [{ id: 'org.klenwriter.kwdj/base', version: '1.1.0' }] },
+    registry_json: readFileSync(new URL('../packages/kwdj/dist/registry-1.1.json', import.meta.url), 'utf8'),
+    profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+  };
+  async function withSelectedBlock(input, run) {
+    const editor = createEditor({ input: new TextEncoder().encode(input), options, loader: async () => module });
+    try {
+      accepted(await editor.ready);
+      assert.equal(canonical(editor), input);
+      const parent = state(editor).root;
+      osr185Select(editor, osr185Gap(parent, 0), osr185Gap(parent, 1));
+      run(editor);
+    } finally {
+      accepted(await settled(editor.destroy()));
+      assert.deepEqual(counts(module), baseline);
+    }
+  }
+
+  for (const caption of [undefined, '', 'Island']) {
+    const table = { type: 'table', content: [{ type: 'table_row', content: [
+      { type: 'table_cell', content: document('Cell').content },
+    ] }] };
+    if (caption !== undefined) table.attrs = { caption };
+    const source = { schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content: [table] };
+    const fragment = {
+      format_id: 'org.klenwriter.kwdj/clipboard-fragment/1', source_profile: sourceProfile,
+      mode: 'prose', kind: 'blocks', content: [table], open_start: false, open_end: false,
+    };
+    const label = JSON.stringify(caption) ?? 'absent';
+    await t.test(`extract caption ${label}`, () => withSelectedBlock(osr185Bytes(source), editor => {
+      assert.deepEqual(osr186Capture(editor, 'blocks', [table]), fragment);
+    }));
+    const target = osr185Bytes(document('Replace'));
+    await t.test(`insert caption ${label}`, () => withSelectedBlock(target, editor => {
+      osr186PasteAndUndo(editor, fragment, source, target);
+    }));
+  }
+});
+
 test('OSR-210 packaged SDK2 pastes cell text and the actual selected table rectangle', async t => {
   const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
   const fixture = read('./fixtures/osr-210-table-clipboard.json');

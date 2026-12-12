@@ -679,6 +679,18 @@ pub fn prepare_with_decision<V: CandidateRead>(
 
 pub fn restore<V: CandidateRead>(
     profile: &KwdjProfile<'_>,
+    context: Profile,
+    rules: TypingRules,
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    restore: &Restore<V::Id>,
+    builder: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    restore_for(profile, context, rules, view, state, restore, builder)
+}
+
+pub(super) fn restore_for<V: CandidateRead, const SDK: bool>(
+    profile: &crate::ProfileWithCommands<'_, SDK>,
     _context: Profile,
     rules: TypingRules,
     view: &V,

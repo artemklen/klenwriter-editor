@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Source-authored clipboard oracles. Compile-only until root freezes this file.
 use editor_bridge::{Distribution, DistributionSession, Endpoint};
+use editor_kwdj::KwdjProfileVersion;
 use editor_kwdj_sdk::KwdjFactory;
 use klenwriter_editor_kwdj_sdk as editor_kwdj_sdk;
 use serde_json::{Value, json};
@@ -1652,6 +1653,7 @@ fn osr186_paste_and_undo(
     original: &str,
 ) {
     let reply = paste(session, captured);
+    assert_eq!(reply["status"], "ok", "{reply}");
     assert_eq!(reply["value"]["effect"], "changed", "{reply}");
     assert_eq!(canonical_snapshot(session), expected.to_string());
     assert_eq!(state(session)["history"]["undo_entries"], "1");
@@ -1863,23 +1865,27 @@ fn osr186_inline_children_paste_exactly_and_invalid_or_read_only_targets_refuse(
     }
 }
 
-#[test]
-fn clipboard_reads_and_inserts_only_the_negotiated_source_profile() {
-    use editor_kwdj::{KwdjProfileVersion, registry::registry_descriptor_for};
-    for version in [KwdjProfileVersion::V1_0, KwdjProfileVersion::V1_1] {
-        let manifest = editor_kwdj_sdk::manifest();
-        let binding = manifest
-            .profiles
-            .iter()
-            .find(|p| p.profile_version == version.as_str())
-            .unwrap();
-        let options = json!({"abi":"editor-sdk/2","build_id":BUILD,"profile":binding,
+fn open_for_version(source: &Value, version: KwdjProfileVersion) -> DistributionSession {
+    use editor_kwdj::registry::registry_descriptor_for;
+    let manifest = editor_kwdj_sdk::manifest();
+    let binding = manifest
+        .profiles
+        .iter()
+        .find(|p| p.profile_version == version.as_str())
+        .unwrap();
+    let options = json!({"abi":"editor-sdk/2","build_id":BUILD,"profile":binding,
             "admission":"validate","access":"editable",
             "registry_json":serde_json::to_string(&registry_descriptor_for(version)).unwrap(),
             "profile_options_json":json!({"identities":{"media":[],"references":[]},"limits":null}).to_string()});
-        let distribution = Distribution::new(BUILD, vec![Box::new(KwdjFactory)]).unwrap();
+    let distribution = Distribution::new(BUILD, vec![Box::new(KwdjFactory)]).unwrap();
+    distribution.open(source.to_string().as_bytes(), &options.to_string())
+}
+
+#[test]
+fn clipboard_reads_and_inserts_only_the_negotiated_source_profile() {
+    for version in [KwdjProfileVersion::V1_0, KwdjProfileVersion::V1_1] {
         let source = doc("prose", json!([p("ab")]));
-        let mut session = distribution.open(source.to_string().as_bytes(), &options.to_string());
+        let mut session = open_for_version(&source, version);
         let leaf = role(&mut session, &[0, 0]);
         select(&mut session, text(leaf.clone(), 0), text(leaf, 1));
         let before = state(&mut session);
@@ -1910,5 +1916,189 @@ fn clipboard_reads_and_inserts_only_the_negotiated_source_profile() {
             canonical_snapshot(&mut session),
             doc("prose", json!([p("xb")])).to_string()
         );
+    }
+}
+
+fn table_fragment(caption: Option<&str>, version: KwdjProfileVersion) -> Value {
+    use editor_kwdj::{
+        Profile,
+        commands::clipboard::{FRAGMENT_FORMAT, Fragment, FragmentKind, SourceProfile},
+        model::Node,
+    };
+    // Construct both public DTOs exactly as a pre-caption Rust consumer does.
+    let table = Node::Table {
+        content: vec![Node::TableRow {
+            content: vec![Node::TableCell {
+                attrs: None,
+                content: vec![serde_json::from_value(p("Cell")).unwrap()],
+            }],
+        }],
+    };
+    let mut wire = json!(Fragment {
+        format_id: FRAGMENT_FORMAT.into(),
+        source_profile: SourceProfile {
+            profile_id: "org.klenwriter.kwdj".into(),
+            profile_version: version.as_str().into(),
+            codec_id: "org.klenwriter.kwdj/json".into(),
+            wire_version: 1,
+        },
+        mode: Profile::Prose,
+        kind: FragmentKind::Blocks,
+        content: vec![table],
+        open_start: false,
+        open_end: false,
+    });
+    if let Some(caption) = caption {
+        wire["content"][0]["attrs"] = json!({"caption":caption});
+    }
+    wire
+}
+
+fn select_first_block(session: &mut DistributionSession) {
+    let root = state(session)["root"].clone();
+    select(session, gap(root.clone(), 0), gap(root, 1));
+}
+
+#[test]
+fn table_caption_extraction_preserves_absent_empty_and_authored() {
+    use editor_kwdj::KwdjProfileVersion::V1_1;
+    for caption in [None, Some(""), Some("Island")] {
+        let expected = table_fragment(caption, V1_1);
+        let source = doc("prose", expected["content"].clone());
+        let mut session = open_for_version(&source, V1_1);
+        select_first_block(&mut session);
+        osr186_capture(&mut session, expected);
+        assert_eq!(canonical_snapshot(&mut session), source.to_string());
+    }
+}
+
+#[test]
+fn table_caption_insertion_replaces_a_paragraph_with_the_exact_source_bytes() {
+    use editor_kwdj::KwdjProfileVersion::V1_1;
+    let target = doc("prose", json!([p("Replace")]));
+    for caption in [None, Some(""), Some("Island")] {
+        let wire = table_fragment(caption, V1_1);
+        let source = doc("prose", wire["content"].clone());
+        let mut session = open_for_version(&target, V1_1);
+        select_first_block(&mut session);
+        osr186_paste_and_undo(&mut session, &wire, source, &target.to_string());
+    }
+}
+
+#[test]
+fn table_caption_is_still_refused_by_the_original_profile() {
+    use editor_kwdj::KwdjProfileVersion::V1_0;
+    let target = doc("prose", json!([p("Keep")]));
+    for caption in ["", "Island"] {
+        let wire = table_fragment(Some(caption), V1_0);
+        let source = doc("prose", wire["content"].clone());
+        let refused = open_for_version(&source, V1_0);
+        let ready = serde_json::to_value(refused.initialization()).unwrap();
+        assert_eq!(ready["status"], "refused", "{ready}");
+        assert_eq!(ready["diagnostic"]["code"], "kwdj.unknown_attribute");
+        let mut session = open_for_version(&target, V1_0);
+        select_first_block(&mut session);
+        let before = state(&mut session);
+        assert_eq!(before["stamp"]["revision"], "0");
+        let response = paste(&mut session, &wire);
+        assert_eq!(response["status"], "refused", "{response}");
+        assert_eq!(response["diagnostic"]["may_have_committed"], false);
+        assert_eq!(state(&mut session), before);
+        assert_eq!(canonical_snapshot(&mut session), target.to_string());
+    }
+}
+
+#[test]
+fn table_captions_follow_their_paths_inside_a_selected_blockquote() {
+    use editor_kwdj::KwdjProfileVersion::V1_1;
+    let mut expected = table_fragment(Some("First"), V1_1);
+    let second = table_fragment(Some(""), V1_1);
+    expected["content"] = json!([{"type":"blockquote","content":[
+        expected["content"][0], p("Between"), second["content"][0]
+    ]}]);
+    let source = doc("prose", expected["content"].clone());
+    let mut from = open_for_version(&source, V1_1);
+    select_first_block(&mut from);
+    let captured = osr186_capture(&mut from, expected);
+    let target = doc("prose", json!([p("Replace")]));
+    let mut into = open_for_version(&target, V1_1);
+    select_first_block(&mut into);
+    osr186_paste_and_undo(&mut into, &captured, source, &target.to_string());
+}
+
+#[test]
+fn malformed_or_oversized_table_captions_cannot_commit() {
+    use editor_kwdj::KwdjProfileVersion::V1_1;
+    let target = doc("prose", json!([p("Keep")]));
+    let mut session = open_for_version(&target, V1_1);
+    select_first_block(&mut session);
+    let before = state(&mut session);
+    assert_eq!(before["stamp"]["revision"], "0");
+    let wire = table_fragment(Some("Island"), V1_1).to_string();
+    let oversized = "é".repeat(4097); // 8,194 bytes exceed the 8,192-byte ceiling.
+    for attrs in [
+        r#"{}"#,
+        r#"{"caption":null}"#,
+        r#"{"caption":42}"#,
+        r#"{"caption":"A","other":"B"}"#,
+        r#"{"caption":"A","caption":"B"}"#,
+        &json!({"caption":oversized}).to_string(),
+    ] {
+        // Preserve duplicate keys that a serde_json::Value would collapse.
+        let raw = wire.replace(r#"{"caption":"Island"}"#, attrs);
+        assert_ne!(raw, wire);
+        let reply = command(
+            &mut session,
+            COMMAND,
+            json!({"kind":"insert_fragment","fragment_json":raw}),
+        );
+        assert_eq!(reply["status"], "refused", "{reply}");
+        assert_eq!(reply["diagnostic"]["may_have_committed"], false);
+        assert_eq!(state(&mut session), before);
+        assert_eq!(canonical_snapshot(&mut session), target.to_string());
+    }
+}
+
+#[test]
+fn table_caption_plain_text_counts_utf8_and_each_spanning_cell_once() {
+    use editor_kwdj::KwdjProfileVersion::V1_1;
+    for caption in [Some("Остров"), Some(""), None] {
+        let mut wire = table_fragment(caption, V1_1);
+        wire["content"][0]["content"] = json!([
+            {"type":"table_row","content":[
+                {"type":"table_cell","content":[p("A")]},
+                {"type":"table_cell","attrs":{"rowspan":2},"content":[p("B")]}
+            ]},
+            {"type":"table_row","content":[{"type":"table_cell","content":[p("C")]}]}
+        ]);
+        let source = doc("prose", wire["content"].clone());
+        let mut session = open_for_version(&source, V1_1);
+        select_first_block(&mut session);
+        let before = state(&mut session);
+        let mut read = |max_bytes: usize| {
+            call(
+                &mut session,
+                json!({"kind":"selection_text","stamp":before["stamp"],"max_bytes":max_bytes}),
+            )
+        };
+        if let Some(caption) = caption {
+            let expected = format!("{caption}\nA\tB\nC");
+            let reply = read(expected.len());
+            assert_eq!(reply["status"], "ok", "{reply}");
+            assert_eq!(reply["value"]["text"], expected);
+            let limited = read(expected.len() - 1);
+            assert_eq!(limited["status"], "refused", "{limited}");
+            assert_eq!(limited["diagnostic"]["code"], "selection_text.output_limit");
+            assert_eq!(limited["diagnostic"]["may_have_committed"], false);
+        } else {
+            let reply = read(8192);
+            assert_eq!(reply["status"], "refused", "{reply}");
+            assert_eq!(
+                reply["diagnostic"]["code"],
+                "selection_text.unsupported_context"
+            );
+        }
+        assert_eq!(state(&mut session), before);
+        assert_eq!(canonical_snapshot(&mut session), source.to_string());
     }
 }

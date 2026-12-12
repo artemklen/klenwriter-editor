@@ -55,7 +55,13 @@ enum ResolverBacking<'a> {
 ///
 /// Its public frozen schema is compiled through the same registration API used
 /// by external profiles. The normative codec still owns all KWDJ domain rules.
-pub struct KwdjProfile<'a> {
+pub type KwdjProfile<'a> = ProfileWithCommands<'a, false>;
+
+/// The SDK2 adapter owns additive wire metadata alongside the original
+/// exhaustive native intent. Both use the same frozen profile and planner.
+pub type KwdjSdkProfile<'a> = ProfileWithCommands<'a, true>;
+
+pub struct ProfileWithCommands<'a, const SDK: bool> {
     version: KwdjProfileVersion,
     binding: ProfileBinding,
     registry: Arc<FrozenRegistry>,
@@ -66,7 +72,7 @@ pub struct KwdjProfile<'a> {
     typing_rules: Option<crate::typing::TypingRules>,
 }
 
-impl<'a> KwdjProfile<'a> {
+impl<'a, const SDK: bool> ProfileWithCommands<'a, SDK> {
     pub fn new(
         identities: &'a dyn IdentityResolver,
         limits: Limits,
@@ -233,7 +239,7 @@ impl<'a> KwdjProfile<'a> {
     }
 }
 
-impl KwdjProfile<'static> {
+impl<const SDK: bool> ProfileWithCommands<'static, SDK> {
     /// Own the shared resolver without a self-reference or leaked lifetime.
     /// The resolver must not call host JavaScript during native preparation; its
     /// current facts may be updated by its owner outside active Session calls.
@@ -260,7 +266,7 @@ impl KwdjProfile<'static> {
     }
 }
 
-impl std::fmt::Debug for KwdjProfile<'_> {
+impl<const SDK: bool> std::fmt::Debug for ProfileWithCommands<'_, SDK> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("KwdjProfile")
@@ -281,7 +287,7 @@ pub enum KwdjProfileError {
     Registry(#[from] RegistryDiagnostic),
 }
 
-impl FrozenProfile for KwdjProfile<'_> {
+impl<const SDK: bool> FrozenProfile for ProfileWithCommands<'_, SDK> {
     type Context = Profile;
     type Admitted = ValidatedDocument;
     type Error = KwdjProfileError;
@@ -373,7 +379,7 @@ impl FrozenProfile for KwdjProfile<'_> {
     }
 }
 
-impl TransactionProfile for KwdjProfile<'_> {
+impl<const SDK: bool> TransactionProfile for ProfileWithCommands<'_, SDK> {
     fn normalize_scoped<V: editor_core::candidate::CandidateChanges>(
         &self,
         context: &Self::Context,

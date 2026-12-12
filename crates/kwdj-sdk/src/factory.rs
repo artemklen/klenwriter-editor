@@ -11,7 +11,7 @@ use editor_core::profile::{AdmissionMode, FrozenProfile};
 use editor_core::transaction::{WorkLimits, WorkMeter};
 use editor_engine::AccessMode;
 use editor_extensions::Recipes;
-use editor_kwdj::{KwdjProfile, KwdjProfileVersion};
+use editor_kwdj::{KwdjProfileVersion, KwdjSdkProfile};
 use editor_protocol::v2::{CompiledProfileV2, OpenOptionsV2};
 use editor_protocol::{
     AccessDto, AdmissionDto, DiagnosticDto, ExtensionDto, ResourceCountsDto, SdkResponse,
@@ -139,7 +139,7 @@ impl SessionFactory for KwdjFactory {
         })
     }
 }
-fn capability_bytes(profile: &KwdjProfile<'_>) -> Result<Vec<u8>, DiagnosticDto> {
+fn capability_bytes(profile: &KwdjSdkProfile<'_>) -> Result<Vec<u8>, DiagnosticDto> {
     let limits = profile.limits();
     let budget = profile.budget();
     // Fixed-order field names and exact decimal strings; aliases/oversized host
@@ -242,7 +242,7 @@ fn typing_config(
 }
 struct KwdjEndpoint {
     inner: Bridge<
-        Recipes<KwdjProfile<'static>>,
+        Recipes<KwdjSdkProfile<'static>>,
         RecipeAdapter<crate::clipboard_v2::ClipboardAdapterV2>,
     >,
 }

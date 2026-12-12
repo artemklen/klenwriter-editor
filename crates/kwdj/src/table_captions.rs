@@ -8,7 +8,7 @@ use editor_core::document::{Attribute, Attributes};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TableCaption {
+pub struct TableCaption {
     pub indices: Vec<usize>,
     pub text: String,
 }
@@ -86,5 +86,15 @@ pub(crate) fn from_attributes(attributes: &Attributes) -> Option<&str> {
     match attributes.get("caption") {
         Some(Attribute::String(caption)) => Some(caption),
         _ => None,
+    }
+}
+
+pub(crate) fn restore_json(value: &mut Value, captions: &[TableCaption]) {
+    for caption in captions {
+        let mut node = &mut *value;
+        for &index in &caption.indices {
+            node = &mut node["content"][index];
+        }
+        node["attrs"] = serde_json::json!({"caption":caption.text});
     }
 }

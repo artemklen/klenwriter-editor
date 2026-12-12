@@ -2,7 +2,7 @@
 // Controlled source/platform actions; actual packaged mounted SDK2 and sealed WASM.
 import {createEditor,createCommand,loadSdkV2,sdkBuildId} from '@klenwriter/editor-sdk';
 import {mountEditor} from '@klenwriter/editor-dom';
-import {kwdjBasicRenderers} from '@klenwriter/editor-kwdj/dom';
+import {createKwdjRenderers,kwdjBasicRenderers} from '@klenwriter/editor-kwdj/dom';
 import {kwdjClipboardCodec,decodeClipboard} from '@klenwriter/editor-kwdj/clipboard';
 
 const [module,packet,...corpus]=await Promise.all([loadSdkV2(),fetch('/extensions-packet.json').then(r=>r.json()),
@@ -64,12 +64,17 @@ export async function mount(config={}){
   const configured=Object.freeze({...codec,async decode(input){if(r.platform){check(r.capturedInputs.length<16,'Installed capture observation bound');r.capturedInputs.push(clone(input.capture));}let result=await codec.decode(input);
     if(config.decode==='foreign-profile'&&result.status==='candidate'){const intent=JSON.parse(result.command.payload_json),f=JSON.parse(intent.fragment_json);f.source_profile.profile_id='org.example.notes';result={...result,command:createCommand(result.command.id,{kind:'insert_fragment',fragment_json:JSON.stringify(f)})};}
     if(config.decode==='deferred')return new Promise(resolve=>{r.deferred={resolve,result};});return result;}});
+  const renderers = config.captionRegistry ? createKwdjRenderers({profileVersion:'1.1.0'}) : kwdjBasicRenderers;
   const shared={input:encoder.encode(typeof config.source==='string'?config.source:JSON.stringify(config.source??doc([p('abc'),p('def')]))),options:options(),loader:()=>module};
+  if (config.captionRegistry) {
+    shared.options.profile = renderers.definition.binding.profile;
+    shared.options.registry_json = config.captionRegistry;
+  }
   if(r.headless){r.editor=createEditor(shared);r.ready=await r.editor.ready;check(r.ready.status==='ok','Headless SDK admission failed');}
   else{const element=document.createElement('div');element.id=id;element.className='clipboard-example';element.setAttribute('aria-label','Clipboard editor '+serial);document.querySelector('#clipboard-mounts').append(element);r.element=element;
     const write=payload=>{r.writes.push({payload:clone(payload),label,time:performance.now()});if(r.writer==='reject')return Promise.reject(Error('Controlled writer refusal'));if(r.writer==='pending')return new Promise((resolve,reject)=>r.writePending.push({resolve,reject}));return Promise.resolve();};
     if(r.platform)observePlatformWrite(r);
-    r.editor=mountEditor({element,editor:shared,renderers:kwdjBasicRenderers,onRefusal:failure=>r.failures.push(clone(failure)),clipboard:{codec:configured,...(r.platform?{}:{write,writeText:text=>write({text})}),
+    r.editor=mountEditor({element,editor:shared,renderers,onRefusal:failure=>r.failures.push(clone(failure)),clipboard:{codec:configured,...(r.platform?{}:{write,writeText:text=>write({text})}),
       onPasteResult:outcome=>{r.pasteResults.push(clone(outcome));document.querySelector('#clipboard-status').textContent=outcome.status==='refused'?'Paste refused; inspect explicit raw-retention receipt.':'Paste '+outcome.status+'.';if(r.throwResult)throw Error('Controlled observer throw');},onResult:outcome=>r.copyResults.push(clone(outcome))}});
     r.ready=await r.editor.ready;check(r.ready.status==='ready','Mounted provider admission failed');
     if(r.platform)for(const name of ['paste','copy','cut','keydown','keyup','beforeinput']){const observe=event=>{check(r.trustedEvents.length<512,'Installed event observation bound');r.trustedEvents.push({type:name,isTrusted:event.isTrusted,inputType:event.inputType??null,key:event.key??null,code:event.code??null,time:performance.now(),userActivation:activation()});};element.addEventListener(name,observe,true);r.observers.push(()=>element.removeEventListener(name,observe,true));}
