@@ -25,6 +25,37 @@ impl TableCaption {
     }
 }
 
+/// Read the closed, additive wire field before Serde decodes the 1.0 DTO.
+pub(crate) fn take_caption(
+    node: &mut Value,
+    path: impl FnOnce() -> String,
+) -> Result<Option<String>, KwdjError> {
+    if node.get("type").and_then(Value::as_str) != Some("table") {
+        return Ok(None);
+    }
+    let Some(raw) = node.as_object_mut().and_then(|n| n.remove("attrs")) else {
+        return Ok(None);
+    };
+    let attr_path = || key_path(&path(), "attrs");
+    let Value::Object(mut attrs) = raw else {
+        return Err(KwdjError::new(KwdjErrorCode::InvalidStructure, attr_path()));
+    };
+    let caption = attrs.remove("caption");
+    if let Some(key) = attrs.keys().next() {
+        return Err(KwdjError::new(
+            KwdjErrorCode::UnknownAttribute,
+            key_path(&attr_path(), key),
+        ));
+    }
+    match caption {
+        Some(Value::String(text)) => Ok(Some(text)),
+        _ => Err(KwdjError::new(
+            KwdjErrorCode::InvalidStructure,
+            key_path(&attr_path(), "caption"),
+        )),
+    }
+}
+
 pub(crate) fn take_captions(document: &mut Value) -> Result<Vec<TableCaption>, KwdjError> {
     fn walk(
         parent: &mut Value,
@@ -34,26 +65,7 @@ pub(crate) fn take_captions(document: &mut Value) -> Result<Vec<TableCaption>, K
         if let Some(nodes) = parent.get_mut("content").and_then(Value::as_array_mut) {
             for (index, node) in nodes.iter_mut().enumerate() {
                 indices.push(index);
-                if node.get("type").and_then(Value::as_str) == Some("table")
-                    && let Some(attrs) = node.as_object_mut().and_then(|n| n.remove("attrs"))
-                {
-                    let attr_path = || key_path(&node_path(indices), "attrs");
-                    let Value::Object(mut attrs) = attrs else {
-                        return Err(KwdjError::new(KwdjErrorCode::InvalidStructure, attr_path()));
-                    };
-                    let caption = attrs.remove("caption");
-                    if let Some(key) = attrs.keys().next() {
-                        return Err(KwdjError::new(
-                            KwdjErrorCode::UnknownAttribute,
-                            key_path(&attr_path(), key),
-                        ));
-                    }
-                    let Some(Value::String(text)) = caption else {
-                        return Err(KwdjError::new(
-                            KwdjErrorCode::InvalidStructure,
-                            key_path(&attr_path(), "caption"),
-                        ));
-                    };
+                if let Some(text) = take_caption(node, || node_path(indices))? {
                     out.push(TableCaption {
                         indices: indices.clone(),
                         text,

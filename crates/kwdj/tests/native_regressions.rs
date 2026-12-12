@@ -582,3 +582,20 @@ fn table_caption_preserves_the_v1_rust_shape_and_nested_wire_metadata() {
     assert_eq!(error.path, "/content/0/content/0/attrs/caption");
     assert_eq!(error.context.limit, Some("attribute_length"));
 }
+
+#[test]
+fn nested_table_caption_reports_the_same_source_path_in_both_admission_modes() {
+    let wire = json!({"schema":"klenwriter.document","schema_version":1,"profile":"prose",
+        "content":[{"type":"blockquote","content":[{"type":"table","attrs":{"caption":12},
+        "content":[{"type":"table_row","content":[{"type":"table_cell","content":[
+        {"type":"paragraph","content":[]}]}]}]}]}]});
+    let bytes = serde_json::to_vec(&wire).unwrap();
+    for result in [
+        validate_normalized_json(&bytes, &AllowIdentities),
+        decode_normalize_validate(&bytes, &AllowIdentities),
+    ] {
+        let error = result.unwrap_err();
+        assert_eq!(error.code, KwdjErrorCode::InvalidStructure);
+        assert_eq!(error.path, "/content/0/content/0/attrs/caption");
+    }
+}

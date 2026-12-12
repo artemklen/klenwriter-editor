@@ -129,11 +129,12 @@ pub(crate) fn raw_header<I>(node: BorrowedNode<'_, I>, path: &str) -> Result<Val
     Ok(Value::Object(object))
 }
 
-pub(crate) fn decode_header(value: Value, path: &str) -> Result<Node, KwdjError> {
+pub(crate) fn decode_header(mut value: Value, path: &str) -> Result<Node, KwdjError> {
     // Explicit guards retain their exact source paths. Serde's internally
     // tagged Node enum reports decoding failures at the enclosing root node;
     // retain that native diagnostic behavior for the shallow adapter too.
     crate::scan_known_types(&value, path)?;
+    crate::table_captions::take_caption(&mut value, || path.to_owned())?;
     let native_root = path.strip_prefix("/content/").map_or(path, |suffix| {
         &path[.."/content/".len() + suffix.split('/').next().unwrap_or("").len()]
     });
@@ -145,17 +146,13 @@ pub(crate) fn decode_header(value: Value, path: &str) -> Result<Node, KwdjError>
     envelope.insert("profile".into(), Value::String("prose".into()));
     envelope.insert("content".into(), Value::Array(vec![value]));
     let mut document =
-        crate::decode_document(&mut Value::Object(envelope)).map_err(|mut error| {
+        crate::decode_document_shape(&Value::Object(envelope)).map_err(|mut error| {
             if let Some(suffix) = error.path.strip_prefix("/content/0") {
                 error.path = format!("{native_root}{suffix}");
             }
             error
         })?;
-    Ok(document
-        .inner
-        .content
-        .pop()
-        .expect("one typed metadata header"))
+    Ok(document.content.pop().expect("one typed metadata header"))
 }
 
 fn same_primitive<I>(
