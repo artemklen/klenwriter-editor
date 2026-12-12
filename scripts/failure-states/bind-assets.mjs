@@ -17,7 +17,7 @@ const rendererBytes = read('contracts/failure-states/v1/dom-assets-renderer-addi
 const base = JSON.parse(baseBytes), renderer = JSON.parse(rendererBytes);
 assert.equal(base.files.length, 52);
 assert.equal(renderer.format, 'osr67-ac1-current-renderer-assets/1');
-assert.equal(renderer.files.length, 7);
+assert.equal(renderer.files.length, 10);
 const snippetPrefix = 'packages/wasm/dist/snippets/';
 const frozenSnippets = base.files.filter(file => file.path.startsWith(snippetPrefix));
 assert.equal(frozenSnippets.length, 1, 'The historical policy describes one generated snippet');
