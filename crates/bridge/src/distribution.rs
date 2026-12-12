@@ -52,11 +52,12 @@ fn digest_value(value: &str) -> bool {
 
 struct Registration {
     capability: CompiledProfileV2,
-    factory: Box<dyn SessionFactory>,
+    factory_index: usize,
 }
 pub struct Distribution {
     build_id: String,
     registrations: Vec<Registration>,
+    factories: Vec<Box<dyn SessionFactory>>,
 }
 impl Distribution {
     pub fn new(
@@ -67,32 +68,38 @@ impl Distribution {
             return Err(diagnostic("sdk.invalid_factory", "/profiles"));
         }
         let mut registrations = Vec::with_capacity(factories.len());
-        for factory in factories {
-            let mut capability = factory.capability();
-            if capability.compiled_extensions.len() > 64 {
-                return Err(diagnostic("sdk.invalid_factory", "/profiles"));
-            }
-            let extensions = capability
-                .compiled_extensions
-                .iter()
-                .map(|extension| ExtensionBinding::new(&extension.id, &extension.version))
-                .collect::<Result<Vec<_>, _>>()
+        for (factory_index, factory) in factories.iter().enumerate() {
+            for mut capability in
+                std::iter::once(factory.capability()).chain(factory.additional_capabilities())
+            {
+                if registrations.len() >= 16 {
+                    return Err(diagnostic("sdk.invalid_factory", "/profiles"));
+                }
+                if capability.compiled_extensions.len() > 64 {
+                    return Err(diagnostic("sdk.invalid_factory", "/profiles"));
+                }
+                let extensions = capability
+                    .compiled_extensions
+                    .iter()
+                    .map(|extension| ExtensionBinding::new(&extension.id, &extension.version))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| diagnostic("sdk.invalid_factory", "/profiles"))?;
+                ProfileBinding::new(
+                    &capability.profile_id,
+                    &capability.profile_version,
+                    &capability.codec_id,
+                    u64::from(capability.wire_version),
+                    &extensions,
+                )
                 .map_err(|_| diagnostic("sdk.invalid_factory", "/profiles"))?;
-            ProfileBinding::new(
-                &capability.profile_id,
-                &capability.profile_version,
-                &capability.codec_id,
-                u64::from(capability.wire_version),
-                &extensions,
-            )
-            .map_err(|_| diagnostic("sdk.invalid_factory", "/profiles"))?;
-            capability
-                .compiled_extensions
-                .sort_by(|left, right| left.id.cmp(&right.id));
-            registrations.push(Registration {
-                capability,
-                factory,
-            });
+                capability
+                    .compiled_extensions
+                    .sort_by(|left, right| left.id.cmp(&right.id));
+                registrations.push(Registration {
+                    capability,
+                    factory_index,
+                });
+            }
         }
         registrations.sort_by(|left, right| key(&left.capability).cmp(&key(&right.capability)));
         if registrations
@@ -104,6 +111,7 @@ impl Distribution {
         Ok(Self {
             build_id: build_id.into(),
             registrations,
+            factories,
         })
     }
     pub fn manifest(&self) -> SdkManifestV2 {
@@ -178,7 +186,7 @@ impl Distribution {
             .ok_or_else(|| {
                 diagnostic("profile.unsupported_wire_version", "/profile/wire_version")
             })?;
-        let mut created = registration.factory.open(input, &options)?;
+        let mut created = self.factories[registration.factory_index].open(input, &options)?;
         if !digest_value(&created.registry_digest) || !digest_value(&created.capability_digest) {
             created.endpoint.destroy();
             return Err(diagnostic("sdk.invalid_factory_context", ""));

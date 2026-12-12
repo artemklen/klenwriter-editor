@@ -11,8 +11,9 @@
   alignment and alternative text. An unavailable or refused URL and a failed
   load show the existing placeholder. [Host integration](docs/dom.md)
 - Pin the Rust crates, npm packages and prebuilt WASM to the same `1.1.0`
-  release. Existing KWDJ documents reopen with schema version 1. Readers
-  pinned to 1.0.0 need an upgrade before they can open a table with a caption.
+  release. Existing KWDJ documents reopen with schema version 1. To edit tables with captions, select KWDJ profile and base extension `1.1.0`.
+  The original `1.0.0` binding stays available in both SDKs. Readers pinned
+  to the 1.0 distribution need an upgrade before opening a captioned table.
 
 ## 1.0.0 release candidate
 

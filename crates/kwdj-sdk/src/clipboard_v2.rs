@@ -109,7 +109,8 @@ impl BridgeAdapter<KwdjProfile<'static>> for ClipboardAdapterV2 {
         work: &mut WorkMeter,
     ) -> Result<SelectionFragmentData, DiagnosticDto> {
         let (fragment_json, empty) =
-            clipboard::extract(*context, view, selection, max_bytes, work).map_err(native)?;
+            clipboard::extract_for(self.0.version, *context, view, selection, max_bytes, work)
+                .map_err(native)?;
         Ok(SelectionFragmentData {
             format_id: clipboard::FRAGMENT_FORMAT.into(),
             fragment_json,

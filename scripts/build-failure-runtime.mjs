@@ -78,7 +78,8 @@ export async function buildFailureRuntime({ baseBuildId, baseSourceHashes }) {
   const validateManifest = value => {
     assert.equal(value.abi, 'editor-sdk/2'); assert.equal(value.build_id, identity.buildId);
     assert.equal(value.registry_format, 'editor-registry/1');
-    assert.deepEqual(value.profiles.map(p => p.profile_id), ['org.klenwriter.kwdj']);
+    assert.deepEqual(value.profiles.map(p => [p.profile_id, p.profile_version]),
+      [['org.klenwriter.kwdj', '1.0.0'], ['org.klenwriter.kwdj', '1.1.0']]);
   };
   try {
     const rust = run('toolchain', 'rustc', ['-vV']); assert.match(rust, /^rustc 1\.97\.1 /);

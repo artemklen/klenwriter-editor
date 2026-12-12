@@ -116,8 +116,12 @@ if (sdkManifestV2Run.error) throw sdkManifestV2Run.error;
 if (sdkManifestV2Run.status !== 0) throw new Error(`Native SDK V2 manifest failed: ${sdkManifestV2Run.stderr}`);
 const sdkNativeManifestV2 = JSON.parse(sdkManifestV2Run.stdout);
 if (sdkNativeManifestV2.abi !== 'editor-sdk/2' || sdkNativeManifestV2.build_id !== sdkIdentity.buildId
-    || JSON.stringify(sdkNativeManifestV2.profiles.map(profile => profile.profile_id).sort()) !== JSON.stringify(defaultSdkDistribution.compiledProfileIds)) {
+    || JSON.stringify([...new Set(sdkNativeManifestV2.profiles.map(profile => profile.profile_id))].sort()) !== JSON.stringify(defaultSdkDistribution.compiledProfileIds)) {
   throw new Error('Actual native compiled module offer differs from the hashed distribution choice');
+}
+const kwdjOffers = sdkNativeManifestV2.profiles.filter(profile => profile.profile_id === identity.versions.kwdjProfileId);
+if (JSON.stringify(kwdjOffers.map(profile => profile.profile_version)) !== JSON.stringify(identity.versions.kwdjProfileVersions)) {
+  throw new Error('Actual KWDJ profile versions differ from the package map');
 }
 mkdirSync('artifacts', { recursive: true });
 writeFileSync('artifacts/sdk-native-manifest.json', JSON.stringify(sdkNativeManifest, null, 2) + '\n');
@@ -144,6 +148,7 @@ copyFileSync('artifacts/sdk-native-manifest.json', 'artifacts/sdk-distribution/s
 copyFileSync('artifacts/sdk-native-manifest-v2.json', 'artifacts/sdk-distribution/sdk-native-manifest-v2.json');
 copyFileSync('packages/dom/src/style.css', 'packages/dom/dist/style.css');
 copyFileSync('packages/ui/src/style.css', 'packages/ui/dist/style.css');
+copyFileSync('artifacts/kwdj-registry-1.1.json', 'packages/kwdj/dist/registry-1.1.json');
 copyFileSync('artifacts/kwdj-registry.json', 'packages/kwdj/dist/registry.json');
 mkdirSync('artifacts', { recursive: true });
 // Input to a separate native/WASM agreement check; not a semantic parity claim.

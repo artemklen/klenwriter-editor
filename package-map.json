@@ -9,6 +9,7 @@
     "publicHostApiRevision": 1,
     "nativeWireProtocolRevision": null,
     "kwdjSchemaVersion": 1,
+    "kwdjProfileVersions": ["1.0.0", "1.1.0"],
     "kwdjProfileId": "org.klenwriter.kwdj",
     "wasmBindgenAbi": "0.2.129",
     "angularPeer": "22.3.0",

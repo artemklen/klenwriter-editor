@@ -26,7 +26,7 @@ fn invalid(path: &str) -> KwdjProfileError {
 /// schema checks for the ordinary profile and additive extensions. Original
 /// imported headers are already proven closed by the opaque candidate decoder.
 fn tightened(registry: &FrozenRegistry, work: &mut WorkMeter) -> Result<bool, KwdjProfileError> {
-    let base = crate::registry::default_registry();
+    let base = crate::registry::default_registry(crate::KwdjProfileVersion::V1_0);
     let baseline = base.node(TEXT).ok_or_else(|| invalid(""))?;
     let current = registry.node(TEXT).ok_or_else(|| invalid(""))?;
     charge(work, 1 + baseline.allowed_marks().len() as u64 * 16, 0)?;

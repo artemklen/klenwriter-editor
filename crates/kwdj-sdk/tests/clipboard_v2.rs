@@ -1862,3 +1862,53 @@ fn osr186_inline_children_paste_exactly_and_invalid_or_read_only_targets_refuse(
         );
     }
 }
+
+#[test]
+fn clipboard_reads_and_inserts_only_the_negotiated_source_profile() {
+    use editor_kwdj::{KwdjProfileVersion, registry::registry_descriptor_for};
+    for version in [KwdjProfileVersion::V1_0, KwdjProfileVersion::V1_1] {
+        let manifest = editor_kwdj_sdk::manifest();
+        let binding = manifest
+            .profiles
+            .iter()
+            .find(|p| p.profile_version == version.as_str())
+            .unwrap();
+        let options = json!({"abi":"editor-sdk/2","build_id":BUILD,"profile":binding,
+            "admission":"validate","access":"editable",
+            "registry_json":serde_json::to_string(&registry_descriptor_for(version)).unwrap(),
+            "profile_options_json":json!({"identities":{"media":[],"references":[]},"limits":null}).to_string()});
+        let distribution = Distribution::new(BUILD, vec![Box::new(KwdjFactory)]).unwrap();
+        let source = doc("prose", json!([p("ab")]));
+        let mut session = distribution.open(source.to_string().as_bytes(), &options.to_string());
+        let leaf = role(&mut session, &[0, 0]);
+        select(&mut session, text(leaf.clone(), 0), text(leaf, 1));
+        let before = state(&mut session);
+        let response = call(
+            &mut session,
+            json!({"kind":"selection_fragment","stamp":before["stamp"],"max_bytes":8192}),
+        );
+        assert_eq!(response["status"], "ok", "{response}");
+        let mut extracted: Value =
+            serde_json::from_str(response["value"]["fragment_json"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            extracted["source_profile"]["profile_version"],
+            version.as_str()
+        );
+        extracted["source_profile"]["profile_version"] = if version == KwdjProfileVersion::V1_0 {
+            "1.1.0"
+        } else {
+            "1.0.0"
+        }
+        .into();
+        let refused = paste(&mut session, &extracted);
+        assert_eq!(refused["diagnostic"]["code"], "kwdj.invalid_envelope");
+        assert_eq!(state(&mut session), before);
+        extracted["source_profile"]["profile_version"] = version.as_str().into();
+        extracted["content"][0]["text"] = "x".into();
+        assert_eq!(paste(&mut session, &extracted)["status"], "ok");
+        assert_eq!(
+            canonical_snapshot(&mut session),
+            doc("prose", json!([p("xb")])).to_string()
+        );
+    }
+}

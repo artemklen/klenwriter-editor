@@ -125,6 +125,24 @@ pub fn admit_core_document_with_budget(
     limits: Limits,
     budget: AdmissionBudget,
 ) -> Result<crate::ValidatedDocument, crate::KwdjError> {
+    admit_core_document_for(
+        document,
+        profile,
+        identities,
+        limits,
+        budget,
+        crate::KwdjProfileVersion::V1_1,
+    )
+}
+
+pub(crate) fn admit_core_document_for(
+    document: &Document,
+    profile: model::Profile,
+    identities: &dyn crate::IdentityResolver,
+    limits: Limits,
+    budget: AdmissionBudget,
+    version: crate::KwdjProfileVersion,
+) -> Result<crate::ValidatedDocument, crate::KwdjError> {
     use crate::{KwdjError, KwdjErrorCode};
     let limits = limits.effective();
     // No full UTF-8 scalar / UTF-16 metric scan, frontier allocation or snapshot
@@ -146,7 +164,7 @@ pub fn admit_core_document_with_budget(
     let value = serde_json::json!({"schema":"klenwriter.document","schema_version":1,"profile":profile,"content":content});
     // This is a borrowed-snapshot route, not a raw-byte input. Avoid a redundant
     // generated JSON serialization/parse roundtrip; use the same closed codec.
-    let admitted = crate::validate_normalized_value(value, identities, limits, budget)?;
+    let admitted = crate::validate_normalized_value(value, identities, limits, budget, version)?;
     if admitted.document().to_core_document() != *document {
         return Err(KwdjError::new(KwdjErrorCode::InvalidStructure, ""));
     }

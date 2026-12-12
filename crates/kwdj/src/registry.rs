@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
+use crate::KwdjProfileVersion;
 use editor_core::cache::{CacheUpdate, CandidateCache};
 use editor_core::transaction::{WorkLimits, WorkMeter};
 use editor_registry::{
@@ -16,9 +17,30 @@ use editor_registry::{
 /// Trusted module registration. Supplying this value as an ordinary raw host
 /// extension never confers permission to replace the mandatory KWDJ module.
 pub fn base_registration() -> ExtensionDescriptor {
+    base_registration_for(KwdjProfileVersion::V1_0)
+}
+
+pub fn base_registration_for(version: KwdjProfileVersion) -> ExtensionDescriptor {
     let mut registration: ExtensionDescriptor =
         serde_json::from_slice(include_bytes!("registry-base-v1.json"))
             .expect("shipped KWDJ registration is a closed descriptor");
+    if version == KwdjProfileVersion::V1_1 {
+        registration.version = version.base_version().into();
+        let table = registration
+            .nodes
+            .iter_mut()
+            .find(|node| node.id == "org.klenwriter.kwdj/table")
+            .expect("shipped KWDJ registration includes the table node");
+        table.attrs.insert(
+            "caption".into(),
+            editor_registry::AttributeField {
+                required: false,
+                value: editor_registry::AttributeSchema::String {
+                    max_bytes: crate::MAX_AUTHORED_ATTRIBUTE_BYTES,
+                },
+            },
+        );
+    }
     registration.commands = crate::commands::KWDJ_COMMANDS
         .iter()
         .map(|command| editor_registry::CommandDescriptor::Compiled {
@@ -30,7 +52,11 @@ pub fn base_registration() -> ExtensionDescriptor {
 
 /// Additional ABI2 commands are absent from the legacy static catalog.
 pub fn base_registration_v2() -> ExtensionDescriptor {
-    let mut registration = base_registration();
+    base_registration_v2_for(KwdjProfileVersion::V1_0)
+}
+
+pub fn base_registration_v2_for(version: KwdjProfileVersion) -> ExtensionDescriptor {
+    let mut registration = base_registration_for(version);
     registration.commands.extend(
         [
             crate::commands::CLIPBOARD_COMMAND_ID,
@@ -66,12 +92,16 @@ pub const TYPING_EXTENSION_VERSION: &str = "1.0.0";
 
 /// The two input-only commands have compiled provenance, not host recipes.
 pub fn typing_registration() -> ExtensionDescriptor {
+    typing_registration_for(KwdjProfileVersion::V1_0)
+}
+
+pub fn typing_registration_for(version: KwdjProfileVersion) -> ExtensionDescriptor {
     ExtensionDescriptor {
         id: TYPING_EXTENSION_ID.into(),
         version: TYPING_EXTENSION_VERSION.into(),
         dependencies: vec![ExtensionIdentity {
             id: crate::KWDJ_BASE_EXTENSION_ID.into(),
-            version: crate::KWDJ_BASE_EXTENSION_VERSION.into(),
+            version: version.base_version().into(),
         }],
         nodes: vec![],
         marks: vec![],
@@ -86,7 +116,11 @@ pub fn typing_registration() -> ExtensionDescriptor {
 }
 
 pub fn typing_registry_descriptor() -> RegistryDescriptor {
-    let mut descriptor = registry_descriptor();
+    typing_registry_descriptor_for(KwdjProfileVersion::V1_0)
+}
+
+pub fn typing_registry_descriptor_for(version: KwdjProfileVersion) -> RegistryDescriptor {
+    let mut descriptor = registry_descriptor_for(version);
     descriptor.selected_extensions.push(ExtensionIdentity {
         id: TYPING_EXTENSION_ID.into(),
         version: TYPING_EXTENSION_VERSION.into(),
@@ -97,6 +131,10 @@ pub fn typing_registry_descriptor() -> RegistryDescriptor {
 /// The codec accepts prose and poetry; the contextual domain validator owns
 /// their distinct root policies. This common schema describes their union.
 pub fn registry_descriptor() -> RegistryDescriptor {
+    registry_descriptor_for(KwdjProfileVersion::V1_0)
+}
+
+pub fn registry_descriptor_for(version: KwdjProfileVersion) -> RegistryDescriptor {
     let blocks = [
         "paragraph",
         "heading",
@@ -118,13 +156,13 @@ pub fn registry_descriptor() -> RegistryDescriptor {
         format: "editor-registry/1".into(),
         profile: ProfileDescriptor {
             id: crate::PROFILE_ID.into(),
-            version: crate::KWDJ_PROFILE_VERSION.into(),
+            version: version.as_str().into(),
             codec_id: crate::KWDJ_CODEC_ID.into(),
             wire_version: 1,
         },
         selected_extensions: vec![ExtensionIdentity {
             id: crate::KWDJ_BASE_EXTENSION_ID.into(),
-            version: crate::KWDJ_BASE_EXTENSION_VERSION.into(),
+            version: version.base_version().into(),
         }],
         root: Grammar::Repeat {
             item: Box::new(Grammar::Choice {
@@ -143,14 +181,19 @@ pub fn registry_descriptor() -> RegistryDescriptor {
     }
 }
 
-pub(crate) fn default_registry() -> Arc<FrozenRegistry> {
-    static REGISTRY: OnceLock<Arc<FrozenRegistry>> = OnceLock::new();
-    Arc::clone(REGISTRY.get_or_init(|| {
+pub(crate) fn default_registry(version: KwdjProfileVersion) -> Arc<FrozenRegistry> {
+    static LEGACY: OnceLock<Arc<FrozenRegistry>> = OnceLock::new();
+    static CAPTIONS: OnceLock<Arc<FrozenRegistry>> = OnceLock::new();
+    let registry = match version {
+        KwdjProfileVersion::V1_0 => &LEGACY,
+        KwdjProfileVersion::V1_1 => &CAPTIONS,
+    };
+    Arc::clone(registry.get_or_init(|| {
         let mut work = WorkMeter::new(WorkLimits::default());
         Arc::new(
             compile_descriptor(
-                &registry_descriptor(),
-                &[base_registration()],
+                &registry_descriptor_for(version),
+                &[base_registration_for(version)],
                 CompilerLimits::default(),
                 &mut work,
             )

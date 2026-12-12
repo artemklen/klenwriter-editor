@@ -183,6 +183,10 @@ pub trait Endpoint {
 }
 pub trait SessionFactory {
     fn capability(&self) -> editor_protocol::v2::CompiledProfileV2;
+    /// Other exact contracts handled by this factory, in addition to its primary offer.
+    fn additional_capabilities(&self) -> Vec<editor_protocol::v2::CompiledProfileV2> {
+        Vec::new()
+    }
     fn open(
         &self,
         input: &[u8],

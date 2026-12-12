@@ -11,7 +11,7 @@ use editor_core::profile::{AdmissionMode, FrozenProfile};
 use editor_core::transaction::{WorkLimits, WorkMeter};
 use editor_engine::AccessMode;
 use editor_extensions::Recipes;
-use editor_kwdj::KwdjProfile;
+use editor_kwdj::{KwdjProfile, KwdjProfileVersion};
 use editor_protocol::v2::{CompiledProfileV2, OpenOptionsV2};
 use editor_protocol::{
     AccessDto, AdmissionDto, DiagnosticDto, ExtensionDto, ResourceCountsDto, SdkResponse,
@@ -41,17 +41,17 @@ fn required_option<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct KwdjFactory;
-impl SessionFactory for KwdjFactory {
-    fn capability(&self) -> CompiledProfileV2 {
+impl KwdjFactory {
+    fn capability_for(version: KwdjProfileVersion) -> CompiledProfileV2 {
         CompiledProfileV2 {
             profile_id: editor_kwdj::PROFILE_ID.into(),
-            profile_version: editor_kwdj::KWDJ_PROFILE_VERSION.into(),
+            profile_version: version.as_str().into(),
             codec_id: editor_kwdj::KWDJ_CODEC_ID.into(),
             wire_version: 1,
             compiled_extensions: vec![
                 ExtensionDto {
                     id: editor_kwdj::KWDJ_BASE_EXTENSION_ID.into(),
-                    version: editor_kwdj::KWDJ_BASE_EXTENSION_VERSION.into(),
+                    version: version.base_version().into(),
                 },
                 ExtensionDto {
                     id: editor_kwdj::registry::TYPING_EXTENSION_ID.into(),
@@ -60,14 +60,25 @@ impl SessionFactory for KwdjFactory {
             ],
         }
     }
+}
+impl SessionFactory for KwdjFactory {
+    fn capability(&self) -> CompiledProfileV2 {
+        Self::capability_for(KwdjProfileVersion::V1_0)
+    }
+    fn additional_capabilities(&self) -> Vec<CompiledProfileV2> {
+        vec![Self::capability_for(KwdjProfileVersion::V1_1)]
+    }
     fn open(
         &self,
         input: &[u8],
         options: &OpenOptionsV2,
     ) -> Result<CreatedEndpoint, DiagnosticDto> {
         let profile_options: KwdjOptionsV2 = decode(&options.profile_options_json)?;
-        let (adapter, profile) =
-            KwdjAdapter::prepare_owned(profile_options.identities, profile_options.limits)?;
+        let (adapter, profile) = KwdjAdapter::prepare_owned(
+            crate::profile_version(&options.profile)?,
+            profile_options.identities,
+            profile_options.limits,
+        )?;
         let mut work = WorkMeter::new(WorkLimits::default());
         let typing = profile_options
             .typing_rules
@@ -818,8 +829,12 @@ mod tests {
     #[test]
     fn v2_post_commit_transport_failure_is_terminal_before_any_json_decode() {
         use editor_core::positions::{Affinity, Position, Selection, Utf16Offset};
-        let (adapter, profile) =
-            KwdjAdapter::prepare_owned(crate::wire::IdentityFactsDto::default(), None).unwrap();
+        let (adapter, profile) = KwdjAdapter::prepare_owned(
+            KwdjProfileVersion::V1_0,
+            crate::wire::IdentityFactsDto::default(),
+            None,
+        )
+        .unwrap();
         let mut work = WorkMeter::new(WorkLimits::default());
         let profile = profile
             .with_clipboard_registry_json(

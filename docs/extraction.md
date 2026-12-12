@@ -93,6 +93,13 @@ the document root. Omit the public caption when this returns `None` or
 metadata, use `to_json_value()` or the canonical export. The original
 `model::Node::Table { content }` Rust DTO retains its 1.0 shape.
 
+For a native editing session, use
+`KwdjProfile::new_for(KwdjProfileVersion::V1_1, identities, limits, budget)`.
+The matching base extension is `org.klenwriter.kwdj/base` version `1.1.0`.
+Existing sessions using the default `1.0.0` binding retain their original
+table contract. The standalone KWDJ codec in the 1.1 distribution accepts
+both kinds of table.
+
 A native session can dispatch `Operation::SetAttribute` against the table's
 node ID with key `"caption"` and `Some(Attribute::String(text))`. Passing
 `None` removes the key. The same operation is available to an SDK2 host

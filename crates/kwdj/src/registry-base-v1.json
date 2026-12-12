@@ -548,15 +548,7 @@
     {
       "id": "org.klenwriter.kwdj/table",
       "primitive": "container",
-      "attrs": {
-        "caption": {
-          "required": false,
-          "value": {
-            "kind": "string",
-            "max_bytes": 8192
-          }
-        }
-      },
+      "attrs": {},
       "children": {
         "op": "repeat",
         "item": {

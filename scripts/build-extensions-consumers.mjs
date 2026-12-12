@@ -109,8 +109,9 @@ function verifyManifest(manifest, selected, buildId) {
   assert.equal(manifest.abi, 'editor-sdk/2');
   assert.equal(manifest.build_id, buildId);
   assert.equal(manifest.registry_format, 'editor-registry/1');
-  assert.deepEqual(manifest.profiles.map(profile => profile.profile_id), [selected.profile],
-    'Only the explicitly compiled concrete module may be offered');
+  const versions = selected.profile === 'org.klenwriter.kwdj' ? ['1.0.0', '1.1.0'] : ['1.0.0'];
+  assert.deepEqual(manifest.profiles.map(profile => [profile.profile_id, profile.profile_version]),
+    versions.map(version => [selected.profile, version]), 'Expected the exact offers from the selected module');
 }
 
 async function wasmManifest(gluePath, bytes, nonce) {

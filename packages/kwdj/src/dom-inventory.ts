@@ -1191,18 +1191,8 @@ export const kwdjDomInventory = {
       },
       {
         "allowedMarks": [],
-        "attributeSchemas": {
-          "caption": {
-            "required": false,
-            "value": {
-              "kind": "string",
-              "max_bytes": 8192
-            }
-          }
-        },
-        "attributes": [
-          "caption"
-        ],
+        "attributeSchemas": {},
+        "attributes": [],
         "children": {
           "item": {
             "id": "org.klenwriter.kwdj/table_row",
@@ -1638,5 +1628,5 @@ export const kwdjDomInventory = {
     "profile_version": "1.0.0",
     "wire_version": 1
   },
-  "registryDigest": "8f33b4fa76a6180ef3c81c9a5c4fa52576ef13bec15a91d51fa7b55bad33267c"
+  "registryDigest": "4264f9bae91203596b165bf380a97bb189feee1710ef5f4693ae245fa8641e1e"
 } as const;

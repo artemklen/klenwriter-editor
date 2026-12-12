@@ -6,6 +6,8 @@ import { createCommand, sdkBuildId } from '@klenwriter/editor-sdk';
 import type { AttributeDto, DeepReadonly, MarkDto, NodeViewDto, QueryRequestV2 } from '@klenwriter/editor-sdk';
 import { kwdjCommand, kwdjTypedTextCommand, kwdjRestoreTypedTextCommand } from './index.js';
 import { kwdjDomInventory } from './dom-inventory.js';
+import { kwdj11DomInventory } from './dom-inventory-1.1.js';
+import { kwdjTyping11DomInventory } from './typing-dom-inventory-1.1.js';
 import { kwdjTypingDomInventory } from './typing-dom-inventory.js';
 
 export { bindKwdjContainerLabel } from './container-label.js';
@@ -92,6 +94,8 @@ function labeledContainer(fallback: string): NodeRendererDefinition {
   });
 }
 export interface KwdjRendererOptions {
+  /** Matches the registry descriptor selected by the host. Defaults to the original 1.0.0 profile. */
+  readonly profileVersion?: '1.0.0' | '1.1.0';
   /** Synchronous display URL lookup for a validated media asset. */
   readonly resolveMediaImageUrl?: (assetId: string) => string | null | undefined;
 }
@@ -354,17 +358,21 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>):
   } catch { return commandRefusal(request); }
 }
 function rendererNodes(options: KwdjRendererOptions): typeof nodes {
-  return options.resolveMediaImageUrl
-    ? { ...nodes, [`${prefix}media_image`]: mediaImageRenderer(options.resolveMediaImageUrl) } : nodes;
+  return {
+    ...nodes,
+    [`${prefix}table`]: options.profileVersion === '1.1.0' ? nodes[`${prefix}table`] : node('container', [], () => ({ tag: 'table' })),
+    [`${prefix}media_image`]: mediaImageRenderer(options.resolveMediaImageUrl),
+  };
 }
 
 export function createKwdjRenderers(options: KwdjRendererOptions = {}): RendererCatalog {
+  const binding = options.profileVersion === '1.1.0' ? kwdj11DomInventory : kwdjDomInventory;
   const result = defineRendererCatalog({
-    binding: { buildId: sdkBuildId, profile: kwdjDomInventory.profile, registryDigest: kwdjDomInventory.registryDigest },
+    binding: { buildId: sdkBuildId, profile: binding.profile, registryDigest: binding.registryDigest },
     inventory: {
-      nodes: kwdjDomInventory.inventory.nodes.map(({ id, owner, primitive, attributes }) => ({ id, owner, primitive, attributes })),
-      marks: kwdjDomInventory.inventory.marks.map(({ id, owner, attributes }) => ({ id, owner, attributes })),
-      commands: kwdjDomInventory.inventory.commands,
+      nodes: binding.inventory.nodes.map(({ id, owner, primitive, attributes }) => ({ id, owner, primitive, attributes })),
+      marks: binding.inventory.marks.map(({ id, owner, attributes }) => ({ id, owner, attributes })),
+      commands: binding.inventory.commands,
     },
     nodes: rendererNodes(options), marks, commandGate,
     input: {
@@ -397,10 +405,11 @@ export function createKwdjTypingRenderers(options: KwdjRendererOptions = {}):Ren
         &&new TextEncoder().encode(JSON.stringify(payload.restore)).byteLength<=4096?null:commandRefusal(request);
     }catch{return commandRefusal(request);}
   };
+  const binding = options.profileVersion === '1.1.0' ? kwdjTyping11DomInventory : kwdjTypingDomInventory;
   const catalog=defineRendererCatalog({
-    binding:{buildId:sdkBuildId,profile:kwdjTypingDomInventory.profile,registryDigest:kwdjTypingDomInventory.registryDigest},
-    inventory:{nodes:kwdjTypingDomInventory.inventory.nodes.map(({id,owner,primitive,attributes})=>({id,owner,primitive,attributes})),
-      marks:kwdjTypingDomInventory.inventory.marks.map(({id,owner,attributes})=>({id,owner,attributes})),commands:kwdjTypingDomInventory.inventory.commands},
+    binding:{buildId:sdkBuildId,profile:binding.profile,registryDigest:binding.registryDigest},
+    inventory:{nodes:binding.inventory.nodes.map(({id,owner,primitive,attributes})=>({id,owner,primitive,attributes})),
+      marks:binding.inventory.marks.map(({id,owner,attributes})=>({id,owner,attributes})),commands:binding.inventory.commands},
     nodes:rendererNodes(options),marks,commandGate:gate,input:{...kwdjBasicRenderers.definition.input,insertTypedText:data=>kwdjTypedTextCommand(data.text,data.origin),restoreTypedText:kwdjRestoreTypedTextCommand},
   });
   if('status'in catalog)throw new Error('Invalid shipped KWDJ typing renderer catalog');

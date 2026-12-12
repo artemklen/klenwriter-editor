@@ -13,7 +13,7 @@ const closed=(v:unknown,names:readonly string[]):v is Record<string,unknown>=>ob
 const refuse=(code='clipboard.invalid_input'):ClipboardDecodeOutcome=>Object.freeze({status:'refused',diagnostics:Object.freeze([code])});
 function profile(value:unknown):ClipboardProfileBinding|null {
   if(!object(value)||!object(value.profile))return null;const p=value.profile;
-  if(p.profile_id!=='org.klenwriter.kwdj'||p.profile_version!=='1.0.0'||p.codec_id!=='org.klenwriter.kwdj/json'||p.wire_version!==1)return null;
+  if(p.profile_id!=='org.klenwriter.kwdj'||(p.profile_version!=='1.0.0'&&p.profile_version!=='1.1.0')||p.codec_id!=='org.klenwriter.kwdj/json'||p.wire_version!==1)return null;
   return Object.freeze({profile_id:p.profile_id,profile_version:p.profile_version,codec_id:p.codec_id,wire_version:p.wire_version});
 }
 function ownPolicy(value:ClipboardUrlPolicy):ClipboardUrlPolicy {

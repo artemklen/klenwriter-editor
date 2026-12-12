@@ -13,7 +13,7 @@ use editor_engine::{
 };
 use editor_kwdj::{
     AdmissionBudget, IdentityResolver, IdentityResolverError, IdentityStatus, KwdjProfile,
-    KwdjProfileError, Limits,
+    KwdjProfileError, KwdjProfileVersion, Limits,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -42,7 +42,19 @@ fn open_with_event_limits(
     value: &Value,
     event_limits: EventLimits,
 ) -> Session<KwdjProfile<'static>> {
-    let p = KwdjProfile::new(&IDENTITIES, Limits::default(), AdmissionBudget::default());
+    open_for(value, event_limits, KwdjProfileVersion::V1_0)
+}
+fn open_for(
+    value: &Value,
+    event_limits: EventLimits,
+    version: KwdjProfileVersion,
+) -> Session<KwdjProfile<'static>> {
+    let p = KwdjProfile::new_for(
+        version,
+        &IDENTITIES,
+        Limits::default(),
+        AdmissionBudget::default(),
+    );
     let b = p.binding().clone();
     Session::open_with_event_limits(
         p,
@@ -844,7 +856,9 @@ fn table_caption_round_trip() -> Value {
             {"type":"table_cell","content":[paragraph("A")]}
         ]}]}]),
     );
-    let mut session = open(&plain);
+    let open_captions =
+        |value: &Value| open_for(value, EventLimits::default(), KwdjProfileVersion::V1_1);
+    let mut session = open_captions(&plain);
     let table = children(&session, root(&session))[0];
     for caption in [Some("Synthetic caption"), Some(""), None] {
         let change = Operation::SetAttribute {
@@ -858,7 +872,7 @@ fn table_caption_round_trip() -> Value {
             expected["content"][0]["attrs"] = json!({"caption":text});
         }
         assert_eq!(doc(&session), expected);
-        assert_eq!(doc(&open(&expected)), expected);
+        assert_eq!(doc(&open_captions(&expected)), expected);
     }
     json!({"status":"passed","exports":3,"strict_reopens":3})
 }

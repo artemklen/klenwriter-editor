@@ -91,3 +91,11 @@ test('a complete scene break has a closed HTML clipboard representation', async 
   assert.deepEqual(encoded(c, fragment([{type:'scene_break',attrs:{align:'center'}}])), {status:'refused'});
   assert.deepEqual(encoded(c, fragment([{type:'scene_break'}], {kind:'inline'})), {status:'refused'});
 });
+
+test('plain text pasted into the caption profile carries its negotiated 1.1.0 binding', async () => {
+  const next = { ...sessionContext, profile: { ...sessionContext.profile, profile_version: '1.1.0' } };
+  const result = await codec().decode({ capture: capture('Island', null), nativeContext: context(), sessionContext: next });
+  assert.equal(result.status, 'candidate');
+  const fragment = JSON.parse(JSON.parse(result.command.payload_json).fragment_json);
+  assert.deepEqual(fragment.source_profile, { ...binding, profile_version: '1.1.0' });
+});

@@ -337,3 +337,24 @@ Safari cleanup отправляет один guarded CmdW только теку�
 broker-config hashes. Любая ошибка assertions, ресурсов, cleanup, восстановления
 раскладки или source identity оставляет итог FAILED/NOT_RUN. Остановите server
 после получения receipt; config и raw broker/client logs сохраняйте вместе с ним.
+
+## Профиль для подписи таблицы
+
+В SDK2 выберите `profile_version: '1.1.0'` и базовое расширение `1.1.0`.
+Определение реестра и DOM-каталог должны соответствовать этому профилю.
+
+```ts
+import registry from '@klenwriter/editor-kwdj/registry-1.1.json' with { type: 'json' };
+import { createKwdjRenderers } from '@klenwriter/editor-kwdj/dom';
+
+const renderers = createKwdjRenderers({ profileVersion: '1.1.0' });
+const profile = renderers.definition.binding.profile;
+const registry_json = JSON.stringify(registry);
+```
+
+Для редактора с типографикой передайте ту же опцию в `createKwdjTypingRenderers`
+и добавьте `{ id: 'org.klenwriter.kwdj/typing-rules', version: '1.0.0' }` в
+`selected_extensions` копии реестра. Передайте `profile` и `registry_json`
+в настройки `createEditor`. Вызовы без `profileVersion` используют исходный
+профиль `1.0.0` и прежний `@klenwriter/editor-kwdj/registry.json`. Хост может
+задать `resolveMediaImageUrl` в обоих профилях.

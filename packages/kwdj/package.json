@@ -31,7 +31,8 @@
       "types": "./dist/clipboard.d.ts",
       "import": "./dist/clipboard.js"
     },
-    "./registry.json": "./dist/registry.json"
+    "./registry.json": "./dist/registry.json",
+    "./registry-1.1.json": "./dist/registry-1.1.json"
   },
   "dependencies": {
     "@klenwriter/editor-dom": "1.1.0",
