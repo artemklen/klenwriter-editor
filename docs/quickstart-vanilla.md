@@ -1,6 +1,6 @@
 # Vanilla quickstart
 
-Install the six editor packages from the coordinated `1.0.0` bundle and edit
+Install the six editor packages from the coordinated `1.1.0` bundle and edit
 a short KWDJ document in a plain browser page. Use Node.js 24.22.0 and npm
 11.14.0. The archives contain prebuilt WASM and run without a source
 checkout, Rust or a CMS. Obtain the candidate bundle and its approved
@@ -20,11 +20,11 @@ source=https://raw.githubusercontent.com/artemklen/klenwriter-editor
 
 mkdir vanilla-quickstart && cd vanilla-quickstart && mkdir vendor || exit 1
 
-for file in package.json index.html app.mjs serve.mjs; do
+for file in package.json index.html app.mjs serve.mjs hills.png; do
   curl -fsS -o "$file" "$source/$revision/examples/vanilla-quickstart/$file" || exit 1
 done
 for name in editor editor-dom editor-kwdj editor-sdk editor-ui editor-wasm; do
-  archive="klenwriter-$name-1.0.0.tgz"
+  archive="klenwriter-$name-1.1.0.tgz"
   digest=$(jq -er --arg path "npm/$archive" \
     '.artifacts[] | select(.kind == "npm" and .path == $path) | .sha256' \
     "$bundle/release-manifest.json") || exit 1
@@ -46,6 +46,8 @@ npm start
 1. Open `http://127.0.0.1:4173/` and wait for **Editor ready**.
 2. Edit `Hello, editor.` and click **Save**. The page displays **Saved in this browser**. Expand **Canonical JSON** to see the stored native document.
 3. Refresh at the same address. When the sample reappears, click **Reopen saved** and check that your edit and its canonical JSON have returned.
+
+Choose **Open image sample** to display a centered illustration with an editable caption. The host maps its asset ID to the local `hills.png` file.
 
 The app uses `mount` and `export` from `@klenwriter/editor`. It waits for `ready` before exporting, and calls `destroy` before it mounts the saved bytes. The development server serves the WASM binary and its JavaScript alongside the app. Save stores the JSON in local storage for the page's origin. Keep the address and port the same when testing reload.
 

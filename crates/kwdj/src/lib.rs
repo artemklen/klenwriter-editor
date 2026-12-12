@@ -22,13 +22,14 @@ mod project;
 pub mod registry;
 mod registry_guards;
 mod session_profile;
+mod table_captions;
 mod table_geometry;
 mod validate;
 mod wire_view;
 
 pub use session_profile::{
     KWDJ_BASE_EXTENSION_ID, KWDJ_BASE_EXTENSION_VERSION, KWDJ_CODEC_ID, KWDJ_PROFILE_VERSION,
-    KwdjProfile, KwdjProfileError,
+    KwdjProfile, KwdjProfileError, KwdjProfileVersion,
 };
 
 use serde_json::Value;
@@ -99,6 +100,7 @@ impl Limits {
 /// Opaque, structurally closed input that may still contain canonical defaults.
 #[derive(Debug, Clone)]
 pub struct CandidateDocument {
+    version: KwdjProfileVersion,
     value: Value,
     limits: Limits,
 }
@@ -127,12 +129,22 @@ pub struct CandidateDocument {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NormalizedDocument {
     inner: Document,
+    table_captions: Vec<table_captions::TableCaption>,
 }
 
 impl NormalizedDocument {
-    /// Read-only wire-model view; constructing this DTO does not grant admission.
+    /// Original v1 Rust node view. For additive table metadata use
+    /// [`Self::table_caption`], or [`Self::to_json_value`] for the full wire document.
     pub fn model(&self) -> &model::Document {
         &self.inner
+    }
+
+    /// Raw stored caption at a sequence of zero-based child indices from the root.
+    pub fn table_caption(&self, indices: &[usize]) -> Option<&str> {
+        self.table_captions
+            .binary_search_by(|c| c.indices.as_slice().cmp(indices))
+            .ok()
+            .map(|i| self.table_captions[i].text.as_str())
     }
 
     /// Generic structural metrics; not CMS word count or reading-time policy.
@@ -145,7 +157,15 @@ impl NormalizedDocument {
     }
 
     pub fn to_json_value(&self) -> Value {
-        serde_json::to_value(&self.inner).expect("KWDJ typed model must serialize")
+        let mut value = serde_json::to_value(&self.inner).expect("KWDJ typed model must serialize");
+        for caption in &self.table_captions {
+            let mut node = &mut value;
+            for &index in &caption.indices {
+                node = &mut node["content"][index];
+            }
+            node["attrs"] = serde_json::json!({"caption":caption.text});
+        }
+        value
     }
 }
 
@@ -450,8 +470,17 @@ pub fn decode_candidate_with_limits_and_budget(
     budget: AdmissionBudget,
 ) -> Result<CandidateDocument, KwdjError> {
     let value = admission::parse_raw(input, budget)?;
-    check_candidate_shape(&value, budget)?;
-    decode_checked_value(value, limits)
+    decode_candidate_owned(value, limits, budget, KwdjProfileVersion::V1_1)
+}
+
+fn decode_candidate_owned(
+    value: Value,
+    limits: Limits,
+    budget: AdmissionBudget,
+    version: KwdjProfileVersion,
+) -> Result<CandidateDocument, KwdjError> {
+    check_candidate_shape(&value, budget, version)?;
+    decode_checked_value(value, limits, version)
 }
 
 /// Admit an already-parsed borrowed value without serializing and parsing it
@@ -470,26 +499,35 @@ pub fn decode_candidate_value_with_limits_and_budget(
     limits: Limits,
     budget: AdmissionBudget,
 ) -> Result<CandidateDocument, KwdjError> {
-    check_candidate_shape(input, budget)?;
-    decode_checked_value(input.clone(), limits)
+    check_candidate_shape(input, budget, KwdjProfileVersion::V1_1)?;
+    decode_checked_value(input.clone(), limits, KwdjProfileVersion::V1_1)
 }
 
-fn check_candidate_shape(value: &Value, budget: AdmissionBudget) -> Result<(), KwdjError> {
+fn check_candidate_shape(
+    value: &Value,
+    budget: AdmissionBudget,
+    version: KwdjProfileVersion,
+) -> Result<(), KwdjError> {
     admission::check_value(value, budget)?;
     preflight(value)?;
     let null_path = explicit_null_path(value);
-    candidate_validate::check_original_headers(value, budget.effective().preflight)?;
+    candidate_validate::check_original_headers(value, budget.effective().preflight, version)?;
     reject_explicit_null(null_path)
 }
 
 // Opaque candidates cannot be constructed or mutated outside this module.
-fn decode_checked_value(value: Value, limits: Limits) -> Result<CandidateDocument, KwdjError> {
+fn decode_checked_value(
+    value: Value,
+    limits: Limits,
+    version: KwdjProfileVersion,
+) -> Result<CandidateDocument, KwdjError> {
     let mut probe = value.clone();
     let mut ignored = Vec::new();
     normalize::normalize_value(&mut probe, "", &mut ignored)?;
-    decode_document(&probe)?;
+    decode_document(&mut probe, version)?;
     drop(probe);
     Ok(CandidateDocument {
+        version,
         value,
         limits: limits.effective(),
     })
@@ -503,7 +541,7 @@ pub fn normalize_and_validate(
     let mut value = candidate.value;
     let mut events = Vec::new();
     normalize::normalize_value(&mut value, "", &mut events)?;
-    let document = decode_document(&value)?;
+    let document = decode_document(&mut value, candidate.version)?;
     drop(value);
     finish_validation(document, events, identities, candidate.limits)
 }
@@ -562,21 +600,22 @@ pub fn validate_normalized_json_with_limits_and_budget(
     budget: AdmissionBudget,
 ) -> Result<ValidatedDocument, KwdjError> {
     let value = admission::parse_raw(input, budget)?;
-    validate_normalized_value(value, identities, limits, budget)
+    validate_normalized_value(value, identities, limits, budget, KwdjProfileVersion::V1_1)
 }
 
 pub(crate) fn validate_normalized_value(
-    value: Value,
+    mut value: Value,
     identities: &dyn IdentityResolver,
     limits: Limits,
     budget: AdmissionBudget,
+    version: KwdjProfileVersion,
 ) -> Result<ValidatedDocument, KwdjError> {
     admission::check_value(&value, budget)?;
     preflight(&value)?;
-    let null_path = explicit_null_path(&value);
+    let null_check = reject_explicit_null(explicit_null_path(&value));
     normalize::ensure_normalized(&value, "")?;
-    let document = decode_document(&value)?;
-    reject_explicit_null(null_path)?;
+    let document = decode_document(&mut value, version)?;
+    null_check?;
     drop(value);
     finish_validation(document, Vec::new(), identities, limits.effective())
 }
@@ -586,12 +625,20 @@ pub fn canonical_json(document: &NormalizedDocument) -> Vec<u8> {
 }
 
 fn finish_validation(
-    document: Document,
+    normalized: NormalizedDocument,
     events: Vec<NormalizationEvent>,
     identities: &dyn IdentityResolver,
     limits: Limits,
 ) -> Result<ValidatedDocument, KwdjError> {
-    let normalized = NormalizedDocument { inner: document };
+    for caption in &normalized.table_captions {
+        if caption.text.len() as u64 > limits.authored_attribute_bytes {
+            validate::check_attribute(
+                &caption.text,
+                &caption.path(),
+                limits.authored_attribute_bytes,
+            )?;
+        }
+    }
     let canonical_json = canonical_json(&normalized);
     let manifests = validate::validate(
         &normalized.inner,
@@ -670,9 +717,20 @@ fn reject_explicit_null(path: Option<Vec<NullPathSegment<'_>>>) -> Result<(), Kw
     Ok(())
 }
 
-fn decode_document(value: &Value) -> Result<Document, KwdjError> {
+fn decode_document(
+    value: &mut Value,
+    version: KwdjProfileVersion,
+) -> Result<NormalizedDocument, KwdjError> {
     scan_known_types(value, "")?;
-    decode_document_shape(value)
+    let table_captions = match version {
+        KwdjProfileVersion::V1_0 => Vec::new(),
+        KwdjProfileVersion::V1_1 => table_captions::take_captions(value)?,
+    };
+    let inner = decode_document_shape(value)?;
+    Ok(NormalizedDocument {
+        inner,
+        table_captions,
+    })
 }
 
 // Shared closed Document authority. A shallow original envelope has no child

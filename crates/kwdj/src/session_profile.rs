@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Frozen KWDJ adapter for explicit session admission and snapshot export.
 //!
-//! Profile compatibility version `1.0.0` is a new, explicit bootstrap binding
-//! choice for this compiled adapter's semantics. It is independent of the Cargo
-//! package `0.0.0`, persisted KWDJ schema version 1, and codec WASM ABI. It does
-//! not announce a registry release or a stable public session SDK.
+//! Profile 1.0 is the default binding. Profile 1.1 opts into table captions
+//! while retaining the same persisted schema and codec wire version.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,13 +16,35 @@ use thiserror::Error;
 
 use crate::{
     AdmissionBudget, IdentityResolver, KwdjError, Limits, PROFILE_ID, Profile, ValidatedDocument,
-    admit_core_document_with_budget, validate_normalized_json_with_limits_and_budget,
 };
 
 pub const KWDJ_PROFILE_VERSION: &str = "1.0.0";
 pub const KWDJ_CODEC_ID: &str = "org.klenwriter.kwdj/json";
 pub const KWDJ_BASE_EXTENSION_ID: &str = "org.klenwriter.kwdj/base";
 pub const KWDJ_BASE_EXTENSION_VERSION: &str = "1.0.0";
+
+/// Compiled KWDJ contracts, each bound to its exact base extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KwdjProfileVersion {
+    V1_0,
+    V1_1,
+}
+
+impl KwdjProfileVersion {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::V1_0 => KWDJ_PROFILE_VERSION,
+            Self::V1_1 => "1.1.0",
+        }
+    }
+    pub const fn base_version(self) -> &'static str {
+        match self {
+            Self::V1_0 => KWDJ_BASE_EXTENSION_VERSION,
+            Self::V1_1 => "1.1.0",
+        }
+    }
+}
 
 enum ResolverBacking<'a> {
     Borrowed(&'a dyn IdentityResolver),
@@ -36,6 +56,7 @@ enum ResolverBacking<'a> {
 /// Its public frozen schema is compiled through the same registration API used
 /// by external profiles. The normative codec still owns all KWDJ domain rules.
 pub struct KwdjProfile<'a> {
+    version: KwdjProfileVersion,
     binding: ProfileBinding,
     registry: Arc<FrozenRegistry>,
     identities: ResolverBacking<'a>,
@@ -51,17 +72,33 @@ impl<'a> KwdjProfile<'a> {
         limits: Limits,
         budget: AdmissionBudget,
     ) -> Self {
-        Self::with_resolver(ResolverBacking::Borrowed(identities), limits, budget)
+        Self::new_for(KwdjProfileVersion::V1_0, identities, limits, budget)
+    }
+
+    pub fn new_for(
+        version: KwdjProfileVersion,
+        identities: &'a dyn IdentityResolver,
+        limits: Limits,
+        budget: AdmissionBudget,
+    ) -> Self {
+        Self::with_resolver(
+            version,
+            ResolverBacking::Borrowed(identities),
+            limits,
+            budget,
+        )
     }
 
     fn with_resolver(
+        version: KwdjProfileVersion,
         identities: ResolverBacking<'a>,
         limits: Limits,
         budget: AdmissionBudget,
     ) -> Self {
-        let registry = crate::registry::default_registry();
+        let registry = crate::registry::default_registry(version);
         let binding = registry.binding().clone();
         Self {
+            version,
             binding,
             registry,
             identities,
@@ -77,6 +114,10 @@ impl<'a> KwdjProfile<'a> {
             ResolverBacking::Borrowed(identities) => *identities,
             ResolverBacking::OwnedRc(identities) => identities.as_ref(),
         }
+    }
+
+    pub fn version(&self) -> KwdjProfileVersion {
+        self.version
     }
 
     pub fn limits(&self) -> Limits {
@@ -112,8 +153,8 @@ impl<'a> KwdjProfile<'a> {
         let registry = editor_registry::compile_json(
             input,
             &[
-                crate::registry::base_registration_v2(),
-                crate::registry::typing_registration(),
+                crate::registry::base_registration_v2_for(self.version),
+                crate::registry::typing_registration_for(self.version),
             ],
             limits,
             work,
@@ -132,7 +173,7 @@ impl<'a> KwdjProfile<'a> {
     ) -> Result<Self, KwdjProfileError> {
         let registry = editor_registry::compile_json(
             input,
-            &[crate::registry::base_registration_v2()],
+            &[crate::registry::base_registration_v2_for(self.version)],
             limits,
             work,
         )?;
@@ -152,7 +193,7 @@ impl<'a> KwdjProfile<'a> {
     ) -> Result<Self, KwdjProfileError> {
         let registry = editor_registry::compile_json(
             input,
-            &[crate::registry::base_registration()],
+            &[crate::registry::base_registration_for(self.version)],
             limits,
             work,
         )?;
@@ -167,7 +208,7 @@ impl<'a> KwdjProfile<'a> {
     ) -> Result<Self, KwdjProfileError> {
         let registry = editor_registry::compile_descriptor(
             descriptor,
-            &[crate::registry::base_registration()],
+            &[crate::registry::base_registration_for(self.version)],
             limits,
             work,
         )?;
@@ -180,7 +221,7 @@ impl<'a> KwdjProfile<'a> {
     ) -> Result<Self, KwdjProfileError> {
         let expected = ProfileBinding::new(
             PROFILE_ID,
-            KWDJ_PROFILE_VERSION,
+            self.version.as_str(),
             KWDJ_CODEC_ID,
             1,
             registry.binding().extensions(),
@@ -201,7 +242,21 @@ impl KwdjProfile<'static> {
         limits: Limits,
         budget: AdmissionBudget,
     ) -> Self {
-        Self::with_resolver(ResolverBacking::OwnedRc(identities), limits, budget)
+        Self::new_owned_for(KwdjProfileVersion::V1_0, identities, limits, budget)
+    }
+
+    pub fn new_owned_for(
+        version: KwdjProfileVersion,
+        identities: Rc<dyn IdentityResolver>,
+        limits: Limits,
+        budget: AdmissionBudget,
+    ) -> Self {
+        Self::with_resolver(
+            version,
+            ResolverBacking::OwnedRc(identities),
+            limits,
+            budget,
+        )
     }
 }
 
@@ -266,19 +321,18 @@ impl FrozenProfile for KwdjProfile<'_> {
         mode: AdmissionMode,
     ) -> Result<Self::Admitted, Self::Error> {
         self.binding.ensure_matches(requested)?;
+        let value = crate::admission::parse_raw(input, self.budget)?;
         Ok(match mode {
-            AdmissionMode::Strict => validate_normalized_json_with_limits_and_budget(
-                input,
+            AdmissionMode::Strict => crate::validate_normalized_value(
+                value,
                 self.identities(),
                 self.limits,
                 self.budget,
+                self.version,
             )?,
             AdmissionMode::Import => {
-                let candidate = crate::decode_candidate_with_limits_and_budget(
-                    input,
-                    self.limits,
-                    self.budget,
-                )?;
+                let candidate =
+                    crate::decode_candidate_owned(value, self.limits, self.budget, self.version)?;
                 let mut work = WorkMeter::new(editor_core::transaction::WorkLimits::default());
                 crate::registry_guards::imported(
                     &self.registry,
@@ -304,12 +358,13 @@ impl FrozenProfile for KwdjProfile<'_> {
         context: &Self::Context,
         document: &Document,
     ) -> Result<Self::Admitted, Self::Error> {
-        Ok(admit_core_document_with_budget(
+        Ok(crate::core_bridge::admit_core_document_for(
             document,
             *context,
             self.identities(),
             self.limits,
             self.budget,
+            self.version,
         )?)
     }
 

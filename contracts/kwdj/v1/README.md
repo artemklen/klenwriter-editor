@@ -50,6 +50,7 @@ semantics; no storage/API migration accompanies the authority transfer.
 | `kwdj.schema.json` | Normative JSON Schema 2020-12 structural grammar for normalized KWDJ v1. |
 | `fixture.schema.json` | Normative shape for corpus files, including typed inputs, expected results, diagnostics, and pipeline stages. |
 | `manifest.json` | Normative DOC-001–034 index, exact JSON Pointers, classifications, files, count, and known contract gaps. |
+| `table-caption-vectors.json` | Synthetic table documents with absent, empty, authored and malformed captions. Accepted cases pin the SHA-256 of canonical UTF-8 bytes. |
 | `fixtures/positive.json` | Cases whose primary KWDJ/adapter path succeeds. |
 | `fixtures/negative.json` | Fail-closed, audit, or explicitly diagnosed clipboard cases. |
 | `fixtures/mixed.json` | Mixed accepted/rejected cases, including the executable DOC-026 resource boundaries. |
@@ -111,6 +112,7 @@ The Rust profile validator is authoritative. A TypeScript validator must use the
 - A `stanza_break` represents one or more deliberate blank source lines. An intentionally empty non-separator line is an empty `verse_line`.
 - A spoiler cannot contain another spoiler at any descendant depth.
 - A warning cannot recursively contain another warning, and a disclosure cannot recursively contain another disclosure, including through an intermediate container.
+- A table may carry `attrs.caption`, a plain string subject to the authored attribute byte limit. Preserve its characters, whitespace and the explicit empty string across canonical export. For public display, omit the caption when the field is absent or empty. An `attrs` object on a table requires `caption` as its only member.
 - A table cannot contain another table. Table cells contain one or more schema-supported prose blocks other than a table.
 - A media caption contains one or more paragraphs when present. Media cannot appear inline or inside `verse`.
 

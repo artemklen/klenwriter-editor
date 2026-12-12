@@ -183,6 +183,11 @@ pub trait Endpoint {
 }
 pub trait SessionFactory {
     fn capability(&self) -> editor_protocol::v2::CompiledProfileV2;
+    /// Optional contracts considered in factory order after all primary offers.
+    /// The distribution publishes each available identity once, up to the ABI limit.
+    fn additional_capabilities(&self) -> Vec<editor_protocol::v2::CompiledProfileV2> {
+        Vec::new()
+    }
     fn open(
         &self,
         input: &[u8],

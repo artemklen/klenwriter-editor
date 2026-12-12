@@ -15,7 +15,8 @@ use editor_bridge::{Bridge, BridgeAdapter, BridgeOpen};
 use editor_core::profile::{AdmissionMode, FrozenProfile};
 use editor_engine::{AccessMode, NodeId, SessionKey};
 use editor_kwdj::{
-    AdmissionBudget, IdentityResolver, IdentityResolverError, IdentityStatus, KwdjProfile, Limits,
+    AdmissionBudget, IdentityResolver, IdentityResolverError, IdentityStatus, KwdjProfile,
+    KwdjProfileVersion, Limits,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -117,20 +118,41 @@ fn profile_limits(value: Option<ProfileLimitsDto>) -> Result<Limits, DiagnosticD
 
 pub fn manifest() -> SdkManifest {
     let facts = FactStore(RefCell::new(Facts::default()));
-    let p = KwdjProfile::new(&facts, Limits::default(), AdmissionBudget::default());
     SdkManifest {
         abi: SDK_ABI.into(),
         build_id: BUILD_ID.into(),
-        profiles: vec![profile_out(p.binding())],
+        profiles: [KwdjProfileVersion::V1_0, KwdjProfileVersion::V1_1]
+            .map(|version| {
+                let profile = KwdjProfile::new_for(
+                    version,
+                    &facts,
+                    Limits::default(),
+                    AdmissionBudget::default(),
+                );
+                profile_out(profile.binding())
+            })
+            .into(),
     }
 }
+fn profile_version(profile: &ProfileDto) -> Result<KwdjProfileVersion, DiagnosticDto> {
+    if profile.profile_id != editor_kwdj::PROFILE_ID {
+        return Err(diagnostic("profile.unsupported_profile", "profile"));
+    }
+    [KwdjProfileVersion::V1_0, KwdjProfileVersion::V1_1]
+        .into_iter()
+        .find(|version| profile.profile_version == version.as_str())
+        .ok_or_else(|| diagnostic("profile.unsupported_profile_version", "profile"))
+}
+
 pub struct KwdjAdapter {
+    version: KwdjProfileVersion,
     facts: Rc<FactStore>,
 }
 impl Default for KwdjAdapter {
     fn default() -> Self {
         Self {
             facts: Rc::new(FactStore(RefCell::new(Facts::default()))),
+            version: KwdjProfileVersion::V1_0,
         }
     }
 }
@@ -141,19 +163,21 @@ impl KwdjAdapter {
         identities: IdentityFactsDto,
         limits: ProfileLimitsDto,
     ) -> Result<(Self, KwdjProfile<'static>), DiagnosticDto> {
-        Self::prepare_owned(identities, Some(limits))
+        Self::prepare_owned(KwdjProfileVersion::V1_0, identities, Some(limits))
     }
     fn prepare_owned(
+        version: KwdjProfileVersion,
         identities: IdentityFactsDto,
         limits: Option<ProfileLimitsDto>,
     ) -> Result<(Self, KwdjProfile<'static>), DiagnosticDto> {
         let facts = Rc::new(FactStore(RefCell::new(Facts::from_dto(identities)?)));
-        let profile = KwdjProfile::new_owned(
+        let profile = KwdjProfile::new_owned_for(
+            version,
             facts.clone(),
             profile_limits(limits)?,
             AdmissionBudget::default(),
         );
-        Ok((Self { facts }, profile))
+        Ok((Self { facts, version }, profile))
     }
     fn prepare_open(
         &mut self,
@@ -171,7 +195,8 @@ impl KwdjAdapter {
             return Err(diagnostic("sdk.build_mismatch", "build_id"));
         }
         let binding = profile_in(&options.profile)?;
-        let (adapter, profile) = Self::prepare_owned(options.identities, options.limits)?;
+        let version = profile_version(&options.profile)?;
+        let (adapter, profile) = Self::prepare_owned(version, options.identities, options.limits)?;
         profile
             .binding()
             .ensure_matches(&binding)

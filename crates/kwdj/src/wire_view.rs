@@ -18,6 +18,9 @@ pub(crate) trait ValidationView {
     fn text(&self, node: Self::Handle) -> Option<&str>;
     fn children_len(&self, node: Self::Handle) -> usize;
     fn child(&self, node: Self::Handle, index: usize) -> Self::Handle;
+    fn table_caption(&self, _node: Self::Handle) -> Option<&str> {
+        None
+    }
     fn original_children_len(&self, node: Self::Handle) -> usize {
         self.children_len(node)
     }
@@ -97,6 +100,9 @@ impl<V: CandidateRead> ValidationView for CandidateView<'_, V> {
             .expect("checked stable candidate")
             .children
             .len()
+    }
+    fn table_caption(&self, node: Self::Handle) -> Option<&str> {
+        crate::table_captions::from_attributes(self.source.node(node)?.attributes)
     }
     fn child(&self, node: Self::Handle, index: usize) -> Self::Handle {
         self.source
@@ -187,6 +193,15 @@ impl<V: ValidationView> Serialize for NodeWire<'_, V> {
             Node::OrderedList {
                 attrs: Some(attrs), ..
             } => object.serialize_entry("attrs", attrs)?,
+            Node::Table { .. } => {
+                if let Some(caption) = self.view.table_caption(self.node) {
+                    #[derive(serde::Serialize)]
+                    struct Attrs<'a> {
+                        caption: &'a str,
+                    }
+                    object.serialize_entry("attrs", &Attrs { caption })?;
+                }
+            }
             Node::TableHeader { attrs, .. } | Node::TableCell { attrs, .. } => {
                 if let Some(attrs) = attrs {
                     object.serialize_entry("attrs", attrs)?;
@@ -228,12 +243,14 @@ impl<V: ValidationView> Serialize for NodeWire<'_, V> {
 pub(crate) fn local_wire_length(
     header: &Node,
     text: Option<&str>,
+    table_caption: Option<&str>,
     children: usize,
     work: &mut editor_core::transaction::WorkMeter,
 ) -> Result<u64, crate::KwdjError> {
     struct Local<'a> {
         header: &'a Node,
         text: Option<&'a str>,
+        table_caption: Option<&'a str>,
         children: usize,
     }
     impl ValidationView for Local<'_> {
@@ -248,6 +265,9 @@ pub(crate) fn local_wire_length(
         fn text(&self, _: ()) -> Option<&str> {
             self.text
         }
+        fn table_caption(&self, _: ()) -> Option<&str> {
+            self.table_caption
+        }
         fn children_len(&self, _: ()) -> usize {
             0
         }
@@ -261,6 +281,7 @@ pub(crate) fn local_wire_length(
     let view = Local {
         header,
         text,
+        table_caption,
         children,
     };
     crate::candidate_validate::count_json(

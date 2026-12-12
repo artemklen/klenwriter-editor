@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "vectors": [
+    {
+      "name": "absent",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}]}]},
+      "outcome": "accepted",
+      "canonicalSha256": "1b79ca0f13a198127f31a42fe5167eb8f68a0ce42b54ea78a857994c8c5aea7d"
+    },
+    {
+      "name": "empty",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}], "attrs": {"caption": ""}}]},
+      "outcome": "accepted",
+      "canonicalSha256": "baec9edd628d123e37feff0de43f8867fbcb7b8202c5cd3a6248b65b46757516"
+    },
+    {
+      "name": "authored",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}], "attrs": {"caption": "  Сводка «Лёд» & <2>  "}}]},
+      "outcome": "accepted",
+      "canonicalSha256": "fa4c2ef90e6e57d8f6a74e722f714a0ca18c02fdb168104c9fbabb96ace85b16"
+    },
+    {
+      "name": "missing_caption",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}], "attrs": {}}]},
+      "outcome": "refused"
+    },
+    {
+      "name": "non_string",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}], "attrs": {"caption": 7}}]},
+      "outcome": "refused"
+    },
+    {
+      "name": "null_caption",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}], "attrs": {"caption": null}}]},
+      "outcome": "refused"
+    },
+    {
+      "name": "unknown_attribute",
+      "document": {"schema": "klenwriter.document", "schema_version": 1, "profile": "prose", "content": [{"type": "table", "content": [{"type": "table_row", "content": [{"type": "table_cell", "content": [{"type": "paragraph", "content": []}]}]}], "attrs": {"caption": "A", "other": "B"}}]},
+      "outcome": "refused"
+    }
+  ]
+}

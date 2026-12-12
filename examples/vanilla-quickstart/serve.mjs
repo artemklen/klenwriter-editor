@@ -9,6 +9,7 @@ const glue = fileURLToPath(import.meta.resolve('@klenwriter/editor-wasm/artifact
 const wasm = fileURLToPath(import.meta.resolve('@klenwriter/editor-wasm/artifact.wasm'));
 await mkdir(output, { recursive: true });
 await Promise.all([
+  copyFile('hills.png', join(output, 'hills.png')),
   copyFile('index.html', join(output, 'index.html')),
   copyFile(glue, join(output, 'editor_wasm.js')),
   copyFile(wasm, join(output, 'editor_wasm_bg.wasm')),

@@ -26,7 +26,7 @@ fn invalid(path: &str) -> KwdjProfileError {
 /// schema checks for the ordinary profile and additive extensions. Original
 /// imported headers are already proven closed by the opaque candidate decoder.
 fn tightened(registry: &FrozenRegistry, work: &mut WorkMeter) -> Result<bool, KwdjProfileError> {
-    let base = crate::registry::default_registry();
+    let base = crate::registry::default_registry(crate::KwdjProfileVersion::V1_0);
     let baseline = base.node(TEXT).ok_or_else(|| invalid(""))?;
     let current = registry.node(TEXT).ok_or_else(|| invalid(""))?;
     charge(work, 1 + baseline.allowed_marks().len() as u64 * 16, 0)?;
@@ -64,11 +64,23 @@ fn canonical_core(
     path: &str,
     work: &mut WorkMeter,
 ) -> Result<CoreNode, KwdjProfileError> {
+    let caption = header
+        .get("attrs")
+        .and_then(|attrs| attrs.get("caption"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let typed = crate::candidate_validate::decode_header(header, path)?;
     // Header cloning/normalization/model conversion ownership was precharged by
     // the caller. Its child payload is empty; no subtree is projected here.
     charge(work, 1, std::mem::size_of::<CoreNode>() as u64)?;
-    Ok(crate::core_bridge::convert_node(&typed))
+    let mut core = crate::core_bridge::convert_node(&typed);
+    if let Some(caption) = caption {
+        core.attributes.insert(
+            "caption".into(),
+            editor_core::document::Attribute::String(caption),
+        );
+    }
+    Ok(core)
 }
 
 /// Only actual discarded/overwritten targets, with current source paths. The

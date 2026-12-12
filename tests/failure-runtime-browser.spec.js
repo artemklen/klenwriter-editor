@@ -37,7 +37,8 @@ function producerBinding() {
   for (const artifact of build.artifacts) assert.deepEqual(pin(artifact.path), artifact, `Exact built fixture artifact: ${artifact.path}`);
   const native = json('artifacts/failure-states/runtime/native-manifest.json');
   assert.deepEqual(native, build.nativeManifest); assert.equal(native.abi, 'editor-sdk/2'); assert.equal(native.build_id, build.buildId);
-  assert.deepEqual(native.profiles.map(profile => profile.profile_id), ['org.klenwriter.kwdj']);
+  assert.deepEqual(native.profiles.map(profile => [profile.profile_id, profile.profile_version]),
+      [['org.klenwriter.kwdj', '1.0.0'], ['org.klenwriter.kwdj', '1.1.0']]);
   const wasmPath = 'artifacts/failure-states/runtime/editor_wasm_bg.wasm', wasm = new Uint8Array(read(wasmPath));
   const seals = wasmSections(wasm).filter(section => section.name === sdkWasmSectionName);
   assert.equal(seals.length, 1); const section = seals[0]; assert.equal(section.end, wasm.length);

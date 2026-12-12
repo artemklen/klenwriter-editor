@@ -12,15 +12,28 @@ fn selected_compiled_modules_and_legacy_share_one_native_resource_authority() {
     let ids: Vec<_> = manifest
         .profiles
         .iter()
-        .map(|p| p.profile_id.as_str())
+        .map(|p| (p.profile_id.as_str(), p.profile_version.as_str()))
         .collect();
     #[cfg(feature = "notes")]
-    assert_eq!(ids, vec!["org.example.notes", "org.klenwriter.kwdj"]);
+    assert_eq!(
+        ids,
+        vec![
+            ("org.example.notes", "1.0.0"),
+            ("org.klenwriter.kwdj", "1.0.0"),
+            ("org.klenwriter.kwdj", "1.1.0")
+        ]
+    );
     #[cfg(not(feature = "notes"))]
-    assert_eq!(ids, vec!["org.klenwriter.kwdj"]);
+    assert_eq!(
+        ids,
+        vec![
+            ("org.klenwriter.kwdj", "1.0.0"),
+            ("org.klenwriter.kwdj", "1.1.0")
+        ]
+    );
     let legacy = sdk::manifest();
     assert_eq!(legacy.abi, "editor-sdk/1");
-    assert_eq!(legacy.profiles.len(), 1);
+    assert_eq!(legacy.profiles.len(), 2);
     let profile = serde_json::to_value(&legacy.profiles[0]).unwrap();
     let options = json!({"abi":"editor-sdk/2","build_id":manifest.build_id,"profile":profile,"admission":"validate","access":"editable","registry_json":serde_json::to_string(&editor_kwdj::registry::registry_descriptor()).unwrap(),"profile_options_json":json!({"identities":{"media":[],"references":[]},"limits":null}).to_string()});
     let baseline = sdk::resource_counts();

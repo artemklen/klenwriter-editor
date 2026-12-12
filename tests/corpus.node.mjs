@@ -129,6 +129,24 @@ test('every declared corpus stage has an explicit runtime result; supported nati
   mkdirSync('artifacts', { recursive: true }); writeFileSync('artifacts/corpus-stage-report.json', JSON.stringify(report, null, 2) + '\n');
 });
 
+test('table caption corpus agrees in native and production WASM across codec operations', () => {
+  const { pkg } = validateCorpus();
+  const { vectors } = JSON.parse(readFileSync('contracts/kwdj/v1/' + pkg.manifest.table_caption_vectors));
+  for (const { name, document, outcome, canonicalSha256 } of vectors) {
+    const requests = Object.keys(production).map(operation => ({
+      operation, input: JSON.stringify(document), options: options(), projection: false,
+    }));
+    const observations = native(requests);
+    for (const [index, request] of requests.entries()) {
+      const result = actualProduction(request);
+      const context = name + '/' + request.operation;
+      assert.deepEqual(result, observations[index].codec, context);
+      assert.equal(result.status, outcome, context);
+      if (outcome === 'accepted') assert.equal(sha256(result.canonical_json), canonicalSha256, context);
+    }
+  }
+});
+
 test('versioned extension vectors retain reference proof and distinguish the uninstalled notes profile', () => {
   const bytes = readFileSync('contracts/kwdj/v1/extension-vectors.json');
   assert.deepEqual(bytes, readFileSync('evidence/osr-57/profile-vectors.json'));

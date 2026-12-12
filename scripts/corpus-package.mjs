@@ -6,9 +6,13 @@ import { join, posix } from 'node:path';
 
 export const corpusRoot = 'contracts/kwdj/v1';
 export const indexFile = 'corpus-package.json';
-export const reviewedFiles = ['LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE', 'README.md', 'baseline-cases.json',
+const baselineFiles = ['LICENSE-APACHE', 'LICENSE-MIT', 'NOTICE', 'README.md', 'baseline-cases.json',
   'extension-vectors.json', 'fixture.schema.json', 'fixtures/deferred.json', 'fixtures/mixed.json',
   'fixtures/negative.json', 'fixtures/positive.json', 'kwdj.schema.json', 'manifest.json', 'source-provenance.json'].sort();
+const captionFiles = [...baselineFiles, 'table-caption-vectors.json'].sort();
+export function reviewedFiles(version) {
+  return version.startsWith('1.0.') ? baselineFiles : captionFiles;
+}
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export function filesBelow(root, prefix = '') {
   const files = [];
@@ -47,7 +51,7 @@ export function verifyCorpus(root = corpusRoot) {
     seen.add(f.path);
   }
   const actual = fileEntries(root);
-  if (JSON.stringify(actual.map(f => f.path)) !== JSON.stringify(reviewedFiles)) throw new Error('Unreviewed corpus file inventory');
+  if (JSON.stringify(actual.map(f => f.path)) !== JSON.stringify(reviewedFiles(pkg.packageVersion))) throw new Error('Unreviewed corpus file inventory');
   if (JSON.stringify(actual) !== JSON.stringify(pkg.files) || contentDigest(actual) !== pkg.contentSha256) throw new Error('Corpus content digest mismatch');
   const manifest = JSON.parse(readFileSync(join(root, 'manifest.json')));
   if (manifest.package !== pkg.package || manifest.package_version !== pkg.packageVersion || manifest.kwdj_schema_version !== pkg.kwdjSchemaVersion) throw new Error('Corpus version mismatch');

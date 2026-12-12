@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "package": "klenwriter-kwdj-contract",
-  "packageVersion": "1.0.1",
+  "packageVersion": "1.1.0",
   "kwdjSchemaVersion": 1,
   "canonicalRule": "klenwriter-canonical-json-v1",
   "authority": "https://github.com/artemklen/klenwriter-editor",
   "digestGrammar": "sorted UTF-8: path NUL sha256 NUL decimal-size LF; index excluded",
-  "contentSha256": "273902cd6cb2c76df9bd1c79833d184f8538e7143ac3d7afa58fe567ecc40615",
+  "contentSha256": "23a6f4b9523f1fd4e9869d4836cc86038f1a7083b5de5a5b7dae197c86d77fdc",
   "files": [
     {
       "path": "LICENSE-APACHE",
@@ -20,13 +20,13 @@
     },
     {
       "path": "NOTICE",
-      "bytes": 435,
-      "sha256": "7b6510756cea9bd4361a798f2f56c8e28f3485e05c0614862dc246ab7df37e16"
+      "bytes": 458,
+      "sha256": "d8dff09275f2e6d91ebbdf8854b3d6ac8b1d2148cfb0213cdaf1a0d12ec5f5de"
     },
     {
       "path": "README.md",
-      "bytes": 22881,
-      "sha256": "ac926177687998c1574dfffc7237fd1db32fd6e2a54be765c227004de8718ad4"
+      "bytes": 23381,
+      "sha256": "bab16c90503aed9a836dc1d60608251576f634b97fe451a53358b7e0018ab864"
     },
     {
       "path": "baseline-cases.json",
@@ -65,18 +65,23 @@
     },
     {
       "path": "kwdj.schema.json",
-      "bytes": 23401,
-      "sha256": "7f8a7998c9961386d6024e501e172828bab7cecec9f9c14dc21421cd8b5e7762"
+      "bytes": 23617,
+      "sha256": "6897632fafbd2e081d4d1e64326cc756922dd3c9cb93895798e97bc2d09511b1"
     },
     {
       "path": "manifest.json",
-      "bytes": 4647,
-      "sha256": "b4bb47fdc4ca17d2e7d5237d961efc4146a459bd13d3319d3e732f6b82839c31"
+      "bytes": 4704,
+      "sha256": "ca3448c249f615c5519d0bc87d0121a5fba75addd24b22a52864ba2846855847"
     },
     {
       "path": "source-provenance.json",
-      "bytes": 7032,
-      "sha256": "9cd9acb8c29a239aa6c0160f2ed62f1d1a2fe800a75dfb3601c32755564e4663"
+      "bytes": 7269,
+      "sha256": "973e2135195c84c9d71440d0a89cd889746e0376af07ba702b502e5f07b5ae16"
+    },
+    {
+      "path": "table-caption-vectors.json",
+      "bytes": 2747,
+      "sha256": "97b2a45a12dac700381aedb967ff635e0b4806fc9ecdc493c0ebf12dd33aa475"
     }
   ]
 }

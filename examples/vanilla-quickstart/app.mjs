@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import { destroy, export as exportDocument, mount } from '@klenwriter/editor';
 import '@klenwriter/editor/style.css';
-import { kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
+import { createKwdjRenderers } from '@klenwriter/editor-kwdj/dom';
 import { loadSdkV2, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import registry from './kwdj-registry.json';
 
@@ -11,6 +11,8 @@ const status = document.querySelector('#status');
 const canonical = document.querySelector('#canonical');
 const storageKey = 'klenwriter-vanilla-quickstart';
 const encoder = new TextEncoder();
+const imageId = 'a2222222-2222-4222-8222-222222222222';
+const renderers = createKwdjRenderers({ resolveMediaImageUrl: id => id === imageId ? './hills.png' : null });
 const initial = JSON.stringify({
   schema: 'klenwriter.document', schema_version: 1, profile: 'prose',
   content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello, editor.' }] }],
@@ -25,14 +27,14 @@ async function open(input) {
   }
   editor = mount({
     element,
-    renderers: kwdjBasicRenderers,
+    renderers,
     editor: {
       input: encoder.encode(input), loader: () => loadSdkV2(),
       options: {
         abi: sdkAbiV2, build_id: sdkBuildId,
-        profile: kwdjBasicRenderers.definition.binding.profile,
+        profile: renderers.definition.binding.profile,
         registry_json: JSON.stringify(registry), admission: 'validate', access: 'editable',
-        profile_options_json: '{"identities":{"media":[],"references":[]},"limits":null}',
+        profile_options_json: JSON.stringify({ identities: { media: [{ id: imageId, status: 'exists' }], references: [] }, limits: null }),
       },
     },
   });
@@ -61,6 +63,17 @@ function bind(selector, run) {
   });
 }
 
+bind('#image-sample', async () => {
+  await open(JSON.stringify({
+    schema: 'klenwriter.document', schema_version: 1, profile: 'prose',
+    content: [
+      { type: 'media_image', attrs: { media_asset_id: imageId, align: 'center', alt: 'Sun over green hills' } },
+      { type: 'paragraph', content: [{ type: 'text', text: 'A landscape illustration.' }] },
+    ],
+  }));
+  await snapshot();
+  return 'Opened image sample';
+});
 bind('#save', async () => {
   localStorage.setItem(storageKey, await snapshot());
   return 'Saved in this browser';

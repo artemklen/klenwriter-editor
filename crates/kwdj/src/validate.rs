@@ -392,6 +392,13 @@ fn visit<V: ValidationView>(
             )?;
         }
         Node::Table { .. } => {
+            if let Some(caption) = view.table_caption(handle) {
+                check_attribute(
+                    caption,
+                    &key_path(&key_path(path, "attrs"), "caption"),
+                    state.limits.authored_attribute_bytes,
+                )?;
+            }
             if ancestry.table {
                 return Err(KwdjError::new(KwdjErrorCode::NestedTable, path));
             }
@@ -1125,7 +1132,7 @@ fn require_string(value: &str, path: &str, maximum: u64) -> Result<(), KwdjError
     check_attribute(value, path, maximum)
 }
 
-fn check_attribute(value: &str, path: &str, maximum: u64) -> Result<(), KwdjError> {
+pub(crate) fn check_attribute(value: &str, path: &str, maximum: u64) -> Result<(), KwdjError> {
     check_limit(path, "attribute_length", maximum, value.len() as u64)
 }
 

@@ -765,6 +765,14 @@
         "type": {
           "const": "table"
         },
+        "attrs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["caption"],
+          "properties": {
+            "caption": { "type": "string" }
+          }
+        },
         "content": {
           "type": "array",
           "minItems": 1,

@@ -24,8 +24,8 @@ fn options(access: &str, admission: &str, identities: Value) -> Value {
     let actual = manifest();
     assert_eq!(actual.abi, "editor-sdk/1");
     assert_eq!(
-        serde_json::to_value(&actual.profiles).unwrap(),
-        json!([profile()])
+        serde_json::to_value(&actual.profiles[0]).unwrap(),
+        profile()
     );
     json!({"abi":"editor-sdk/1","build_id":actual.build_id,"profile":profile(),
         "admission":admission,"access":access,"identities":identities,"limits":null})

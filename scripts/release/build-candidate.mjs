@@ -140,19 +140,22 @@ async function buildCandidate(directory) {
   const member = capture('tar', ['-xOzf', join(directory, wasmArchive.path), 'package/dist/editor_wasm_bg.wasm']);
   assert.equal(digest('sha256', member), wasm.sha256);
 
-  const registryPath = 'wasm/kwdj-registry.json';
-  copyFileSync(join(sourceRoot, packageMap.web.kwdj.path, 'dist/registry.json'), join(directory, registryPath));
-  const registry = JSON.parse(readFileSync(join(directory, registryPath))).profile;
-  assert.equal(registry.id, packageMap.versions.kwdjProfileId);
-  const kwdjProfile = {
-    id: registry.id, version: registry.version, codecId: registry.codec_id, wireVersion: registry.wire_version,
-    ...fileRecord(directory, registryPath),
-  };
+  const profileArchive = web.find(item => item.name === packageMap.web.kwdj.name);
+  const kwdjProfiles = ['registry.json', 'registry-1.1.json'].map(filename => {
+    const path = 'wasm/kwdj-' + filename;
+    const packed = capture('tar', ['-xOzf', join(directory, profileArchive.path), 'package/dist/' + filename]);
+    writeFileSync(join(directory, path), packed, { flag: 'wx' });
+    const { profile, selected_extensions } = JSON.parse(packed);
+    return {
+      id: profile.id, version: profile.version, codecId: profile.codec_id, wireVersion: profile.wire_version,
+      extensions: selected_extensions, ...fileRecord(directory, path),
+    };
+  });
   const manifest = {
     format: 'klenwriter-editor-release-candidate/1',
     version, source, tools, packageVersions: packageMap.versions,
     build: { cargoProfile: 'release', wasmTarget: 'wasm32-unknown-unknown', rustcRemapScope: 'all' },
-    editorBuildId: build.buildId, kwdjProfile,
+    editorBuildId: build.buildId, kwdjProfile: kwdjProfiles[0], kwdjProfiles,
     artifacts: [...rust, ...web, wasm, archiveCorpus(directory, commit, source.sourceDateEpoch)],
   };
   const sidecars = await writeReleaseProvenance({ sourceRoot, outputDirectory: directory, manifest, packageMap });

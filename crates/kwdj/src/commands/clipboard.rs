@@ -28,17 +28,17 @@ pub struct SourceProfile {
     pub wire_version: u32,
 }
 impl SourceProfile {
-    fn current() -> Self {
+    fn for_version(version: crate::KwdjProfileVersion) -> Self {
         Self {
             profile_id: crate::PROFILE_ID.into(),
-            profile_version: crate::KWDJ_PROFILE_VERSION.into(),
+            profile_version: version.as_str().into(),
             codec_id: crate::KWDJ_CODEC_ID.into(),
             wire_version: 1,
         }
     }
-    fn matches(&self) -> bool {
+    fn matches(&self, version: crate::KwdjProfileVersion) -> bool {
         self.profile_id == crate::PROFILE_ID
-            && self.profile_version == crate::KWDJ_PROFILE_VERSION
+            && self.profile_version == version.as_str()
             && self.codec_id == crate::KWDJ_CODEC_ID
             && self.wire_version == 1
     }
@@ -301,7 +301,7 @@ fn preflight(
     work: &mut WorkMeter,
 ) -> Result<(), KwdjError> {
     if fragment.format_id != FRAGMENT_FORMAT
-        || !fragment.source_profile.matches()
+        || !fragment.source_profile.matches(profile.version())
         || fragment.mode != mode
     {
         return Err(error(KwdjErrorCode::InvalidEnvelope));
@@ -565,6 +565,24 @@ pub fn extract<V: CandidateRead>(
     max_bytes: u32,
     work: &mut WorkMeter,
 ) -> Result<(String, bool), KwdjError> {
+    extract_for(
+        crate::KwdjProfileVersion::V1_0,
+        mode,
+        view,
+        selection,
+        max_bytes,
+        work,
+    )
+}
+
+pub fn extract_for<V: CandidateRead>(
+    version: crate::KwdjProfileVersion,
+    mode: Profile,
+    view: &V,
+    selection: Selection<V::Id>,
+    max_bytes: u32,
+    work: &mut WorkMeter,
+) -> Result<(String, bool), KwdjError> {
     let mut roots = Vec::new();
     let kind;
     let (open_start, open_end);
@@ -655,7 +673,7 @@ pub fn extract<V: CandidateRead>(
     }
     let fragment = Fragment {
         format_id: FRAGMENT_FORMAT.into(),
-        source_profile: SourceProfile::current(),
+        source_profile: SourceProfile::for_version(version),
         mode,
         kind,
         content,

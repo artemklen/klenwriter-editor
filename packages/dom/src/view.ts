@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
+import { createImagePresentation } from './image-presentation.js';
 import type { DeepReadonly, EventDto, InputFinalRegionV2, NodeViewDto, PositionDto, Response, SelectionDto, StampDto, StateDto, TextReplacementResultV2 } from '@klenwriter/editor-sdk';
 import type { DomDiagnostic, DomLayoutPolicy, DomPatchPolicy, DomRefusal, DomTextRepresentation, MountedMutationV2, RecoveryRegion, RendererCatalog, SelectedTableCell } from './types.js';
 import { prepareNode, type PreparedNode } from './catalog.js';
@@ -49,7 +50,7 @@ export interface DomView {
   prepareLayoutSelection?(prospective?: DeepReadonly<SelectionDto> | null): DomRefusal | null;
   retireLayout?(): DomRefusal | null;
   discardLayout?(): void;
-  layoutListeners?(): number;
+  listeners?(): number;
   rememberSelection(selection: DeepReadonly<SelectionDto> | null): DomRefusal | null;
   ownedBlockAt(node: Node | null): string | null;
   textPosition(node: Node, offset: number): DeepReadonly<PositionDto> | DomRefusal | null;
@@ -106,10 +107,14 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
   readonly textRepresentation?: DomTextRepresentation; readonly patchPolicy?: DomPatchPolicy; readonly layoutPolicy?: DomLayoutPolicy;
   readonly layoutBlocked?: () => boolean;
   readonly scheduleDeletionScroll?: (scroll: DeletionScroll, stamp: DeepReadonly<StampDto>, selection: DeepReadonly<SelectionDto>) => void;
-  readonly writeLayout?: (change: () => DomRefusal | null) => DomRefusal | null;
+  readonly writeView?: (change: () => DomRefusal | null) => DomRefusal | null;
   readonly onLayoutFailure?: (failure: DomRefusal) => void;
   readonly readNode: (stamp: DeepReadonly<StampDto>, id: string) => Response }): DomView {
   const host = options.element, doc = host.ownerDocument;
+  const images = createImagePresentation(host, change => {
+    if (options.writeView) options.writeView(() => { change(); return null; });
+    else change();
+  });
   const fragments = options.textRepresentation === 'auto';
   const patchPolicy = options.patchPolicy ?? 'full';
   const namespace = `kwe-${++mountSerial}-`;
@@ -152,7 +157,7 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       return position && !isDomRefusal(position) ? layoutPosition(position) : null;
     },
     blocked: () => destroyed || provisional !== null || !!options.layoutBlocked?.(),
-    write: change => options.writeLayout ? options.writeLayout(change) : change(),
+    write: change => options.writeView ? options.writeView(change) : change(),
     failure: publication => domRefusal(publication === 'unknown' ? 'dom.recovery_required' : 'dom.selection_geometry_unsupported',
       publication === 'unknown' ? 'render' : 'selection', currentStamp, null, null, publication),
     report: failure => options.onLayoutFailure?.(failure),
@@ -258,6 +263,12 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     for (const mark of prepared.marks) {
       const wrapper = doc.createElement(mark.tag); applyPresentation(wrapper, mark); content.appendChild(wrapper);
       bindings.set(wrapper, view.id); wrappers.push(wrapper); content = wrapper;
+    }
+    if (prepared.presentation.image) {
+      // Native child offsets (including caption paragraphs) index only this content element.
+      content = doc.createElement('div');
+      outer.append(images.create(prepared.presentation.image), content);
+      bindings.set(content, view.id);
     }
     let texts = noText;
     if (view.primitive === 'text') {
@@ -393,6 +404,11 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       return;
     }
     if (row.view.primitive === 'hard_break' || row.view.primitive.endsWith('_atom')) return;
+    if (row.prepared.presentation.image) {
+      // An empty media container has no editable DOM gap. A stored caption inherits the surface mode.
+      if (row.view.children.length === 0) row.outer.contentEditable = 'false';
+      else row.outer.removeAttribute('contenteditable');
+    }
     const desired: Node[] = row.view.children.map(id => {
       const child = source.get(id); if (!child) throw new Error('dom.missing_child'); return child.outer;
     });
@@ -1218,8 +1234,9 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     },
     ...(layout ? {
       prepareLayoutSelection, retireLayout: () => reportUnknownLayout(layout.retire()),
-      discardLayout: layout.destroy, layoutListeners: layout.listeners,
+      discardLayout: layout.destroy,
     } : {}),
+    listeners: () => (layout?.listeners() ?? 0) + images.listeners(),
     patch, readSelection, restoreSelection, rememberSelection, ownedBlockAt, textPosition: positionAt, domPoint, geometryRow, geometryOwner,checkInputRegion,checkInputResult,captureLiteralComposition,checkLiteralComposition,checkLiteralCompositionWindow,
     geometryStamp: () => destroyed ? null : currentStamp,
     selectedTableCell() {
@@ -1246,6 +1263,7 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     captureBlocks, captureRegion, boundedText,
     destroy(destroyOptions = {}) {
       if (destroyed) return; destroyed = true;
+      images.destroy();
       layout?.destroy();
       paintTableSelection(null);
       if (!destroyOptions.retainRegion) {

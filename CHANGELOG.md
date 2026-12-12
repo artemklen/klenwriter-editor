@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0 release candidate
+
+- KWDJ v1 tables accept an optional string in `attrs.caption`. The native and
+  WASM sessions preserve it on export and reopen. An empty string and an omitted
+  caption both produce a table without a public caption. The versioned corpus
+  adds seven table vectors in `klenwriter-kwdj-contract` 1.1.0.
+- The KWDJ DOM catalog can display a `media_image` from the URL returned by the
+  host's optional `resolveMediaImageUrl` callback. The image uses the document's
+  alignment and alternative text. An unavailable or refused URL and a failed
+  load show the existing placeholder. [Host integration](docs/dom.md)
+- Pin the Rust crates, npm packages and prebuilt WASM to the same `1.1.0`
+  release. Existing KWDJ documents reopen with schema version 1. To edit tables with captions, select KWDJ profile and base extension `1.1.0`.
+  The original `1.0.0` binding stays available in both SDKs. Readers pinned
+  to the 1.0 distribution need an upgrade before opening a captioned table.
+
 ## 1.0.0 release candidate
 
 This is the first coordinated release candidate. The release manifest identifies

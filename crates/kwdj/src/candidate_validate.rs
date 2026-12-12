@@ -130,10 +130,21 @@ pub(crate) fn raw_header<I>(node: BorrowedNode<'_, I>, path: &str) -> Result<Val
 }
 
 pub(crate) fn decode_header(value: Value, path: &str) -> Result<Node, KwdjError> {
+    decode_header_for(value, path, crate::KwdjProfileVersion::V1_1)
+}
+
+fn decode_header_for(
+    mut value: Value,
+    path: &str,
+    version: crate::KwdjProfileVersion,
+) -> Result<Node, KwdjError> {
     // Explicit guards retain their exact source paths. Serde's internally
     // tagged Node enum reports decoding failures at the enclosing root node;
     // retain that native diagnostic behavior for the shallow adapter too.
     crate::scan_known_types(&value, path)?;
+    if version == crate::KwdjProfileVersion::V1_1 {
+        crate::table_captions::take_caption(&mut value, || path.to_owned())?;
+    }
     let native_root = path.strip_prefix("/content/").map_or(path, |suffix| {
         &path[.."/content/".len() + suffix.split('/').next().unwrap_or("").len()]
     });
@@ -144,12 +155,13 @@ pub(crate) fn decode_header(value: Value, path: &str) -> Result<Node, KwdjError>
     envelope.insert("schema_version".into(), Value::Number(1.into()));
     envelope.insert("profile".into(), Value::String("prose".into()));
     envelope.insert("content".into(), Value::Array(vec![value]));
-    let mut document = crate::decode_document(&Value::Object(envelope)).map_err(|mut error| {
-        if let Some(suffix) = error.path.strip_prefix("/content/0") {
-            error.path = format!("{native_root}{suffix}");
-        }
-        error
-    })?;
+    let mut document =
+        crate::decode_document_shape(&Value::Object(envelope)).map_err(|mut error| {
+            if let Some(suffix) = error.path.strip_prefix("/content/0") {
+                error.path = format!("{native_root}{suffix}");
+            }
+            error
+        })?;
     Ok(document.content.pop().expect("one typed metadata header"))
 }
 
@@ -184,14 +196,18 @@ pub(crate) fn check_normalizable_header<I: Copy>(
     // Candidate type/mark IDs are registry identities, not import spellings.
     // Reject unknown casing before the shared wire helper canonicalizes names.
     crate::scan_known_types(&value, path)?;
-    let header = normalizable_raw_header(value, path)?;
+    let header = normalizable_raw_header(value, path, crate::KwdjProfileVersion::V1_1)?;
     same_primitive(node, &header, path)
 }
 
 /// Shape-check one original shallow wire header without allowing absent-token
 /// marks to disappear. Both imported headers and candidate discard guards use
 /// this closed decoder authority. The caller charges ownership before copying.
-pub(crate) fn normalizable_raw_header(mut value: Value, path: &str) -> Result<Node, KwdjError> {
+fn normalizable_raw_header(
+    mut value: Value,
+    path: &str,
+    version: crate::KwdjProfileVersion,
+) -> Result<Node, KwdjError> {
     let mut marks = value
         .as_object_mut()
         .ok_or_else(|| KwdjError::new(KwdjErrorCode::InvalidStructure, path))?
@@ -229,7 +245,7 @@ pub(crate) fn normalizable_raw_header(mut value: Value, path: &str) -> Result<No
             .expect("header object")
             .insert("marks".into(), marks);
     }
-    decode_header(value, path)
+    decode_header_for(value, path, version)
 }
 
 /// Copy one original shallow wire header after charging its borrowed metadata.
@@ -294,6 +310,7 @@ pub(crate) fn original_header(
 pub(crate) fn check_original_headers(
     value: &Value,
     budget: PreflightBudget,
+    version: crate::KwdjProfileVersion,
 ) -> Result<(), KwdjError> {
     fn checked_header(
         value: &Value,
@@ -325,11 +342,12 @@ pub(crate) fn check_original_headers(
         path: &str,
         depth: u64,
         budget: PreflightBudget,
+        version: crate::KwdjProfileVersion,
     ) -> Result<(), KwdjError> {
         if depth > budget.depth.min(128) {
             return Err(KwdjError::new(KwdjErrorCode::InvalidStructure, path));
         }
-        normalizable_raw_header(checked_header(value, path, budget)?, path)?;
+        normalizable_raw_header(checked_header(value, path, budget)?, path, version)?;
         if let Some(children) = value.get("content").and_then(Value::as_array) {
             for (index, child) in children.iter().enumerate() {
                 walk(
@@ -337,6 +355,7 @@ pub(crate) fn check_original_headers(
                     &index_path(&key_path(path, "content"), index),
                     depth + 1,
                     budget,
+                    version,
                 )?;
             }
         }
@@ -344,7 +363,7 @@ pub(crate) fn check_original_headers(
     }
     if let Some(roots) = value.get("content").and_then(Value::as_array) {
         for (index, node) in roots.iter().enumerate() {
-            walk(node, &index_path("/content", index), 1, budget)?;
+            walk(node, &index_path("/content", index), 1, budget, version)?;
         }
     }
     Ok(())

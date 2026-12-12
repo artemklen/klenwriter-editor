@@ -7,7 +7,7 @@ import { corpusRoot, indexFile, fileEntries, contentDigest, reviewedFiles } from
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const manifest = JSON.parse(readFileSync(`${corpusRoot}/manifest.json`));
 const files = fileEntries(corpusRoot);
-if (JSON.stringify(files.map(f => f.path)) !== JSON.stringify(reviewedFiles)) throw new Error('Unreviewed corpus file; update per-file provenance explicitly');
+if (JSON.stringify(files.map(f => f.path)) !== JSON.stringify(reviewedFiles(manifest.package_version))) throw new Error('Unreviewed corpus file; update per-file provenance explicitly');
 const pkg = { schema: 1, package: manifest.package, packageVersion: manifest.package_version,
   kwdjSchemaVersion: manifest.kwdj_schema_version, canonicalRule: 'klenwriter-canonical-json-v1',
   authority: 'https://github.com/artemklen/klenwriter-editor',

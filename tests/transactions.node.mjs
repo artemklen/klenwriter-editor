@@ -11,6 +11,7 @@ test('real KWDJ transaction outputs and typed atomic refusals agree on native an
   assert.equal(run.status,0,run.stderr);
   const native=JSON.parse(run.stdout),wasm=JSON.parse(observeTransactions());
   assert.deepEqual(wasm,native);assert.deepEqual(JSON.parse(observeTransactions()),wasm);
+  assert.deepEqual(wasm.table_captions,{status:'passed',exports:3,strict_reopens:3});
   assert.equal(wasm.task,'OSR-34');assert.equal(Object.keys(wasm.groups).length,6);
   for(const group of Object.values(wasm.groups))assert.equal(group.status,'passed');
   assert.equal(wasm.groups.text_selection_journal.canonical.content[0].content[0].text,'aЖbf!');

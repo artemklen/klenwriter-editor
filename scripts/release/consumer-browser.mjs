@@ -9,7 +9,7 @@ import { chromium, expect } from '@playwright/test';
 import { pinnedNpmCli } from '../vanilla-alpha/pack.mjs';
 
 const examples = {
-  'vanilla-quickstart': ['index.html', 'app.mjs', 'serve.mjs'],
+  'vanilla-quickstart': ['index.html', 'app.mjs', 'serve.mjs', 'hills.png'],
   'angular-quickstart': ['index.html', 'main.ts', 'angular.json', 'tsconfig.json'],
 };
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -93,7 +93,7 @@ async function withServer(cli, cwd, env, check) {
   }
 }
 
-async function checkBrowser(browser, address, expectedWasm) {
+async function checkBrowser(browser, address, expectedWasm, example) {
   const context = await browser.newContext();
   const errors = [];
   try {
@@ -148,6 +148,11 @@ async function checkBrowser(browser, address, expectedWasm) {
     await expect(status).toHaveText('Reopened saved document');
     await expect(editor).toHaveText('Hello, editor.x');
     assert.equal(await canonical.textContent(), saved);
+    if (example === 'vanilla-quickstart') {
+      await page.getByRole('button', { name: 'Open image sample' }).click();
+      await expect(status).toHaveText('Opened image sample');
+      await expect(editor.getByRole('img', { name: 'Sun over green hills' })).toHaveJSProperty('naturalWidth', 240);
+    }
     assert.deepEqual(offOrigin, []);
     assert.deepEqual(errors, []);
     return { browser: `Playwright Chromium ${browser.version()}`, wasmSha256: expectedWasm.sha256,
@@ -188,10 +193,17 @@ export async function runBrowserConsumers({ sourceRoot, candidateRoot, manifest 
       const installed = await stageExample({ sourceRoot, candidateRoot, manifest, directory: cwd, name });
       runNpm(cli, ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], cwd, env);
       await verifyInstallation(cwd, installed);
+      let profiles;
+      if (name === 'vanilla-quickstart') {
+        const script = join(cwd, 'consumer-profiles.mjs');
+        await copyFile(join(sourceRoot, 'scripts/release/consumer-profiles.mjs'), script);
+        profiles = JSON.parse(execFileSync(process.execPath, [script], { cwd, env, encoding: 'utf8' }));
+        assert.deepEqual(profiles, manifest.kwdjProfiles.map(({ version, sha256 }) => ({ version, sha256 })));
+      }
       if (name === 'angular-quickstart') runNpm(cli, ['run', 'build'], cwd, env);
-      const result = await withServer(cli, cwd, env, address => checkBrowser(browser, address, wasm));
+      const result = await withServer(cli, cwd, env, address => checkBrowser(browser, address, wasm, name));
       results.push({ example: name, status: 'pass', npm: version, installed: installed.map(({ name, version, sha256, integrity }) =>
-        ({ name, version, sha256, integrity })), ...result });
+        ({ name, version, sha256, integrity })), ...result, ...(profiles && { profiles }) });
     }
     return results;
   } finally {

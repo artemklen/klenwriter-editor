@@ -63,10 +63,22 @@ export function verifyCandidate(path, packageMap) {
     Object.keys(packageMap.rust).length + Object.keys(packageMap.web).length + 2);
   assert(Array.isArray(manifest.provenance) && manifest.provenance.length > 0);
 
-  const records = [manifest.kwdjProfile, ...manifest.artifacts, ...manifest.provenance];
+  // Older release manifests carried only the default profile record.
+  const profiles = manifest.kwdjProfiles ?? [manifest.kwdjProfile];
+  assert.deepEqual(profiles[0], manifest.kwdjProfile);
+  assert.deepEqual(profiles.map(record => record.version), packageMap.versions.kwdjProfileVersions ?? ['1.0.0']);
+  const records = [...profiles, ...manifest.artifacts, ...manifest.provenance];
   const paths = [nameOfManifest, ...records.map(item => item.path)];
   assert.equal(new Set(paths).size, paths.length, 'Candidate paths must be unique');
   for (const record of records) checkFile(directory, record);
+  for (const record of profiles) {
+    const { profile, selected_extensions } = JSON.parse(readFileSync(join(directory, record.path)));
+    assert.equal(record.id, packageMap.versions.kwdjProfileId);
+    assert.deepEqual(profile, {
+      id: record.id, version: record.version, codec_id: record.codecId, wire_version: record.wireVersion,
+    });
+    if (manifest.kwdjProfiles) assert.deepEqual(selected_extensions, record.extensions);
+  }
   assert.deepEqual(allFiles(directory).sort(), paths.sort(), 'Candidate manifest must cover the whole bundle');
   return { manifest, manifestSha256: sha256(bytes) };
 }

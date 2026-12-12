@@ -90,19 +90,24 @@ fn inventory(
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    let kwdj_descriptor = editor_kwdj::registry::registry_descriptor();
-    let kwdj = inventory(
-        &kwdj_descriptor,
-        &[editor_kwdj::registry::base_registration_v2()],
-    );
-    let typing_descriptor = editor_kwdj::registry::typing_registry_descriptor();
-    let kwdj_typing = inventory(
-        &typing_descriptor,
-        &[
-            editor_kwdj::registry::base_registration_v2(),
-            editor_kwdj::registry::typing_registration(),
-        ],
-    );
+    use editor_kwdj::{KwdjProfileVersion, registry};
+    let kwdj_inventories = |version| {
+        let descriptor = registry::registry_descriptor_for(version);
+        let basic = inventory(&descriptor, &[registry::base_registration_v2_for(version)]);
+        let typing_descriptor = registry::typing_registry_descriptor_for(version);
+        let typing = inventory(
+            &typing_descriptor,
+            &[
+                registry::base_registration_v2_for(version),
+                registry::typing_registration_for(version),
+            ],
+        );
+        (descriptor, basic, typing_descriptor, typing)
+    };
+    let (kwdj_descriptor, kwdj, typing_descriptor, kwdj_typing) =
+        kwdj_inventories(KwdjProfileVersion::V1_0);
+    let (kwdj11_descriptor, kwdj11, typing11_descriptor, kwdj_typing11) =
+        kwdj_inventories(KwdjProfileVersion::V1_1);
     // Static catalog comes from native command targets and the same compiled
     // registration witness; no JavaScript target registry is authored here.
     for id in [
@@ -144,7 +149,7 @@ fn main() {
     );
     serde_json::to_writer_pretty(
         std::io::stdout(),
-        &serde_json::json!({"format": "klenwriter-editor-dom-inventory/1", "kwdj": kwdj, "kwdjRegistry": kwdj_descriptor, "kwdjTyping": kwdj_typing, "kwdjTypingRegistry": typing_descriptor, "notesD0": notes, "kwdjInsertions": {"candidates": insertions, "textBlockTypes": text_types}}),
+        &serde_json::json!({"format": "klenwriter-editor-dom-inventory/1", "kwdj": kwdj, "kwdjRegistry": kwdj_descriptor, "kwdjTyping": kwdj_typing, "kwdjTypingRegistry": typing_descriptor, "kwdj11": kwdj11, "kwdjTyping11": kwdj_typing11, "kwdj11Registry": kwdj11_descriptor, "kwdjTyping11Registry": typing11_descriptor, "notesD0": notes, "kwdjInsertions": {"candidates": insertions, "textBlockTypes": text_types}}),
     )
     .unwrap();
     println!();

@@ -6,6 +6,8 @@ import { createCommand, sdkBuildId } from '@klenwriter/editor-sdk';
 import type { AttributeDto, DeepReadonly, MarkDto, NodeViewDto, QueryRequestV2 } from '@klenwriter/editor-sdk';
 import { kwdjCommand, kwdjTypedTextCommand, kwdjRestoreTypedTextCommand } from './index.js';
 import { kwdjDomInventory } from './dom-inventory.js';
+import { kwdj11DomInventory } from './dom-inventory-1.1.js';
+import { kwdjTyping11DomInventory } from './typing-dom-inventory-1.1.js';
 import { kwdjTypingDomInventory } from './typing-dom-inventory.js';
 
 export { bindKwdjContainerLabel } from './container-label.js';
@@ -91,6 +93,34 @@ function labeledContainer(fallback: string): NodeRendererDefinition {
     return { tag: 'section', attributes: { role: 'group', 'aria-label': label.trim() ? label : fallback } };
   });
 }
+export interface KwdjRendererOptions {
+  /** Matches the registry descriptor selected by the host. Defaults to the original 1.0.0 profile. */
+  readonly profileVersion?: '1.0.0' | '1.1.0';
+  /** Synchronous display URL lookup for a validated media asset. */
+  readonly resolveMediaImageUrl?: (assetId: string) => string | null | undefined;
+}
+function mediaImageRenderer(resolveUrl?: KwdjRendererOptions['resolveMediaImageUrl']): NodeRendererDefinition {
+  return node('container', ['align', 'alt', 'decorative', 'media_asset_id'], n => {
+    const { align, alt, decorative, media_asset_id } = n.attributes;
+    const alignment = attrString(align), assetId = attrString(media_asset_id);
+    if (!assetId || (alignment !== 'none' && alignment !== 'center' && alignment !== 'wide')) return refused(n.type_id, n);
+    const isDecorative = alt === undefined && decorative?.kind === 'boolean' && decorative.value;
+    const name = isDecorative ? '' : attrString(alt);
+    if (name === undefined || !isDecorative && (!name || decorative !== undefined)) return refused(n.type_id, n);
+
+    const classes = alignment === 'none' ? [] : [`editor-media-${alignment}`];
+    if (resolveUrl) {
+      try {
+        const src = resolveUrl(assetId);
+        if (typeof src === 'string' && src.length > 0 && src.length <= 16384) return { tag: 'div', classes, image: { src, alt: name } };
+      } catch {
+        // An unavailable host lookup leaves the document editable.
+      }
+    }
+    return { tag: 'div', classes: ['editor-media-placeholder', ...classes],
+      ...(isDecorative ? {} : { attributes: { role: 'group', 'aria-label': name.trim() ? name : 'Media placeholder' } }) };
+  });
+}
 const nodes: Record<string, NodeRendererDefinition> = {
   [`${prefix}text`]: node('text', [], () => ({ tag: 'span' })),
   [`${prefix}hard_break`]: node('hard_break', [], () => ({ tag: 'br' })),
@@ -120,7 +150,11 @@ const nodes: Record<string, NodeRendererDefinition> = {
       attributes: { title: checked.value ? 'Completed task' : 'Incomplete task' } } : refused(n.type_id, n);
   }),
   [`${prefix}scene_break`]: node('block_atom', [], () => ({ tag: 'hr', classes: ['editor-scene-break'], attributes: { role: 'separator', 'aria-label': 'Scene break' } })),
-  [`${prefix}table`]: node('container', [], () => ({ tag: 'table' })),
+  [`${prefix}table`]: node('container', ['caption'], n => {
+    const caption = attrString(n.attributes.caption);
+    if (n.attributes.caption !== undefined && caption === undefined) return refused(n.type_id, n);
+    return caption ? { tag: 'table', attributes: { 'aria-label': caption } } : { tag: 'table' };
+  }),
   [`${prefix}table_row`]: node('container', [], () => ({ tag: 'tr' })),
   [`${prefix}table_header`]: node('container', ['align', 'colspan', 'rowspan'], n => tableCell(n, 'th')),
   [`${prefix}table_cell`]: node('container', ['align', 'colspan', 'rowspan'], n => tableCell(n, 'td')),
@@ -139,17 +173,7 @@ const nodes: Record<string, NodeRendererDefinition> = {
     return { tag: 'div', classes: ['editor-stanza-break'],
       attributes: { role: 'separator', 'aria-label': 'Stanza break', 'data-blank-lines': count.value } };
   }),
-  [`${prefix}media_image`]: node('container', ['align', 'alt', 'decorative', 'media_asset_id'], n => {
-    const { align, alt, decorative, media_asset_id } = n.attributes;
-    const alignment = attrString(align);
-    if (!attrString(media_asset_id) || !['none', 'center', 'wide'].includes(alignment ?? '')) return refused(n.type_id, n);
-    const classes = ['editor-media-placeholder'];
-    if (alignment === 'center' || alignment === 'wide') classes.push(`editor-media-${alignment}`);
-    if (alt === undefined && decorative?.kind === 'boolean' && decorative.value) return { tag: 'div', classes };
-    const name = attrString(alt);
-    if (!name || decorative !== undefined) return refused(n.type_id, n);
-    return { tag: 'div', classes, attributes: { role: 'group', 'aria-label': name.trim() ? name : 'Media placeholder' } };
-  }),
+  [`${prefix}media_image`]: mediaImageRenderer(),
   [`${prefix}literary_block`]: node('container', ['kind'], n => {
     const kind = attrString(n.attributes.kind);
     const label = kind === undefined ? undefined : literaryLabels.get(kind);
@@ -333,28 +357,40 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>):
     return object(payload) && coveredCommand(command.id, payload) ? null : commandRefusal(request);
   } catch { return commandRefusal(request); }
 }
-const result = defineRendererCatalog({
-  binding: { buildId: sdkBuildId, profile: kwdjDomInventory.profile, registryDigest: kwdjDomInventory.registryDigest },
-  inventory: {
-    nodes: kwdjDomInventory.inventory.nodes.map(({ id, owner, primitive, attributes }) => ({ id, owner, primitive, attributes })),
-    marks: kwdjDomInventory.inventory.marks.map(({ id, owner, attributes }) => ({ id, owner, attributes })),
-    commands: kwdjDomInventory.inventory.commands,
-  },
-  nodes, marks, commandGate,
-  input: {
-    deleteSelection: () => kwdjCommand({ kind: 'delete_selection', scope: 'profile_body' }),
-    insertText: text => kwdjCommand({ kind: 'insert_text', text }),
-    enter: () => kwdjCommand({ kind: 'enter' }),
-    lineBreak: () => kwdjCommand({ kind: 'shift_enter' }),
-    deleteBackward: () => createCommand(`${prefix}command/delete-backward`, { kind: 'delete_backward' }),
-    deleteForward: () => kwdjCommand({ kind: 'delete_forward' }),
-  },
-});
-if ('status' in result) throw new Error('Invalid shipped KWDJ renderer catalog');
-export const kwdjBasicRenderers: RendererCatalog = result;
+function rendererNodes(options: KwdjRendererOptions): typeof nodes {
+  return {
+    ...nodes,
+    [`${prefix}table`]: options.profileVersion === '1.1.0' ? nodes[`${prefix}table`] : node('container', [], () => ({ tag: 'table' })),
+    [`${prefix}media_image`]: mediaImageRenderer(options.resolveMediaImageUrl),
+  };
+}
+
+export function createKwdjRenderers(options: KwdjRendererOptions = {}): RendererCatalog {
+  const binding = options.profileVersion === '1.1.0' ? kwdj11DomInventory : kwdjDomInventory;
+  const result = defineRendererCatalog({
+    binding: { buildId: sdkBuildId, profile: binding.profile, registryDigest: binding.registryDigest },
+    inventory: {
+      nodes: binding.inventory.nodes.map(({ id, owner, primitive, attributes }) => ({ id, owner, primitive, attributes })),
+      marks: binding.inventory.marks.map(({ id, owner, attributes }) => ({ id, owner, attributes })),
+      commands: binding.inventory.commands,
+    },
+    nodes: rendererNodes(options), marks, commandGate,
+    input: {
+      deleteSelection: () => kwdjCommand({ kind: 'delete_selection', scope: 'profile_body' }),
+      insertText: text => kwdjCommand({ kind: 'insert_text', text }),
+      enter: () => kwdjCommand({ kind: 'enter' }),
+      lineBreak: () => kwdjCommand({ kind: 'shift_enter' }),
+      deleteBackward: () => createCommand(`${prefix}command/delete-backward`, { kind: 'delete_backward' }),
+      deleteForward: () => kwdjCommand({ kind: 'delete_forward' }),
+    },
+  });
+  if ('status' in result) throw new Error('Invalid shipped KWDJ renderer catalog');
+  return result;
+}
+export const kwdjBasicRenderers: RendererCatalog = createKwdjRenderers();
 
 /** Explicit optional compiled typing inventory; no locale/configuration is captured in JS. */
-export function createKwdjTypingRenderers():RendererCatalog {
+export function createKwdjTypingRenderers(options: KwdjRendererOptions = {}):RendererCatalog {
   const typedId=`${prefix}command/insert-typed-text`,restoreId=`${prefix}command/restore-typed-text`;
   const gate=(request:DeepReadonly<QueryRequestV2|MountedMutationV2>):DomRefusal|null=>{
     if(request.kind!=='input_command'&&request.kind!=='query_input_command')return commandGate(request);
@@ -369,11 +405,12 @@ export function createKwdjTypingRenderers():RendererCatalog {
         &&new TextEncoder().encode(JSON.stringify(payload.restore)).byteLength<=4096?null:commandRefusal(request);
     }catch{return commandRefusal(request);}
   };
+  const binding = options.profileVersion === '1.1.0' ? kwdjTyping11DomInventory : kwdjTypingDomInventory;
   const catalog=defineRendererCatalog({
-    binding:{buildId:sdkBuildId,profile:kwdjTypingDomInventory.profile,registryDigest:kwdjTypingDomInventory.registryDigest},
-    inventory:{nodes:kwdjTypingDomInventory.inventory.nodes.map(({id,owner,primitive,attributes})=>({id,owner,primitive,attributes})),
-      marks:kwdjTypingDomInventory.inventory.marks.map(({id,owner,attributes})=>({id,owner,attributes})),commands:kwdjTypingDomInventory.inventory.commands},
-    nodes,marks,commandGate:gate,input:{...kwdjBasicRenderers.definition.input,insertTypedText:data=>kwdjTypedTextCommand(data.text,data.origin),restoreTypedText:kwdjRestoreTypedTextCommand},
+    binding:{buildId:sdkBuildId,profile:binding.profile,registryDigest:binding.registryDigest},
+    inventory:{nodes:binding.inventory.nodes.map(({id,owner,primitive,attributes})=>({id,owner,primitive,attributes})),
+      marks:binding.inventory.marks.map(({id,owner,attributes})=>({id,owner,attributes})),commands:binding.inventory.commands},
+    nodes:rendererNodes(options),marks,commandGate:gate,input:{...kwdjBasicRenderers.definition.input,insertTypedText:data=>kwdjTypedTextCommand(data.text,data.origin),restoreTypedText:kwdjRestoreTypedTextCommand},
   });
   if('status'in catalog)throw new Error('Invalid shipped KWDJ typing renderer catalog');
   return catalog;

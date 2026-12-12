@@ -14,7 +14,7 @@
       "license": "MIT OR Apache-2.0",
       "grant": "Owner D10/D11 approved rights/transfer2026-10-17",
       "review": "Owner-controlled contract/schema or synthetic fixture data. Reviewed technical grammar, metadata and fixed synthetic payloads; no third-party headers/user documents/secrets/production captures. Schema URI references are identifiers, not copied third-party payloads.",
-      "destinationSha256": "b4bb47fdc4ca17d2e7d5237d961efc4146a459bd13d3319d3e732f6b82839c31"
+      "destinationSha256": "ca3448c249f615c5519d0bc87d0121a5fba75addd24b22a52864ba2846855847"
     },
     {
       "source": "contracts/kwdj/v1/kwdj.schema.json",
@@ -24,7 +24,7 @@
       "license": "MIT OR Apache-2.0",
       "grant": "Owner D10/D11 approved rights/transfer2026-10-17",
       "review": "Owner-controlled contract/schema or synthetic fixture data. Reviewed technical grammar, metadata and fixed synthetic payloads; no third-party headers/user documents/secrets/production captures. Schema URI references are identifiers, not copied third-party payloads.",
-      "destinationSha256": "7f8a7998c9961386d6024e501e172828bab7cecec9f9c14dc21421cd8b5e7762"
+      "destinationSha256": "6897632fafbd2e081d4d1e64326cc756922dd3c9cb93895798e97bc2d09511b1"
     },
     {
       "source": "contracts/kwdj/v1/fixture.schema.json",
@@ -44,7 +44,7 @@
       "license": "MIT OR Apache-2.0",
       "grant": "Owner D10/D11 approved rights/transfer2026-10-17",
       "review": "Owner-controlled contract/schema or synthetic fixture data. Reviewed technical grammar, metadata and fixed synthetic payloads; no third-party headers/user documents/secrets/production captures. Schema URI references are identifiers, not copied third-party payloads.",
-      "destinationSha256": "ac926177687998c1574dfffc7237fd1db32fd6e2a54be765c227004de8718ad4",
+      "destinationSha256": "bab16c90503aed9a836dc1d60608251576f634b97fe451a53358b7e0018ab864",
       "adaptations": "Authority/version/pin/additive rules and current Rust status clarified; original normative content retained."
     },
     {
@@ -94,6 +94,12 @@
       "source": "evidence/osr-57/profile-vectors.json",
       "license": "MIT OR Apache-2.0",
       "grant": "Owner D10; independently authored synthetic M0 extension reference vectors; not production extension acceptance64"
+    },
+    {
+      "path": "contracts/kwdj/v1/table-caption-vectors.json",
+      "source": "Original synthetic documents for OSR-303",
+      "license": "MIT OR Apache-2.0",
+      "grant": "Owner D10/D11; authored for KlenWriter Editor."
     }
   ]
 }
