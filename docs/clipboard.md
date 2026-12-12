@@ -66,10 +66,23 @@ An insertion target spanning text blocks in different cells or selecting a
 cell rectangle returns `clipboard.invalid_context` and preserves the
 document and revision.
 
-The default mounted KWDJ clipboard handles ordinary text within a cell.
-Its insertion gate refuses rich table fragments and preserves the raw
-capture for host recovery. Other unsupported mounted fragments follow the
-same recovery path.
+With the 1.1.0 registry and renderers, selecting a whole captioned table
+copies its caption and cells. Rich paste at a closed block boundary
+preserves a single leading, text-only HTML `<caption>`, including an empty
+string. The plain text representation starts with the caption on its own
+line, with tabs between cells and line breaks between rows. One Undo
+restores the document and selection. Cell content and spans must be
+representable by the existing HTML codec.
+
+Native SDK2 fragments distinguish an absent `attrs` object from an empty
+or nonempty `attrs.caption`. The original Rust `Fragment` and
+`Node::Table { content }` remain unchanged. SDK2 carries the extra attribute
+by table path alongside the decoded command. Profile 1.0.0 retains its
+original admission rules.
+
+The mounted clipboard still handles ordinary text within a cell.
+Its insertion gate refuses rich tables without captions, cell rectangles
+and other unsupported fragments, preserving the raw capture for host recovery.
 Safe copy serialization emits escaped allowlisted HTML. Open heading edges
 refuse because external HTML cannot preserve partial heading openness; closed
 headings remain supported. A complete prose scene break uses a bare `<hr>` and

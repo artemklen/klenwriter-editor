@@ -104,6 +104,41 @@ test('a selected scene break survives a confirmed rich copy and paste', async ({
   expect((await checkpoint(page, to, 'Redo restores the exact atom')).canonical).toBe(saved.canonical);
 });
 
+for (const caption of ['Island', '']) test(`OSR-305 copy a table with ${caption ? 'an authored' : 'an empty'} caption, paste after a paragraph and Undo`, async ({page}) => {
+  const table = {type:'table', attrs:{caption}, content:[
+    {type:'table_row', content:[{type:'table_cell', content:[p('Cell')]}]},
+  ]};
+  const original = doc([table, p('Between')]);
+  const {id} = await call(page, 'mount', {
+    source: original, captionRegistry: readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8'),
+  });
+  const gap = index => ({kind:'child', path:[], index});
+  await call(page, 'select', id, {anchor:gap(0), focus:gap(1)}, {anchor:dom([], 0), focus:dom([], 1)});
+  const copy = await call(page, 'copy', id);
+  expect(copy).toMatchObject({status:'copied', clipboard:'confirmed'});
+  const copied = await checkpoint(page, id, 'selected whole table written to the host clipboard');
+  expect(canonical(copied)).toEqual(original);
+  expect(copied.writes).toHaveLength(1);
+  const {text,html} = copied.writes[0].payload;
+  expect(text).toBe(`${caption}\nCell`);
+  expect(html).toBe(`<table><caption>${caption}</caption><tr><td><p>Cell</p></td></tr></table>`);
+
+  await call(page, 'select', id, {anchor:gap(2), focus:gap(2)}, {anchor:dom([], 2), focus:dom([], 2)});
+  const before = await checkpoint(page, id, 'caret after the following paragraph');
+  const paste = await call(page, 'paste', id, {'text/plain':text, 'text/html':html});
+  expect(paste).toMatchObject({status:'inserted', diagnostics:[]});
+  const after = await checkpoint(page, id, 'both tables retain their exact caption');
+  expect(canonical(after)).toEqual(doc([table, p('Between'), table]));
+  await expect(page.locator(`#${id} table`)).toHaveCount(2);
+  expect(after.state.history.undo_entries).toBe('1');
+  expect(published(after).length - published(before).length).toBe(1);
+  expect(response(await call(page, 'history', id, 'undo')).status).toBe('ok');
+  const undone = await checkpoint(page, id, 'one Undo removes only the pasted table');
+  expect(undone.canonical).toBe(before.canonical);
+  expect(undone.state.selection).toEqual(before.state.selection);
+  expect(undone.state.history.undo_entries).toBe('0');
+});
+
 test('CB03 cut waits for explicit controlled write ACK; paste reconstructs open block structure',async({page})=>{
   const {id}=await call(page,'mount',{source:richSource,writer:'pending'});await call(page,'select',id,richSelection,richDom);const before=await checkpoint(page,id,'before controlled pending cut');
   expect((await call(page,'startCopy',id,'cut')).writers).toBe(1);const pending=await checkpoint(page,id,'no deletion before writer settles');expect(pending.canonical).toBe(before.canonical);expect(pending.state.history.undo_entries).toBe('0');expect(published(pending)).toEqual(published(before));

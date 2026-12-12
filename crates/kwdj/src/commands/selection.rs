@@ -297,6 +297,7 @@ impl<I: Copy + Eq + Ord> Range<I> {
         let mut code = None;
         let mut needs_text_block = false;
         let mut inside_text_block = false;
+        let mut captioned_table = false;
         for r in &self.rows {
             unit(w, 1)?;
             if !self.overlaps(r) {
@@ -308,6 +309,12 @@ impl<I: Copy + Eq + Ord> Range<I> {
             let media_edit = editing && name == "media_image" && (self.whole(r) || inside_content);
             let table = matches!(name, "table" | "table_row" | "table_header" | "table_cell");
             let cell_read = matches!(purpose, SelectionPurpose::Read) && inside_content && table;
+            // Rows are in preorder. Exact bounds ensure the remaining overlapping
+            // rows belong to this one table. Its cell contents still pass the
+            // ordinary kind and mark checks below.
+            if !editing && name == "table" && self.lo == r.start && self.hi == r.end {
+                captioned_table = crate::table_captions::from_attributes(n.attributes).is_some();
+            }
             let profile_body = profile_containers
                 && inside_content
                 && (table
@@ -318,7 +325,7 @@ impl<I: Copy + Eq + Ord> Range<I> {
             let supported_kind = if editing {
                 basic(n.type_id)
             } else {
-                plain_text_kind(n.type_id)
+                plain_text_kind(n.type_id) || (captioned_table && table)
             };
             needs_text_block |= profile_body || cell_read;
             inside_text_block |= inside_content && n.primitive == Primitive::TextBlock;
@@ -439,6 +446,21 @@ fn project_node<V: CandidateRead>(
             }
             Ok(Some(out))
         }
+        Primitive::Container if local(n.type_id) == "table" && r.whole(row) => {
+            let caption = crate::table_captions::from_attributes(n.attributes)
+                .ok_or(SelectionTextError::Invalid)?;
+            let mut out = String::new();
+            append(&mut out, caption, max, w)?;
+            // Visit each authored cell exactly once, including rowspan origins
+            // outside the rectangle between the first and last authored cells.
+            for id in n.children {
+                unit(w, 1)?;
+                append(&mut out, "\n", max, w)?;
+                let cells = v.children(*id).ok_or(SelectionTextError::Invalid)?;
+                project_table_row(v, r, cells, max, atoms, w, &mut out)?;
+            }
+            Ok(Some(out))
+        }
         Primitive::Container => {
             project_children(v, r, n.children, local(n.type_id) == "verse", max, atoms, w)
         }
@@ -492,6 +514,26 @@ fn project_children<V: CandidateRead>(
     Ok(out)
 }
 
+fn project_table_row<V: CandidateRead>(
+    v: &V,
+    range: &Range<V::Id>,
+    cells: &[V::Id],
+    max: usize,
+    atoms: &mut Vec<V::Id>,
+    w: &mut WorkMeter,
+    text: &mut String,
+) -> Result<(), SelectionTextError> {
+    for (index, id) in cells.iter().enumerate() {
+        if index > 0 {
+            append(text, "\t", max, w)?;
+        }
+        let cell =
+            project_node(v, range, *id, max, atoms, w)?.ok_or(SelectionTextError::Invalid)?;
+        append(text, &cell, max, w)?;
+    }
+    Ok(())
+}
+
 fn selected_table_text<V: CandidateRead>(
     v: &V,
     marker: TableSelection<V::Id>,
@@ -532,14 +574,7 @@ fn selected_table_text<V: CandidateRead>(
         if index > 0 {
             append(&mut text, "\n", max, w)?;
         }
-        for (index, id) in row.iter().enumerate() {
-            if index > 0 {
-                append(&mut text, "\t", max, w)?;
-            }
-            let cell = project_node(v, &range, *id, max, &mut atoms, w)?
-                .ok_or(SelectionTextError::Invalid)?;
-            append(&mut text, &cell, max, w)?;
-        }
+        project_table_row(v, &range, row, max, &mut atoms, w, &mut text)?;
     }
     Ok(SelectionText {
         text,

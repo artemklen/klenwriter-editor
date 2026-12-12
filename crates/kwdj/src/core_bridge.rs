@@ -12,19 +12,31 @@ impl NormalizedDocument {
         let mut document = Document {
             children: self.model().content.iter().map(convert_node).collect(),
         };
-        for caption in &self.table_captions {
-            let mut children = &mut document.children;
-            let (index, ancestors) = caption.indices.split_last().expect("table has a path");
-            for &index in ancestors {
-                children = &mut children[index].children;
-            }
-            let table = &mut children[*index];
-            table
-                .attributes
-                .insert("caption".into(), Attribute::String(caption.text.clone()));
-        }
+        restore_table_captions(&mut document.children, &self.table_captions)
+            .expect("admitted captions belong to the typed table forest");
         document
     }
+}
+
+pub(crate) fn restore_table_captions(
+    roots: &mut [Node],
+    captions: &[crate::table_captions::TableCaption],
+) -> Option<()> {
+    for caption in captions {
+        let mut children = &mut *roots;
+        let (index, ancestors) = caption.indices.split_last()?;
+        for &index in ancestors {
+            children = &mut children.get_mut(index)?.children;
+        }
+        let table = children.get_mut(*index)?;
+        if table.type_id != "org.klenwriter.kwdj/table" {
+            return None;
+        }
+        table
+            .attributes
+            .insert("caption".into(), Attribute::String(caption.text.clone()));
+    }
+    Some(())
 }
 
 pub(crate) fn convert_node(node: &model::Node) -> Node {

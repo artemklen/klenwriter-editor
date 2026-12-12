@@ -10,7 +10,7 @@ use editor_core::document::{Attribute, Attributes, Mark, Node, Primitive};
 use editor_core::positions::{Affinity, Edge, Position, Selection, Utf16Offset, utf16_to_utf8};
 use editor_core::transaction::{MarkEdit, Operation, WorkMeter};
 
-use crate::{KwdjError, KwdjErrorCode, KwdjProfile, Profile};
+use crate::{KwdjError, KwdjErrorCode, Profile};
 
 fn error(code: KwdjErrorCode) -> KwdjError {
     KwdjError::new(code, "/command")
@@ -768,8 +768,8 @@ pub(super) fn unset_link<V: CandidateRead>(
     ordinary_link(view, state, None, builder)
 }
 
-pub(super) fn finalize_typing_override<V: CandidateRead>(
-    profile: &KwdjProfile<'_>,
+pub(super) fn finalize_typing_override<V: CandidateRead, const SDK: bool>(
+    profile: &crate::ProfileWithCommands<'_, SDK>,
     _context: Profile,
     view: &V,
     selection: Option<Selection<V::Id>>,
@@ -1224,8 +1224,8 @@ mod tests {
             Ok(IdentityStatus::Missing)
         }
     }
-    fn profile() -> KwdjProfile<'static> {
-        KwdjProfile::new(&Missing, Limits::default(), AdmissionBudget::default())
+    fn profile() -> crate::KwdjProfile<'static> {
+        crate::KwdjProfile::new(&Missing, Limits::default(), AdmissionBudget::default())
     }
 
     #[test]

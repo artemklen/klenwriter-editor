@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {kwdjClipboardCodec} from '../packages/kwdj/dist/clipboard.js';
 import {serializeClipboardHtml} from '../packages/kwdj/dist/clipboard-html.js';
 import {captureClipboard} from '../packages/dom/dist/clipboard-capture.js';
+import {createKwdjRenderers,createKwdjTypingRenderers} from '@klenwriter/editor-kwdj/dom';
 const binding={profile_id:'org.klenwriter.kwdj',profile_version:'1.0.0',codec_id:'org.klenwriter.kwdj/json',wire_version:1};
 const sessionContext={build_id:'test-only-no-native-build',profile:{...binding,extensions:[]},registry_digest:'0'.repeat(64),capability_digest:'1'.repeat(64)};
 const policy={allow_origin_relative:true,allowed_schemes:['https']};
@@ -98,4 +99,62 @@ test('plain text pasted into the caption profile carries its negotiated 1.1.0 bi
   assert.equal(result.status, 'candidate');
   const fragment = JSON.parse(JSON.parse(result.command.payload_json).fragment_json);
   assert.deepEqual(fragment.source_profile, { ...binding, profile_version: '1.1.0' });
+});
+
+const captionBinding = { ...binding, profile_version:'1.1.0' };
+const row = { type:'table_row', content:[{type:'table_cell', content:[p(t('A'))]}] };
+const tableFragment = attrs => fragment([
+  {type:'table', ...(attrs === undefined ? {} : {attrs}), content:[row]},
+], {source_profile:captionBinding});
+
+test('table caption HTML escapes text and distinguishes absent, empty and verbatim captions', async () => {
+  const next = { ...sessionContext, profile: captionBinding };
+  for (const [attrs, markup] of [
+    [undefined, ''],
+    [{caption:''}, '<caption></caption>'],
+    [{caption:'  <A> & "Я"\r\n😀  '}, '<caption>  &lt;A&gt; &amp; &quot;Я&quot;&#13;\n😀  </caption>'],
+  ]) {
+    const value = tableFragment(attrs);
+    const html = serializeClipboardHtml(JSON.stringify(value), captionBinding, policy);
+    assert.equal(html, `<table>${markup}<tr><td><p>A</p></td></tr></table>`);
+    const result = await codec().decode({capture:capture(null,html), nativeContext:context(['blocks'],'root'), sessionContext:next});
+    assert.equal(result.status, 'candidate');
+    assert.deepEqual(result.diagnostics, []);
+    assert.deepEqual(JSON.parse(JSON.parse(result.command.payload_json).fragment_json), value);
+  }
+});
+
+test('caption conversion refuses malformed fields, repeated or rich captions and the legacy profile', async () => {
+  for (const attrs of [{}, {caption:null}, {caption:7}, {caption:'A',extra:'B'}, {caption:'\u0000'}]) {
+    assert.equal(serializeClipboardHtml(JSON.stringify(tableFragment(attrs)), captionBinding, policy), null);
+  }
+  assert.deepEqual(encoded(codec(), {...tableFragment({caption:'A'}), source_profile:binding}), {status:'refused'});
+  for (const [profile, markup] of [
+    [binding, '<caption>A</caption>'],
+    [captionBinding, '<caption></caption><caption>B</caption>'],
+    [captionBinding, '<caption><strong>A</strong></caption>'],
+    [captionBinding, '<caption extra="B">A</caption>'],
+    [captionBinding, '<tr><td>A</td></tr><caption>B</caption>'],
+  ]) {
+    const html = `<table>${markup}<tr><td>A</td></tr></table>`;
+    const result = await codec().decode({capture:capture(null,html), nativeContext:context(['blocks'],'root'),
+      sessionContext:{...sessionContext,profile}});
+    assert.deepEqual(result, {status:'refused',diagnostics:['clipboard.unsupported_semantics']});
+  }
+});
+
+test('mounted clipboard admits a captioned table only in its matching renderer profile', () => {
+  const request = value => ({kind:'command', command:{id:'org.klenwriter.kwdj/command/insert-fragment',
+    payload_json:JSON.stringify({kind:'insert_fragment',fragment_json:JSON.stringify(value)})}});
+  for (const factory of [createKwdjRenderers, createKwdjTypingRenderers]) {
+    const legacy = factory().definition.commandGate;
+    const modern = factory({profileVersion:'1.1.0'}).definition.commandGate;
+    const value = tableFragment({caption:''});
+    assert.equal(legacy(request(value)).status, 'dom_refused');
+    assert.equal(modern(request(value)), null);
+    for (const invalid of [tableFragment(), tableFragment({caption:1}), {...value,source_profile:binding},
+      {...value,open_start:true}, {...value,content:[row]}, {...value,content:[...value.content,p()]}]) {
+      assert.equal(modern(request(invalid)).status, 'dom_refused');
+    }
+  }
 });

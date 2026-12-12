@@ -165,13 +165,13 @@ impl KwdjAdapter {
     ) -> Result<(Self, KwdjProfile<'static>), DiagnosticDto> {
         Self::prepare_owned(KwdjProfileVersion::V1_0, identities, Some(limits))
     }
-    fn prepare_owned(
+    fn prepare_owned<const SDK: bool>(
         version: KwdjProfileVersion,
         identities: IdentityFactsDto,
         limits: Option<ProfileLimitsDto>,
-    ) -> Result<(Self, KwdjProfile<'static>), DiagnosticDto> {
+    ) -> Result<(Self, editor_kwdj::ProfileWithCommands<'static, SDK>), DiagnosticDto> {
         let facts = Rc::new(FactStore(RefCell::new(Facts::from_dto(identities)?)));
-        let profile = KwdjProfile::new_owned_for(
+        let profile = editor_kwdj::ProfileWithCommands::new_owned_for(
             version,
             facts.clone(),
             profile_limits(limits)?,

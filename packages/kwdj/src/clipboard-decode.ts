@@ -102,7 +102,7 @@ function plainBlocks(value:string,mode:Input['mode'],work:Work):Node[] {
   return content.length?[work.node('verse',{content})]:[];
 }
 interface Rich {readonly content:Node[];readonly codes:Set<Diagnostic>;readonly failed:boolean;readonly media:boolean;}
-function richBlocks(nodes:readonly Html[],policy:Policy,work:Work):Rich {
+function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:boolean):Rich {
   const codes=new Set<Diagnostic>();let failed=false,metadata=false,media=false;
   const ignoredMetadata=new Set<Html>();
   const reject=():void=>{failed=true;codes.add('clipboard.unsupported_semantics');};
@@ -165,14 +165,27 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work):Rich {
     if(tag==='blockquote')return work.node('blockquote',{content:mixed(n,depth+1)});
     if(tag==='ul'||tag==='ol'){const content:Node[]=[];for(const c of n.children){if(!nonempty(c))continue;if(c.kind!=='element'||c.tagName!=='li'){reject();break;}content.push(work.node('list_item',{content:mixed(c,depth+1)}));}
       const start=tag==='ol'?integer(a.get('start')):undefined;return work.node(tag==='ul'?'bullet_list':'ordered_list',{...(start!==undefined&&start!==1?{attrs:{start}}:{}),content});}
-    if(tag==='table'){const rows:Node[]=[];
+    if(tag==='table'){const rows:Node[]=[];let caption:string|undefined;
       const section=(children:readonly Html[],d:number):void=>{for(const row of children){work.visit(d);if(!nonempty(row))continue;if(row.kind!=='element'){reject();return;}
+        if(row.tagName==='caption'){
+          // A single leading, text-only caption. Whitespace and an explicit empty caption are data.
+          if(!tableCaptions||d!==depth+1||rows.length||caption!==undefined||row.attributes.length){reject();return;}
+          const parts:string[]=[];
+          for(const part of row.children){
+            work.visit(d+1);
+            if(part.kind!=='text'){reject();return;}
+            parts.push(part.value);
+          }
+          caption=parts.join('');
+          continue;
+        }
         if(['tbody','thead','tfoot'].includes(row.tagName)){section(row.children,d+1);continue;}if(row.tagName!=='tr'){reject();return;}
         const cells:Node[]=[];for(const cell of row.children){work.visit(d+1);if(!nonempty(cell))continue;if(cell.kind!=='element'||!['td','th'].includes(cell.tagName)){reject();return;}
           const a=attrs(cell),colspan=integer(a.get('colspan')),rowspan=integer(a.get('rowspan')),attributes:Record<string,number>={};if(colspan!==undefined&&colspan!==1)attributes.colspan=colspan;if(rowspan!==undefined&&rowspan!==1)attributes.rowspan=rowspan;
           cells.push(work.node(cell.tagName==='td'?'table_cell':'table_header',{...(Object.keys(attributes).length?{attrs:attributes}:{}),content:mixed(cell,d+2)}));}
         rows.push(work.node('table_row',{content:cells}));}};
-      section(n.children,depth+1);if(rows.length===0)reject();return work.node('table',{content:rows});}
+      section(n.children,depth+1);if(rows.length===0)reject();
+      return work.node('table',{...(caption===undefined?{}:{attrs:{caption}}),content:rows});}
     reject();return null;
   }
   const content=flow(nodes);if(!failed&&metadata)codes.add('clipboard.editor_metadata_ignored');return{content,codes,failed,media};
@@ -203,7 +216,7 @@ export async function decodeClipboard(value:unknown):Promise<Result>{
     const {parseClipboardHtml}=await import('./clipboard-parser.js');
     const parsed=await parseClipboardHtml(input.html.text!);
     if(parsed.status!=='parsed')return fail('clipboard.invalid_input',...(input.media==='present'?['clipboard.media_item_forbidden' as const]:[]));
-    const rich=richBlocks(parsed.nodes,input.url_policy,new Work());
+    const rich=richBlocks(parsed.nodes,input.url_policy,new Work(),input.source_profile.profile_version==='1.1.0');
     if(input.media==='present'||rich.media)return fail(...[...rich.codes].filter(c=>c==='clipboard.media_item_forbidden'||c==='clipboard.remote_image_forbidden'),'clipboard.media_item_forbidden');
     if(!rich.failed&&input.mode==='prose')return candidate(input,rich.content,rich.codes);
     const causal=[...rich.codes].filter(c=>c==='clipboard.unsupported_semantics'||c==='clipboard.unsafe_url_rejected');

@@ -29,7 +29,7 @@ mod wire_view;
 
 pub use session_profile::{
     KWDJ_BASE_EXTENSION_ID, KWDJ_BASE_EXTENSION_VERSION, KWDJ_CODEC_ID, KWDJ_PROFILE_VERSION,
-    KwdjProfile, KwdjProfileError, KwdjProfileVersion,
+    KwdjProfile, KwdjProfileError, KwdjProfileVersion, KwdjSdkProfile, ProfileWithCommands,
 };
 
 use serde_json::Value;
@@ -158,13 +158,7 @@ impl NormalizedDocument {
 
     pub fn to_json_value(&self) -> Value {
         let mut value = serde_json::to_value(&self.inner).expect("KWDJ typed model must serialize");
-        for caption in &self.table_captions {
-            let mut node = &mut value;
-            for &index in &caption.indices {
-                node = &mut node["content"][index];
-            }
-            node["attrs"] = serde_json::json!({"caption":caption.text});
-        }
+        table_captions::restore_json(&mut value, &self.table_captions);
         value
     }
 }

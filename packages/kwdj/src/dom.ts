@@ -232,11 +232,17 @@ function coveredList(value: unknown): boolean {
     : value.kind === 'ordered' && closed(value, ['kind', 'start']) && start(value.start));
 }
 /** Finite presentation coverage only; native owns candidate grammar and admission. */
-function coveredClipboard(value: unknown): boolean {
+function coveredClipboard(value: unknown, tableCaptions: boolean): boolean {
   if (!closed(value, ['format_id','source_profile','mode','kind','content','open_start','open_end'])
     || value.format_id !== 'org.klenwriter.kwdj/clipboard-fragment/1' || value.mode !== 'prose'
     || !['inline','blocks'].includes(value.kind as string) || typeof value.open_start !== 'boolean' || typeof value.open_end !== 'boolean'
     || !Array.isArray(value.content) || value.content.length > 8192) return false;
+  // Only a complete captioned table opts into mounted table insertion.
+  // Cell rectangles, uncaptioned tables and mixed forests keep their previous policy.
+  const root = value.content.length === 1 ? value.content[0] : null;
+  const captionedTable = tableCaptions && object(value.source_profile) && value.source_profile.profile_version === '1.1.0'
+    && value.kind === 'blocks' && !value.open_start && !value.open_end
+    && object(root) && root.type === 'table' && closed(root.attrs, ['caption']) && smallString(root.attrs.caption);
   let count = 0;
   const visit = (node: unknown, depth: number): boolean => {
     if (++count > 8192 || depth > 64 || !object(node) || typeof node.type !== 'string'
@@ -244,7 +250,8 @@ function coveredClipboard(value: unknown): boolean {
     // These renderers cover document readback. The mounted clipboard subset is separate.
     if (node.type === 'media_image' || node.type === 'literary_block' || node.type === 'warning'
       || node.type === 'spoiler' || node.type === 'disclosure'
-      || ['table', 'table_row', 'table_header', 'table_cell'].includes(node.type)) return false;
+      || node.type === 'table' && (!captionedTable || depth !== 1)
+      || ['table_row', 'table_header', 'table_cell'].includes(node.type) && !captionedTable) return false;
     const renderer = Object.hasOwn(nodes, prefix + node.type) ? nodes[prefix + node.type] : null;
     if (!renderer) return false;
     const attrs = node.attrs === undefined ? {} : node.attrs;
@@ -283,7 +290,7 @@ function coveredMedia(payload: Record<string, unknown>): boolean {
   return payload.kind === 'replace_media' && closed(payload, ['kind', 'node', 'current_asset_id', 'media_asset_id', 'accessibility'])
     && typeof payload.node === 'string' && smallString(payload.current_asset_id, 64);
 }
-function coveredCommand(id: string, payload: Record<string, unknown>): boolean {
+function coveredCommand(id: string, payload: Record<string, unknown>, tableCaptions: boolean): boolean {
   const name = id.slice(`${prefix}command/`.length);
   if (!id.startsWith(`${prefix}command/`)) return false;
   if (name === 'media') return coveredMedia(payload);
@@ -300,7 +307,7 @@ function coveredCommand(id: string, payload: Record<string, unknown>): boolean {
       && smallString(payload.cell, 128) && smallString(payload.target, 128);
     case 'insert-fragment': {
       if (!closed(payload, ['kind','fragment_json']) || payload.kind !== 'insert_fragment' || typeof payload.fragment_json !== 'string' || payload.fragment_json.length > 2_097_152) return false;
-      try { return coveredClipboard(JSON.parse(payload.fragment_json)); } catch { return false; }
+      try { return coveredClipboard(JSON.parse(payload.fragment_json), tableCaptions); } catch { return false; }
     }
     case 'insert-text': return closed(payload, ['kind', 'text']) && typeof payload.text === 'string';
     case 'wrap-literary-block': return closed(payload, ['kind', 'literary_kind']) && payload.literary_kind === 'author_note';
@@ -339,7 +346,7 @@ function coveredCommand(id: string, payload: Record<string, unknown>): boolean {
  * presentation refuses; this gate must not pretend that native publication failed.
  * Unknown recipes/compositions cannot enter this catalog even if IDs look similar.
  */
-function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>): DomRefusal | null {
+function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, tableCaptions: boolean): DomRefusal | null {
   if (request.kind === 'set_stored_marks') {
     return request.marks === null || Array.isArray(request.marks) && request.marks.length <= 128 && request.marks.every(coveredMark)
       ? null : commandRefusal(request);
@@ -354,7 +361,7 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>):
     || typeof command.payload_json !== 'string' || command.payload_json.length > 2_097_152) return commandRefusal(request);
   try {
     const payload: unknown = JSON.parse(command.payload_json);
-    return object(payload) && coveredCommand(command.id, payload) ? null : commandRefusal(request);
+    return object(payload) && coveredCommand(command.id, payload, tableCaptions) ? null : commandRefusal(request);
   } catch { return commandRefusal(request); }
 }
 function rendererNodes(options: KwdjRendererOptions): typeof nodes {
@@ -374,7 +381,7 @@ export function createKwdjRenderers(options: KwdjRendererOptions = {}): Renderer
       marks: binding.inventory.marks.map(({ id, owner, attributes }) => ({ id, owner, attributes })),
       commands: binding.inventory.commands,
     },
-    nodes: rendererNodes(options), marks, commandGate,
+    nodes: rendererNodes(options), marks, commandGate: request => commandGate(request, binding.profile.profile_version === '1.1.0'),
     input: {
       deleteSelection: () => kwdjCommand({ kind: 'delete_selection', scope: 'profile_body' }),
       insertText: text => kwdjCommand({ kind: 'insert_text', text }),
@@ -393,7 +400,7 @@ export const kwdjBasicRenderers: RendererCatalog = createKwdjRenderers();
 export function createKwdjTypingRenderers(options: KwdjRendererOptions = {}):RendererCatalog {
   const typedId=`${prefix}command/insert-typed-text`,restoreId=`${prefix}command/restore-typed-text`;
   const gate=(request:DeepReadonly<QueryRequestV2|MountedMutationV2>):DomRefusal|null=>{
-    if(request.kind!=='input_command'&&request.kind!=='query_input_command')return commandGate(request);
+    if(request.kind!=='input_command'&&request.kind!=='query_input_command')return commandGate(request,binding.profile.profile_version==='1.1.0');
     const {command}=request;
     if(![typedId,restoreId].includes(command.id)||typeof command.payload_json!=='string'||command.payload_json.length>2097152)return commandRefusal(request);
     try{

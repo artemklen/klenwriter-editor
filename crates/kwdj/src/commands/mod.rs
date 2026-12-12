@@ -9,6 +9,7 @@ mod selection;
 pub mod typing;
 pub use selection::{SelectionText, SelectionTextError, selected_text};
 
+use binding::Binding;
 use editor_core::candidate::CandidateRead;
 use editor_core::commands::{
     CommandDescriptor, CommandPresentation, CommandProvider, CommandState, PlanBuilder,
@@ -18,7 +19,7 @@ use editor_core::positions::Selection;
 use editor_core::transaction::WorkMeter;
 
 use crate::{
-    KwdjError, KwdjErrorCode, KwdjProfile, KwdjProfileError,
+    KwdjError, KwdjErrorCode, KwdjProfileError,
     model::{CellAlign, MediaAlign, WarningKind},
     table_geometry::{table_of_cell, table_selection},
 };
@@ -379,8 +380,35 @@ fn uses_linear_selection<I>(intent: &KwdjIntent<I>) -> bool {
     )
 }
 
-impl CommandProvider for KwdjProfile<'_> {
-    type Intent<I: Copy + Eq + Ord> = KwdjIntent<I>;
+// Keep exhaustive matches and struct literals in native consumers valid.
+/// The command representation is fixed when the profile is constructed.
+mod binding {
+    use super::{KwdjIntent, clipboard::SdkIntent};
+    use crate::table_captions::TableCaption;
+
+    pub trait Binding {
+        type Request<I>;
+        fn parts<I>(request: &Self::Request<I>) -> (&KwdjIntent<I>, &[TableCaption]);
+    }
+    impl Binding for crate::KwdjProfile<'_> {
+        type Request<I> = KwdjIntent<I>;
+        fn parts<I>(request: &KwdjIntent<I>) -> (&KwdjIntent<I>, &[TableCaption]) {
+            (request, &[])
+        }
+    }
+    impl Binding for crate::KwdjSdkProfile<'_> {
+        type Request<I> = SdkIntent<I>;
+        fn parts<I>(request: &SdkIntent<I>) -> (&KwdjIntent<I>, &[TableCaption]) {
+            (&request.intent, &request.captions)
+        }
+    }
+}
+
+impl<const SDK: bool> CommandProvider for crate::ProfileWithCommands<'_, SDK>
+where
+    Self: Binding,
+{
+    type Intent<I: Copy + Eq + Ord> = <Self as Binding>::Request<I>;
     const COMMANDS: &'static [CommandDescriptor] = KWDJ_COMMANDS;
 
     fn command_catalog(&self) -> editor_core::commands::CommandCatalog<'_> {
@@ -391,8 +419,8 @@ impl CommandProvider for KwdjProfile<'_> {
         }
     }
 
-    fn command_id<I: Copy + Eq + Ord>(intent: &KwdjIntent<I>) -> &'static str {
-        match intent {
+    fn command_id<I: Copy + Eq + Ord>(intent: &Self::Intent<I>) -> &'static str {
+        match Self::parts(intent).0 {
             KwdjIntent::Enter => KWDJ_COMMANDS[0].id,
             KwdjIntent::ShiftEnter => KWDJ_COMMANDS[1].id,
             KwdjIntent::ToggleMark { .. } => KWDJ_COMMANDS[2].id,
@@ -449,9 +477,10 @@ impl CommandProvider for KwdjProfile<'_> {
         context: &Self::Context,
         view: &V,
         state: CommandState<'_, V::Id>,
-        intent: &KwdjIntent<V::Id>,
+        intent: &Self::Intent<V::Id>,
         plan: &mut PlanBuilder<'_, V::Id>,
     ) -> Result<CommandPresentation, Self::Error> {
+        let (intent, captions) = Self::parts(intent);
         if self.clipboard_v2()
             && uses_linear_selection(intent)
             && table_selection(view, state.selection.copied()).is_some()
@@ -537,7 +566,7 @@ impl CommandProvider for KwdjProfile<'_> {
                 )?
             }
             KwdjIntent::InsertFragment { fragment } => {
-                clipboard::prepare(self, *context, view, state, fragment, plan)?
+                clipboard::prepare(self, *context, view, state, fragment, captions, plan)?
             }
             KwdjIntent::SetTableCellAlign { align } => {
                 block::set_table_cell_align(view, state, *align, plan)?
@@ -588,10 +617,10 @@ impl CommandProvider for KwdjProfile<'_> {
         })
     }
 
-    fn supports_input_command<I: Copy + Eq + Ord>(&self, intent: &KwdjIntent<I>) -> bool {
+    fn supports_input_command<I: Copy + Eq + Ord>(&self, intent: &Self::Intent<I>) -> bool {
         self.typing_rules().is_some()
             && matches!(
-                intent,
+                Self::parts(intent).0,
                 KwdjIntent::InsertTypedText { .. } | KwdjIntent::RestoreTypedText { .. }
             )
     }
@@ -601,7 +630,7 @@ impl CommandProvider for KwdjProfile<'_> {
         context: &Self::Context,
         view: &V,
         state: CommandState<'_, V::Id>,
-        intent: &KwdjIntent<V::Id>,
+        intent: &Self::Intent<V::Id>,
         policy: editor_core::commands::InputCommandPolicy,
         plan: &mut PlanBuilder<'_, V::Id>,
     ) -> Result<CommandPresentation, Self::Error> {
@@ -611,12 +640,12 @@ impl CommandProvider for KwdjProfile<'_> {
         let rules = self
             .typing_rules()
             .ok_or_else(|| refusal(KwdjErrorCode::CommandUnsupportedContext))?;
-        match intent {
+        match Self::parts(intent).0 {
             KwdjIntent::InsertTypedText { text, origin } => {
                 typing::prepare(rules, view, state, text, *origin, policy, plan).map_err(Into::into)
             }
             KwdjIntent::RestoreTypedText { restore } => {
-                typing::restore(self, *context, rules, view, state, restore, plan)
+                typing::restore_for(self, *context, rules, view, state, restore, plan)
                     .map_err(Into::into)
             }
             _ => Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into()),

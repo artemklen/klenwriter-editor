@@ -15,7 +15,7 @@ use editor_bridge::{BridgeAdapter, ClipboardContextData, SelectionFragmentData};
 use editor_core::{candidate::CandidateRead, positions::Selection, transaction::WorkMeter};
 use editor_engine::{NodeId, SessionKey};
 use editor_kwdj::{
-    KwdjProfile, KwdjProfileError, Profile,
+    KwdjProfileError, KwdjSdkProfile, Profile,
     commands::{
         CLIPBOARD_COMMAND_ID, DELETE_COLUMN_COMMAND_ID, DELETE_FORWARD_COMMAND_ID,
         DELETE_ROW_COMMAND_ID, INSERT_COLUMN_LEFT_COMMAND_ID, INSERT_COLUMN_RIGHT_COMMAND_ID,
@@ -77,14 +77,14 @@ pub(crate) struct ClipboardAdapterV2(pub(crate) KwdjAdapter);
 fn native(error: editor_kwdj::KwdjError) -> DiagnosticDto {
     profile_error(&KwdjProfileError::Document(error))
 }
-impl BridgeAdapter<KwdjProfile<'static>> for ClipboardAdapterV2 {
+impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
     fn decode_input_command(
         &self,
         key: SessionKey,
         stamp: &editor_protocol::StampDto,
         command: &CommandDto,
-    ) -> Result<KwdjIntent<NodeId>, DiagnosticDto> {
-        crate::typing_v2::decode_input(key, stamp, command)
+    ) -> Result<clipboard::SdkIntent<NodeId>, DiagnosticDto> {
+        crate::typing_v2::decode_input(key, stamp, command).map(Into::into)
     }
     fn clipboard_context<V: CandidateRead<Id = NodeId>>(
         &self,
@@ -127,6 +127,24 @@ impl BridgeAdapter<KwdjProfile<'static>> for ClipboardAdapterV2 {
         self.0.selection_text(view, selection, max_bytes, work)
     }
     fn decode_command(
+        &self,
+        key: SessionKey,
+        command: &CommandDto,
+    ) -> Result<clipboard::SdkIntent<NodeId>, DiagnosticDto> {
+        if command.id == CLIPBOARD_COMMAND_ID {
+            let KwdjClipboardIntentV2::InsertFragment { fragment_json } =
+                editor_bridge::decode(&command.payload_json)?;
+            return clipboard::decode_insert(self.0.version, &fragment_json).map_err(native);
+        }
+        self.decode_native(key, command).map(Into::into)
+    }
+    fn profile_error(error: &KwdjProfileError) -> DiagnosticDto {
+        profile_error(error)
+    }
+}
+
+impl ClipboardAdapterV2 {
+    fn decode_native(
         &self,
         key: SessionKey,
         command: &CommandDto,
@@ -175,12 +193,6 @@ impl BridgeAdapter<KwdjProfile<'static>> for ClipboardAdapterV2 {
                     asset_id: media_asset_id,
                     alt: accessibility.into_alt(),
                 },
-            })
-        } else if command.id == CLIPBOARD_COMMAND_ID {
-            let KwdjClipboardIntentV2::InsertFragment { fragment_json } =
-                editor_bridge::decode(&command.payload_json)?;
-            Ok(KwdjIntent::InsertFragment {
-                fragment: clipboard::decode_fragment(&fragment_json).map_err(native)?,
             })
         } else if matches!(
             command.id.as_str(),
@@ -421,8 +433,5 @@ impl BridgeAdapter<KwdjProfile<'static>> for ClipboardAdapterV2 {
                 result => result,
             }
         }
-    }
-    fn profile_error(error: &KwdjProfileError) -> DiagnosticDto {
-        profile_error(error)
     }
 }
