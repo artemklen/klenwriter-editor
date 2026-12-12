@@ -1,6 +1,6 @@
 {
   "package": "klenwriter-kwdj-contract",
-  "package_version": "1.0.1",
+  "package_version": "1.1.0",
   "kwdj_schema_version": 1,
   "status": "accepted",
   "normative_files": {
@@ -8,6 +8,7 @@
     "fixture_schema": "fixture.schema.json",
     "consumer_contract": "README.md"
   },
+  "table_caption_vectors": "table-caption-vectors.json",
   "fixture_files": [
     "fixtures/positive.json",
     "fixtures/negative.json",

@@ -9,9 +9,21 @@ use crate::{AdmissionBudget, Limits, NormalizedDocument, model};
 
 impl NormalizedDocument {
     pub fn to_core_document(&self) -> Document {
-        Document {
+        let mut document = Document {
             children: self.model().content.iter().map(convert_node).collect(),
+        };
+        for caption in &self.table_captions {
+            let mut children = &mut document.children;
+            let (index, ancestors) = caption.indices.split_last().expect("table has a path");
+            for &index in ancestors {
+                children = &mut children[index].children;
+            }
+            let table = &mut children[*index];
+            table
+                .attributes
+                .insert("caption".into(), Attribute::String(caption.text.clone()));
         }
+        document
     }
 }
 

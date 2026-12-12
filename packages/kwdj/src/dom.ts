@@ -120,7 +120,11 @@ const nodes: Record<string, NodeRendererDefinition> = {
       attributes: { title: checked.value ? 'Completed task' : 'Incomplete task' } } : refused(n.type_id, n);
   }),
   [`${prefix}scene_break`]: node('block_atom', [], () => ({ tag: 'hr', classes: ['editor-scene-break'], attributes: { role: 'separator', 'aria-label': 'Scene break' } })),
-  [`${prefix}table`]: node('container', [], () => ({ tag: 'table' })),
+  [`${prefix}table`]: node('container', ['caption'], n => {
+    const caption = attrString(n.attributes.caption);
+    if (n.attributes.caption !== undefined && caption === undefined) return refused(n.type_id, n);
+    return caption ? { tag: 'table', attributes: { 'aria-label': caption } } : { tag: 'table' };
+  }),
   [`${prefix}table_row`]: node('container', [], () => ({ tag: 'tr' })),
   [`${prefix}table_header`]: node('container', ['align', 'colspan', 'rowspan'], n => tableCell(n, 'th')),
   [`${prefix}table_cell`]: node('container', ['align', 'colspan', 'rowspan'], n => tableCell(n, 'td')),

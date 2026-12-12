@@ -838,9 +838,35 @@ fn verse_edge_trimming() -> Value {
     json!({"status":"passed","cases":rows,"edge_refusals":edge_refusals})
 }
 
+fn table_caption_round_trip() -> Value {
+    let plain = wire(
+        json!([{"type":"table","content":[{"type":"table_row","content":[
+            {"type":"table_cell","content":[paragraph("A")]}
+        ]}]}]),
+    );
+    let mut session = open(&plain);
+    let table = children(&session, root(&session))[0];
+    for caption in [Some("Synthetic caption"), Some(""), None] {
+        let change = Operation::SetAttribute {
+            node: table.into(),
+            key: "caption".into(),
+            value: caption.map(|text| Attribute::String(text.into())),
+        };
+        changed(session.dispatch(tx(&session, vec![change])));
+        let mut expected = plain.clone();
+        if let Some(text) = caption {
+            expected["content"][0]["attrs"] = json!({"caption":text});
+        }
+        assert_eq!(doc(&session), expected);
+        assert_eq!(doc(&open(&expected)), expected);
+    }
+    json!({"status":"passed","exports":3,"strict_reopens":3})
+}
+
 pub fn observe() -> String {
     json!({"schema":1,"task":"OSR-34","production_profile":"org.klenwriter.kwdj",
         "scope":"Actual Rust dispatch; test-only transport; user Undo/Redo remains OSR-36",
+        "table_captions":table_caption_round_trip(),
         "groups":{"text_selection_journal":text_selection_journal(),"attributes_marks_spans":attributes_marks_spans(),
             "fragments_local_references":fragment_local_references(),"normalization_noops":normalization_and_noops(),
             "atomic_refusals":atomic_refusals(),"verse_edge_trimming":verse_edge_trimming()},

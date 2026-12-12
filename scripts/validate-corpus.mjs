@@ -14,6 +14,7 @@ export const baselineSeal = '0f63a67e8f6dae84d899316bd18e23788198445695702c5d33e
 const sealedPackageDigests = Object.freeze({
   '1.0.0': 'c3242ce26108229fbdf151af1e299d3cfe849c92738b0a2afbf733d12aef2b28',
   '1.0.1': '273902cd6cb2c76df9bd1c79833d184f8538e7143ac3d7afa58fe567ecc40615',
+  '1.1.0': '23a6f4b9523f1fd4e9869d4836cc86038f1a7083b5de5a5b7dae197c86d77fdc',
 });
 export const stages = ['validate_normalize', 'determinism', 'editor_round_trip_unchanged', 'editor_edit_save_reopen',
   'clipboard_plain_to_kwdj', 'clipboard_rich_to_kwdj', 'plain_text_projection', 'identity_manifest_extraction',

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, cpSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { verifyCorpus, fileEntries, contentDigest, corpusRoot, indexFile } from '../scripts/corpus-package.mjs';
+import { verifyCorpus, fileEntries, contentDigest, corpusRoot, indexFile, sha256 } from '../scripts/corpus-package.mjs';
+import { canonicalizeRaw } from '../scripts/canonical-reference/reference.mjs';
 import { validateCorpus, parseFixture } from '../scripts/validate-corpus.mjs';
 
 function temporary(run) {
@@ -23,6 +24,16 @@ test('authoritative package schemas and all baseline manifest pointers validate 
   const result = validateCorpus();
   assert.equal(result.fixtures.length, 34); assert.equal(result.cases.length, 59);
   assert.equal(Object.values(result.stageCounts).reduce((a, b) => a + b, 0), 277);
+});
+test('table caption vectors pin the schema outcome and accepted canonical bytes', () => {
+  const { pkg, validateDocument } = validateCorpus();
+  const { vectors } = JSON.parse(readFileSync(join(corpusRoot, pkg.manifest.table_caption_vectors)));
+  for (const { name, document, outcome, canonicalSha256 } of vectors) {
+    assert.equal(validateDocument(document), outcome === 'accepted', name);
+    if (outcome === 'accepted') {
+      assert.equal(sha256(canonicalizeRaw(JSON.stringify(document))), canonicalSha256, name);
+    }
+  }
 });
 test('public KWDJ schema admits normalized verse indents and rejects malformed attrs', () => {
   const { validateDocument } = validateCorpus();

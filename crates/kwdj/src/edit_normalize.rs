@@ -88,7 +88,7 @@ fn normalized_string(
                 lowercase(value, true, work)
             }
         }
-        "alt" | "label" | "title" | "language" => {
+        "alt" | "label" | "title" | "language" | "caption" => {
             bytes(work, value.len())?;
             let count = value
                 .as_bytes()

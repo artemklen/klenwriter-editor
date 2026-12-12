@@ -83,3 +83,18 @@ in the delivered CMS dependency.
 проекция u64::MAX паниковала, новая возвращает типизированный отказ при прежнем
 canonical JSON. Остальные 264 наблюдения должны точно совпадать; старые OSR-29/54
 evidence остаются историческими и не переписываются.
+
+### Reading and changing a table caption
+
+In the 1.1 family, `NormalizedDocument::table_caption(&[block_index, ...])`
+returns the stored string. The indices follow successive `content` arrays from
+the document root. Omit the public caption when this returns `None` or
+`Some("")`, and escape authored text when rendering HTML. To serialize all wire
+metadata, use `to_json_value()` or the canonical export. The original
+`model::Node::Table { content }` Rust DTO retains its 1.0 shape.
+
+A native session can dispatch `Operation::SetAttribute` against the table's
+node ID with key `"caption"` and `Some(Attribute::String(text))`. Passing
+`None` removes the key. The same operation is available to an SDK2 host
+through a registry recipe's `set_attribute` operation. Export the resulting
+snapshot and reopen it with normal KWDJ v1 admission.

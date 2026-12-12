@@ -64,11 +64,23 @@ fn canonical_core(
     path: &str,
     work: &mut WorkMeter,
 ) -> Result<CoreNode, KwdjProfileError> {
+    let caption = header
+        .get("attrs")
+        .and_then(|attrs| attrs.get("caption"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let typed = crate::candidate_validate::decode_header(header, path)?;
     // Header cloning/normalization/model conversion ownership was precharged by
     // the caller. Its child payload is empty; no subtree is projected here.
     charge(work, 1, std::mem::size_of::<CoreNode>() as u64)?;
-    Ok(crate::core_bridge::convert_node(&typed))
+    let mut core = crate::core_bridge::convert_node(&typed);
+    if let Some(caption) = caption {
+        core.attributes.insert(
+            "caption".into(),
+            editor_core::document::Attribute::String(caption),
+        );
+    }
+    Ok(core)
 }
 
 /// Only actual discarded/overwritten targets, with current source paths. The

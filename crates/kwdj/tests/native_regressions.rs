@@ -555,3 +555,30 @@ fn link_document(href: &str) -> Value {
 fn encoded(value: Value) -> Vec<u8> {
     serde_json::to_vec(&value).unwrap()
 }
+
+#[test]
+fn table_caption_preserves_the_v1_rust_shape_and_nested_wire_metadata() {
+    use klenwriter_editor_kwdj::{Limits, model::Node, validate_normalized_json_with_limits};
+    let table = Node::Table { content: vec![] };
+    let Node::Table { content } = table else {
+        unreachable!()
+    };
+    assert!(content.is_empty());
+
+    let wire = json!({"schema":"klenwriter.document","schema_version":1,"profile":"prose",
+        "content":[{"type":"blockquote","content":[{"type":"table","attrs":{"caption":"Été"},
+        "content":[{"type":"table_row","content":[{"type":"table_cell","content":[
+        {"type":"paragraph","content":[]}]}]}]}]}]});
+    let bytes = serde_json::to_vec(&wire).unwrap();
+    let admitted = validate_normalized_json(&bytes, &AllowIdentities).unwrap();
+    assert_eq!(admitted.document().table_caption(&[0, 0]), Some("Été"));
+    assert_eq!(admitted.document().table_caption(&[0]), None);
+    assert_eq!(admitted.document().to_json_value(), wire);
+    let limits = Limits {
+        authored_attribute_bytes: 4,
+        ..Limits::default()
+    };
+    let error = validate_normalized_json_with_limits(&bytes, &AllowIdentities, limits).unwrap_err();
+    assert_eq!(error.path, "/content/0/content/0/attrs/caption");
+    assert_eq!(error.context.limit, Some("attribute_length"));
+}

@@ -52,7 +52,7 @@ fn normalize_object(
         for key in ["media_asset_id", "reference_entity_id"] {
             canonicalize_uuid_string(attrs, key);
         }
-        for key in ["alt", "label", "title", "language"] {
+        for key in ["alt", "label", "title", "language", "caption"] {
             if let Some(Value::String(value)) = attrs.get_mut(key) {
                 *value = normalize_newlines(value);
             }

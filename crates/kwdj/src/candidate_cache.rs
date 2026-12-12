@@ -256,7 +256,13 @@ fn header<V: CandidateRead>(
     )?;
     work.note_phase(WorkPhase::Header, 1, 0);
     let header = Arc::new(crate::candidate_validate::strict_header(node, path)?);
-    let wire = crate::wire_view::local_wire_length(&header, node.text, node.children.len(), work)?;
+    let wire = crate::wire_view::local_wire_length(
+        &header,
+        node.text,
+        crate::table_captions::from_attributes(node.attributes),
+        node.children.len(),
+        work,
+    )?;
     Ok((header, own, wire))
 }
 
@@ -557,6 +563,7 @@ fn prepare<V: CandidateChanges>(
                 memo.own_wire = crate::wire_view::local_wire_length(
                     memo.header.as_deref().ok_or_else(invalid)?,
                     node.text,
+                    crate::table_captions::from_attributes(node.attributes),
                     node.children.len(),
                     work,
                 )?;
@@ -781,6 +788,9 @@ impl<V: CandidateChanges> ValidationView for ScopedView<'_, V> {
         read_memo(self.cache, self.patch, id)
             .and_then(|m| m.header.as_deref())
             .expect("prepared memo")
+    }
+    fn table_caption(&self, id: V::Id) -> Option<&str> {
+        crate::table_captions::from_attributes(self.view.node(id)?.attributes)
     }
     fn text(&self, id: V::Id) -> Option<&str> {
         self.view.node(id).expect("stable candidate").text
