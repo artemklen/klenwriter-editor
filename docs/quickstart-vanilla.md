@@ -20,7 +20,7 @@ source=https://raw.githubusercontent.com/artemklen/klenwriter-editor
 
 mkdir vanilla-quickstart && cd vanilla-quickstart && mkdir vendor || exit 1
 
-for file in package.json index.html app.mjs serve.mjs; do
+for file in package.json index.html app.mjs serve.mjs hills.png; do
   curl -fsS -o "$file" "$source/$revision/examples/vanilla-quickstart/$file" || exit 1
 done
 for name in editor editor-dom editor-kwdj editor-sdk editor-ui editor-wasm; do
@@ -46,6 +46,8 @@ npm start
 1. Open `http://127.0.0.1:4173/` and wait for **Editor ready**.
 2. Edit `Hello, editor.` and click **Save**. The page displays **Saved in this browser**. Expand **Canonical JSON** to see the stored native document.
 3. Refresh at the same address. When the sample reappears, click **Reopen saved** and check that your edit and its canonical JSON have returned.
+
+Choose **Open image sample** to display a centered illustration with an editable caption. The host maps its asset ID to the local `hills.png` file.
 
 The app uses `mount` and `export` from `@klenwriter/editor`. It waits for `ready` before exporting, and calls `destroy` before it mounts the saved bytes. The development server serves the WASM binary and its JavaScript alongside the app. Save stores the JSON in local storage for the page's origin. Keep the address and port the same when testing reload.
 

@@ -102,8 +102,11 @@ function validTableSpan(value: string, maximum: number): boolean {
   return Number.isInteger(span) && span >= 2 && span <= maximum && String(span) === value;
 }
 function presentation(value: unknown): value is DomPresentation {
-  if (!plain(value) || !closed(value, ['tag', 'attributes', 'classes', 'label']) || typeof value.tag !== 'string' || !tags.has(value.tag)) return false;
+  if (!plain(value) || !closed(value, ['tag', 'attributes', 'classes', 'label', 'image']) || typeof value.tag !== 'string' || !tags.has(value.tag)) return false;
   if (value.label !== undefined && (typeof value.label !== 'string' || value.label.length > 65536)) return false;
+  if (value.image !== undefined && (value.tag !== 'div' || !plain(value.image) || !closed(value.image, ['src', 'alt'])
+    || typeof value.image.src !== 'string' || value.image.src.length > 16384
+    || typeof value.image.alt !== 'string' || value.image.alt.length > 65536)) return false;
   if (value.classes !== undefined && (!stringList(value.classes, 32) || value.classes.some(c => !classes.has(c)))) return false;
   if (value.attributes !== undefined) {
     if (!plain(value.attributes) || Object.keys(value.attributes).length > 6) return false;
@@ -137,7 +140,7 @@ export function prepareNode(catalog: RendererCatalog, node: DeepReadonly<NodeVie
   try {
     const p = definition.present(node);
     if (isDomRefusal(p)) return p;
-    if (!presentation(p) || ((node.primitive === 'container' || node.primitive === 'text_block') && ['br', 'hr'].includes(p.tag))) return fail('dom.presentation_unsupported');
+    if (!presentation(p) || (p.image !== undefined && node.primitive !== 'container') || ((node.primitive === 'container' || node.primitive === 'text_block') && ['br', 'hr'].includes(p.tag))) return fail('dom.presentation_unsupported');
     const marks: DomPresentation[] = [];
     for (const mark of node.marks) {
       const renderer = catalog.definition.marks[mark.type_id];

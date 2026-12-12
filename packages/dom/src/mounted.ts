@@ -181,7 +181,7 @@ class MountedOwner implements MountedEditor {
       || !!this.#input?.isProtected() || !!this.#input?.isCommitting()
       || this.#delivery === 0 && this.#presentationWriting === 0 && this.#busy(true);
   }
-  #layoutWrite(change: () => DomRefusal | null): DomRefusal | null {
+  #viewWrite(change: () => DomRefusal | null): DomRefusal | null {
     const pending = this.#observer?.takeRecords() ?? [];
     if (pending.length) this.#mutations(pending);
     if (this.#lifecycle !== 'ready' && this.#lifecycle !== 'loading') return this.#failure('dom.recovery_required', 'render');
@@ -436,7 +436,6 @@ class MountedOwner implements MountedEditor {
     let failure = context ? admitCatalog(this.#catalog!,context) : this.#failure('dom.renderer_binding_mismatch','mount');
     if (!failure) {
       const layout = this.#renderOptions.layoutPolicy === 'auto-blocks' ? {
-        writeLayout: (change: () => DomRefusal | null) => this.#layoutWrite(change),
         onLayoutFailure: (failure: DomRefusal) => {
           if (this.#lifecycle !== 'ready') return;
           if (failure.diagnostic.publication === 'unknown') this.#recover(failure);
@@ -444,6 +443,7 @@ class MountedOwner implements MountedEditor {
         },
       } : undefined;
       const mountedView = createDomView({ element:this.#element!, catalog:this.#catalog!, ...this.#renderOptions, ...layout,
+        writeView: change => this.#viewWrite(change),
         layoutBlocked: () => this.#layoutBlocked(),
         scheduleDeletionScroll: (scroll, stamp, selection) => {
           if (this.#view === mountedView) this.#selectionOwner.scheduleDeletionScroll(scroll, stamp, selection);
@@ -772,7 +772,7 @@ class MountedOwner implements MountedEditor {
   }
   resources(): MountedResourceCounts {
     const sdk = (this.#controller ?? this.#temporary)?.resources() ?? {lifecycle:'destroyed' as const,sessions:0,listeners:0,queued_mutations:0,queued_bytes:0,pending_tickets:0,host_requests:0,task_continuations:0,loading_deadlines:0,original_input_bytes:0,callback_errors:0,callback_error_handlers:0};
-    return Object.freeze({sdk,dom:Object.freeze({listeners:(this.#input?.listeners() ?? 0)+(this.#view?.layoutListeners?.() ?? 0)+this.#selectionOwner.listeners()+(this.#clipboardOwner?.listeners() ?? 0),observers:this.#observer ? 1 : 0,continuations:(this.#replacement ? 1 : 0)+this.#selectionOwner.resources().restoreTickets+this.#selectionOwner.resources().animationFrames+(this.#clipboardOwner?.resources().continuations ?? 0)+this.#inputResources.continuations+this.#hostOwner.resources().focusContinuations,retainedInputBytes:(this.#original?.byteLength ?? 0)+(this.#replacementInput?.byteLength ?? 0)+this.#inputResources.retainedInputBytes+(this.#typedRecovery?.retainedBytes??0),retainedRecoveryRegions:Math.max(this.#recovery || this.#typedRecovery || this.#view?.hasProvisional() ? 1 : 0,this.#inputResources.retainedRecoveryRegions)}),selection:this.#selectionOwner.resources(),clipboard:this.#clipboardOwner?.resources() ?? Object.freeze({pending:0,continuations:0,retainedTextBytes:0}),hostRequests:this.#hostOwner.resources(),inputObservations:this.#inputObservations.resources(),popupPresentation:this.#popupPresentation.resources(),...(this.#inputResources.typing?{typing:this.#inputResources.typing}:{})});
+    return Object.freeze({sdk,dom:Object.freeze({listeners:(this.#input?.listeners() ?? 0)+(this.#view?.listeners?.() ?? 0)+this.#selectionOwner.listeners()+(this.#clipboardOwner?.listeners() ?? 0),observers:this.#observer ? 1 : 0,continuations:(this.#replacement ? 1 : 0)+this.#selectionOwner.resources().restoreTickets+this.#selectionOwner.resources().animationFrames+(this.#clipboardOwner?.resources().continuations ?? 0)+this.#inputResources.continuations+this.#hostOwner.resources().focusContinuations,retainedInputBytes:(this.#original?.byteLength ?? 0)+(this.#replacementInput?.byteLength ?? 0)+this.#inputResources.retainedInputBytes+(this.#typedRecovery?.retainedBytes??0),retainedRecoveryRegions:Math.max(this.#recovery || this.#typedRecovery || this.#view?.hasProvisional() ? 1 : 0,this.#inputResources.retainedRecoveryRegions)}),selection:this.#selectionOwner.resources(),clipboard:this.#clipboardOwner?.resources() ?? Object.freeze({pending:0,continuations:0,retainedTextBytes:0}),hostRequests:this.#hostOwner.resources(),inputObservations:this.#inputObservations.resources(),popupPresentation:this.#popupPresentation.resources(),...(this.#inputResources.typing?{typing:this.#inputResources.typing}:{})});
   }
   nativeResources() { return (this.#controller ?? this.#temporary)?.nativeResources() ?? null; }
 }
