@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { wasmNamesFormat, wasmSections } from '../seal-sdk-wasm.mjs';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -68,9 +69,29 @@ export function verifyCandidate(path, packageMap) {
   assert.deepEqual(profiles[0], manifest.kwdjProfile);
   assert.deepEqual(profiles.map(record => record.version), packageMap.versions.kwdjProfileVersions ?? ['1.0.0']);
   const records = [...profiles, ...manifest.artifacts, ...manifest.provenance];
+  if (manifest.wasmNames) records.push(manifest.wasmNames);
   const paths = [nameOfManifest, ...records.map(item => item.path)];
   assert.equal(new Set(paths).size, paths.length, 'Candidate paths must be unique');
   for (const record of records) checkFile(directory, record);
+  const sections = wasmSections(readFileSync(join(directory, wasm.path)));
+  if (manifest.wasmNames) {
+    assert.equal(manifest.wasmNames.path, 'wasm/editor_wasm_bg.names.json');
+    assert(!sections.some(s => s.name === 'name' || s.name === 'producers'));
+    const names = JSON.parse(readFileSync(join(directory, manifest.wasmNames.path)));
+    assert.equal(names.format, wasmNamesFormat);
+    assert.equal(names.buildId, manifest.editorBuildId);
+    assert.equal(names.wasmSha256, wasm.sha256, 'Function names belong to a different WASM binary');
+    const { functions } = names;
+    assert(functions && typeof functions === 'object' && !Array.isArray(functions));
+    assert(Object.keys(functions).length > 0, 'Missing diagnostic function names');
+    for (const [index, name] of Object.entries(functions)) {
+      assert(/^(0|[1-9]\d*)$/.test(index) && Number(index) <= 0xffff_ffff, 'Invalid WASM function index');
+      assert(typeof name === 'string' && name.length > 0, 'Invalid WASM function name');
+    }
+  } else {
+    // Earlier bundles retained the names inside the binary.
+    assert(sections.some(s => s.name === 'name'), 'Missing WASM function names artifact');
+  }
   for (const record of profiles) {
     const { profile, selected_extensions } = JSON.parse(readFileSync(join(directory, record.path)));
     assert.equal(record.id, packageMap.versions.kwdjProfileId);

@@ -140,6 +140,9 @@ async function buildCandidate(directory) {
   const member = capture('tar', ['-xOzf', join(directory, wasmArchive.path), 'package/dist/editor_wasm_bg.wasm']);
   assert.equal(digest('sha256', member), wasm.sha256);
 
+  const namesPath = 'wasm/editor_wasm_bg.names.json';
+  copyFileSync(join(sourceRoot, 'artifacts/editor_wasm_bg.names.json'), join(directory, namesPath));
+
   const profileArchive = web.find(item => item.name === packageMap.web.kwdj.name);
   const kwdjProfiles = ['registry.json', 'registry-1.1.json'].map(filename => {
     const path = 'wasm/kwdj-' + filename;
@@ -155,7 +158,8 @@ async function buildCandidate(directory) {
     format: 'klenwriter-editor-release-candidate/1',
     version, source, tools, packageVersions: packageMap.versions,
     build: { cargoProfile: 'release', wasmTarget: 'wasm32-unknown-unknown', rustcRemapScope: 'all' },
-    editorBuildId: build.buildId, kwdjProfile: kwdjProfiles[0], kwdjProfiles,
+    editorBuildId: build.buildId, wasmNames: fileRecord(directory, namesPath),
+    kwdjProfile: kwdjProfiles[0], kwdjProfiles,
     artifacts: [...rust, ...web, wasm, archiveCorpus(directory, commit, source.sourceDateEpoch)],
   };
   const sidecars = await writeReleaseProvenance({ sourceRoot, outputDirectory: directory, manifest, packageMap });
