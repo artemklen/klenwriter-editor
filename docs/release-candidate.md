@@ -31,8 +31,21 @@ together.
 node scripts/release/verify-candidate.mjs /absolute/path/to/first/candidate /absolute/path/to/second/candidate
 ```
 
-This verifies every file against its recorded bytes and compares the two
-manifests. Record the manifest SHA-256 with the candidate's local checks and
+For a cross-check of the CLI, use the official `wasm-bindgen` release binary
+in one checkout and `cargo install wasm-bindgen-cli --version 0.2.129 --locked
+--root .tools` in the other. Place the official executable at
+`.tools/bin/wasm-bindgen` and confirm that both report the pinned version
+(0.2.129). Starting with editor 1.1.1, both installation methods produce
+identical sealed WASM. On Linux x64 the two 1.1.1 builds matched across all
+20 artifact hashes and the manifest.
+
+Sealing removes the `producers` section, where a prebuilt CLI can include a
+commit suffix in its version string. For candidates with the separate function
+names file (1.1.1 onward), the verifier rejects either `producers` or `name`
+in the sealed module.
+
+The two-directory check verifies every file against its recorded bytes and
+compares the two manifests. Record the manifest SHA-256 with the candidate's local checks and
 independent review. The GitHub candidate workflow provides the archives from the
 pull request's exact head. [Versioning policy](versioning.md)
 
