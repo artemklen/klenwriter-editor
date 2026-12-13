@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm,lstat,readFile} from 'node:fs/promises';
+import {writeFile,lstat,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
+import {withReceiptOutput} from './support/human-receipt-output.mjs';
 import {humanCaptureBudget,HUMAN_COMPLETE_WIRE_LIMITS as limits,completeWireCheckpointChunks} from '../scripts/accessibility-human/capture-budget.mjs';
 import {createHumanReceiptSink} from '../scripts/accessibility-human/receipt-sink.mjs';
 const nonce='a'.repeat(64),encoder=new TextEncoder();
@@ -17,7 +17,26 @@ test('HC03 split preserves every request/reply/timing/error field, order and exa
 test('HC04 a near-limit individual original row fits only with its complete envelope counted',()=>{const wire=[{...row(0),responseJson:'x'.repeat(520000)}],out=split(wire);assert.equal(out[0].wire[0],wire[0]);assert.ok(encoder.encode(JSON.stringify(envelope(out[0]))).length<=524288);});
 test('HC05 oversized single row and checkpoint metadata refuse without truncating originals',()=>{const wire=[{...row(0),responseJson:'x'.repeat(524288)}],before=structuredClone(wire);assert.throws(()=>split(wire),/One original wire row/);assert.deepEqual(wire,before);assert.throws(()=>completeWireCheckpointChunks({...payload([]),value:{canonical:'x'.repeat(524288)}},{nonce,checkpoint:1,firstRecord:1}),/complete envelope/);});
 test('HC06 exact8192 range accepted;8193, wrong nonce/checkpoint/range refuse',()=>{assert.doesNotThrow(()=>split(Array.from({length:8192},(_,n)=>row(n))));assert.throws(()=>split(Array.from({length:8193},(_,n)=>row(n))));for(const options of [{nonce:'bad',checkpoint:1,firstRecord:1},{nonce,checkpoint:25,firstRecord:1},{nonce,checkpoint:1,firstRecord:8193}])assert.throws(()=>completeWireCheckpointChunks(payload([row(0)]),options));});
-async function sinkFixture(captureBudget){const base=await mkdtemp('/private/tmp/osr66-human-capture-test-'),out=base+'-receipt',config=join(base,'config.json');const data={schema:'kwe-a66-human-sink/1',nonce,out,expectedBuildId:'sha256:'+'b'.repeat(64),expectedPlanSha256:'c'.repeat(64),sourcePins:Array.from({length:5},(_,i)=>({path:'/source-'+i,bytes:0,sha256:'d'.repeat(64)})),...(captureBudget===undefined?{}:{captureBudget})};await writeFile(config,JSON.stringify(data));return {base,out,config,clean:async()=>{await rm(out,{recursive:true,force:true});await rm(base,{recursive:true,force:true});}};}
-test('HC07 sink default retains32/512KiB/8MiB; opt-in exactly128/512KiB/32MiB',async()=>{for(const [id,want]of [[undefined,{chunkCount:32,chunkBytes:524288,totalBytes:8388608,depth:32,nodes:200000}],['human-complete-wire/1',{chunkCount:128,chunkBytes:524288,totalBytes:33554432,depth:32,nodes:200000}]]){const f=await sinkFixture(id);try{const sink=await createHumanReceiptSink(f.config);assert.deepEqual(sink.configuration.caps,want);assert.equal(sink.configuration.captureBudget,id);}finally{await f.clean();}}});
-test('HC08 unknown opt-in fails before any output-directory creation',async()=>{const f=await sinkFixture('human-complete-wire/2');try{await assert.rejects(createHumanReceiptSink(f.config),/Exact explicit/);await assert.rejects(lstat(f.out),{code:'ENOENT'});}finally{await f.clean();}});
+function sinkFixture(t,captureBudget,run){
+  return withReceiptOutput(t,async ({scratch,out,configuredOut})=>{
+    const config=join(scratch,'config.json');
+    const data={schema:'kwe-a66-human-sink/1',nonce,out:configuredOut,expectedBuildId:'sha256:'+'b'.repeat(64),expectedPlanSha256:'c'.repeat(64),sourcePins:Array.from({length:5},(_,i)=>({path:'/source-'+i,bytes:0,sha256:'d'.repeat(64)})),...(captureBudget===undefined?{}:{captureBudget})};
+    await writeFile(config,JSON.stringify(data));
+    await run({out,config});
+  });
+}
+test('HC07 sink default retains32/512KiB/8MiB; opt-in exactly128/512KiB/32MiB',async t=>{
+  for(const [id,want]of [[undefined,{chunkCount:32,chunkBytes:524288,totalBytes:8388608,depth:32,nodes:200000}],['human-complete-wire/1',{chunkCount:128,chunkBytes:524288,totalBytes:33554432,depth:32,nodes:200000}]]){
+    await sinkFixture(t,id,async f=>{
+      const sink=await createHumanReceiptSink(f.config);
+      assert.deepEqual(sink.configuration.caps,want);
+      assert.equal(sink.configuration.captureBudget,id);
+    });
+  }
+});
+test('HC08 unknown opt-in fails before any output-directory creation',t=>
+  sinkFixture(t,'human-complete-wire/2',async f=>{
+    await assert.rejects(createHumanReceiptSink(f.config),/Exact explicit/);
+    await assert.rejects(lstat(f.out),{code:'ENOENT'});
+  }));
 test('HC09 browser existing-host pure budget block is byte-identical to side-effect-free Node authority',async()=>{const host=await readFile(new URL('../spikes/workspace/accessibility-host.js',import.meta.url),'utf8'),authority=await readFile(new URL('../scripts/accessibility-human/capture-budget.mjs',import.meta.url),'utf8');const begin='// BEGIN HUMAN_COMPLETE_WIRE_BUDGET_ERRATUM\n',end='// END HUMAN_COMPLETE_WIRE_BUDGET_ERRATUM\n';assert.equal(host.split(begin).length,2);assert.equal(host.split(end).length,2);assert.equal(host.split(begin)[1].split(end)[0],authority);assert.equal(authority.includes('import '),false);});

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {tmpdir} from 'node:os';
+import {withReceiptOutput} from './support/human-receipt-output.mjs';
 import {join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {Readable} from 'node:stream';
@@ -18,22 +18,16 @@ const encode=(ordinal,kind,payload=synthetic)=>Buffer.from(JSON.stringify({schem
 async function absent(path){await assert.rejects(fs.lstat(path),{code:'ENOENT'});}
 async function files(out){const entries=(await fs.readdir(out)).sort();return Promise.all(entries.map(async path=>({path,bytes:await fs.readFile(join(out,path))})));}
 async function unchanged(out,original){const actual=await files(out);assert.deepEqual(actual.map(r=>r.path),original.map(r=>r.path));for(let i=0;i<actual.length;i++)assert.deepEqual(actual[i].bytes,original[i].bytes,'Every previously stored original byte remains exact');}
-async function fixture(run){
-  // Config and fake pin sources follow the runner's own fresh os.tmpdir(). The
-  // sink's closed out contract requires a direct /private/tmp child on macOS.
-  // Never use real evidence archives, modify process.env, or fall back/skip.
-  const scratch=await fs.mkdtemp(join(tmpdir(),'a66-human-receipt-control-config-'));
-  const out=join('/private/tmp','osr66-human-synthetic-controls-'+randomUUID());
-  await absent(out);const owned=[out];
-  try{
+function fixture(t,run){
+  return withReceiptOutput(t,async ({scratch,out,configuredOut})=>{
     const sourcePins=[];
     for(let i=0;i<5;i++){const path=join(scratch,`synthetic-pin-${i}.txt`),bytes=Buffer.from(`Synthetic source ${i}; no editor build or owner observation.\n`);await fs.writeFile(path,bytes,{flag:'wx'});sourcePins.push({path,bytes:bytes.length,sha256:sha(bytes)});}
-    const config={schema:'kwe-a66-human-sink/1',nonce,out,expectedBuildId:build,expectedPlanSha256:plan,sourcePins};
+    const config={schema:'kwe-a66-human-sink/1',nonce,out:configuredOut,expectedBuildId:build,expectedPlanSha256:plan,sourcePins};
     const configurationPath=join(scratch,'config.json');
     const writeConfig=async value=>fs.writeFile(configurationPath,JSON.stringify(value));
     await writeConfig(config);
     await run({scratch,out,configurationPath,config,writeConfig,clone:()=>JSON.parse(JSON.stringify(config))});
-  }finally{for(const path of owned)await fs.rm(path,{recursive:true,force:true});await fs.rm(scratch,{recursive:true,force:true});}
+  });
 }
 function message({bytes=Buffer.alloc(0),method='POST',url='/accessibility-human/receipt',remote='127.0.0.1',headers={}}={}){
   const req=Readable.from([bytes]);req.method=method;req.url=url;req.socket={remoteAddress:remote};
@@ -77,13 +71,24 @@ const invalidConfig=[
   ['pin hash has trailing LF',c=>{c.sourcePins[0].sha256+='\n';return c;}],
 ];
 test('HR02 invalid config/pin preflight writes no sink directory or receipt',async t=>{
-  for(const [name,change]of invalidConfig)await t.test(name,()=>fixture(async f=>{await f.writeConfig(change(f.clone()));await assert.rejects(createHumanReceiptSink(f.configurationPath));await absent(f.out);}));
+  await fixture(t,async f=>{
+    for(const parent of ['/tmp',f.scratch]){
+      const out=join(parent,'osr66-human-refused-'+randomUUID());
+      await absent(out);
+      try{
+        await f.writeConfig({...f.config,out});
+        await assert.rejects(createHumanReceiptSink(f.configurationPath),{message:'Fixed output parent'});
+        await absent(out);
+      }finally{await fs.rm(out,{recursive:true,force:true});}
+    }
+  });
+  for(const [name,change]of invalidConfig)await t.test(name,t=>fixture(t,async f=>{await f.writeConfig(change(f.clone()));await assert.rejects(createHumanReceiptSink(f.configurationPath));await absent(f.out);}));
 });
 test('HR03 malformed/oversize config refuses before sink data writes',async t=>{
-  for(const [name,bytes]of [['malformed JSON',Buffer.from('{')],['larger than16KiB',Buffer.alloc(16385,32)]])await t.test(name,()=>fixture(async f=>{await fs.writeFile(f.configurationPath,bytes);await assert.rejects(createHumanReceiptSink(f.configurationPath));await absent(f.out);}));
+  for(const [name,bytes]of [['malformed JSON',Buffer.from('{')],['larger than16KiB',Buffer.alloc(16385,32)]])await t.test(name,t=>fixture(t,async f=>{await fs.writeFile(f.configurationPath,bytes);await assert.rejects(createHumanReceiptSink(f.configurationPath));await absent(f.out);}));
 });
 
-test('HR04 public config preserves root-supplied binding and closed HTTP boundary',()=>fixture(async f=>{
+test('HR04 public config preserves root-supplied binding and closed HTTP boundary',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath),launch=(await files(f.out));
   assert.deepEqual(launch.map(r=>r.path),['000-launch.json']);
   const stored=JSON.parse(launch[0].bytes);assert.deepEqual(stored.config,f.config);
@@ -96,7 +101,7 @@ test('HR04 public config preserves root-supplied binding and closed HTTP boundar
   const wrongMethod=await request(sink,{method:'GET'});assert.equal(wrongMethod.status,405);await unchanged(f.out,launch);
 }));
 
-test('HR05 original intent is mandatory; wrong delivery identity cannot create a chunk',()=>fixture(async f=>{
+test('HR05 original intent is mandatory; wrong delivery identity cannot create a chunk',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath),launch=await files(f.out);
   for(const kind of ['observation','final'])await refused(sink,f.out,launch,{bytes:encode(0,kind)});
   for(const headers of [{origin:'http://localhost:4174'},{origin:'https://127.0.0.1:4174'},{'x-a66-human-nonce':'d'.repeat(64)},{'content-type':'text/plain'}])await refused(sink,f.out,launch,{bytes:encode(0,'intent'),headers});
@@ -104,7 +109,7 @@ test('HR05 original intent is mandatory; wrong delivery identity cannot create a
   const ok=await request(sink,{bytes:encode(0,'intent'),headers:{'content-type':'application/json; charset=utf-8'}});assert.equal(ok.status,201);assert.equal(ok.value.ordinal,0);assert.equal(ok.value.closed,false);assert.deepEqual(ok.timeoutCalls,[5000,0]);
 }));
 
-test('HR06 malformed/skipped/duplicate chunks preserve the exact accepted prefix',()=>fixture(async f=>{
+test('HR06 malformed/skipped/duplicate chunks preserve the exact accepted prefix',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath);
   // Formatting and decomposed Unicode are deliberately retained as original bytes.
   const first=Buffer.from('{ "schema":"kwe-a66-human-chunk/1", "nonce":"'+nonce+'", "ordinal":0, "kind":"intent", "payload":{"fixture":"SYNTHETIC_NOT_HUMAN","text":"é_日本"} }\r\n');
@@ -116,13 +121,13 @@ test('HR06 malformed/skipped/duplicate chunks preserve the exact accepted prefix
   const next=encode(1,'observation',{...synthetic,wirePrefix:['original-a','original-b']});assert.equal((await request(sink,{bytes:next})).status,201);assert.deepEqual(await fs.readFile(join(f.out,'002-observation.json')),next);assert.deepEqual(await fs.readFile(join(f.out,'001-intent.json')),first);
 }));
 
-test('HR07 simultaneous duplicate ordinal is recorded once with first original bytes',()=>fixture(async f=>{
+test('HR07 simultaneous duplicate ordinal is recorded once with first original bytes',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath);assert.equal((await request(sink,{bytes:encode(0,'intent')})).status,201);
   const one=encode(1,'observation',{...synthetic,token:'first-original'}),two=encode(1,'observation',{...synthetic,token:'attempted-rewrite'});
   const results=await Promise.all([request(sink,{bytes:one}),request(sink,{bytes:two})]);assert.deepEqual(results.map(r=>r.status),[201,400]);assert.deepEqual(await fs.readFile(join(f.out,'002-observation.json')),one);assert.deepEqual((await files(f.out)).map(r=>r.path),['000-launch.json','001-intent.json','002-observation.json']);
 }));
 
-test('HR08 final index binds original byte hashes without promoting synthetic status',()=>fixture(async f=>{
+test('HR08 final index binds original byte hashes without promoting synthetic status',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath),configurationBytes=await fs.readFile(f.configurationPath);
   const chunks=[encode(0,'intent'),encode(1,'observation',{...synthetic,wirePrefix:['a','b']}),encode(2,'final',{...synthetic,status:'SYNTHETIC_CONTROL_ONLY_NOT_OWNER_RESULT',performer:'synthetic-node-control'})];
   for(const bytes of chunks)assert.equal((await request(sink,{bytes})).status,201);
@@ -133,19 +138,19 @@ test('HR08 final index binds original byte hashes without promoting synthetic st
   for(const bytes of [encode(3,'observation'),encode(3,'final'),encode(0,'intent')])await refused(sink,f.out,finalFiles,{bytes});
 }));
 
-test('HR09 per-chunk byte cap refuses before overwriting accepted originals',()=>fixture(async f=>{
+test('HR09 per-chunk byte cap refuses before overwriting accepted originals',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath);assert.equal((await request(sink,{bytes:encode(0,'intent')})).status,201);const prefix=await files(f.out);
   await refused(sink,f.out,prefix,{bytes:Buffer.alloc(524289,32)});
 }));
-test('HR10 excessive nested data refuses while original prefix stays intact',()=>fixture(async f=>{
+test('HR10 excessive nested data refuses while original prefix stays intact',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath);assert.equal((await request(sink,{bytes:encode(0,'intent')})).status,201);const prefix=await files(f.out);let payload={...synthetic};for(let i=0;i<33;i++)payload=[payload];await refused(sink,f.out,prefix,{bytes:encode(1,'observation',payload)});
 }));
-test('HR11 chunk-count bound refuses the next ordinal without replacing any of32 originals',()=>fixture(async f=>{
+test('HR11 chunk-count bound refuses the next ordinal without replacing any of32 originals',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath);
   for(let ordinal=0;ordinal<32;ordinal++)assert.equal((await request(sink,{bytes:encode(ordinal,ordinal===0?'intent':'observation',{...synthetic,ordinal})})).status,201);
   const prefix=await files(f.out);assert.equal(prefix.length,33);await refused(sink,f.out,prefix,{bytes:encode(32,'final',{...synthetic,status:'SYNTHETIC_NOT_FINALIZED'})});await absent(join(f.out,'index.json'));
 }));
-test('HR12 total-byte bound is independent of each valid small-enough chunk',()=>fixture(async f=>{
+test('HR12 total-byte bound is independent of each valid small-enough chunk',t=>fixture(t,async f=>{
   const sink=await createHumanReceiptSink(f.configurationPath);assert.equal((await request(sink,{bytes:encode(0,'intent')})).status,201);
   for(let ordinal=1;ordinal<=16;ordinal++){const bytes=encode(ordinal,'observation',{...synthetic,padding:'x'.repeat(500000)});assert.ok(bytes.length<524288);assert.equal((await request(sink,{bytes})).status,201);}
   const prefix=await files(f.out),last=encode(17,'observation',{...synthetic,padding:'x'.repeat(500000)});assert.ok(last.length<524288);await refused(sink,f.out,prefix,{bytes:last});await absent(join(f.out,'index.json'));
