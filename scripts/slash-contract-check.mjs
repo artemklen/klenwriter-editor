@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,lstatSync,readdirSync,mkdirSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve,relative,sep} from 'node:path';
+import { contractFileMode } from './contract-file-mode.mjs';
 
 const root=process.cwd(),directory='contracts/slash/v1';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -21,7 +22,7 @@ for(const pin of manifest.files){
   const full=resolve(directory,pin.path),local=relative(resolve(directory),full);
   assert(local && local!=='..'&&!local.startsWith(`..${sep}`),'Contract member remains inside its directory');
   const stat=lstatSync(full);assert(stat.isFile()&&!stat.isSymbolicLink(),pin.path);
-  const bytes=readFileSync(full),actual={path:`${directory}/${pin.path}`,bytes:bytes.length,sha256:sha(bytes),mode:stat.mode&0o777};
+  const bytes=readFileSync(full),actual={path:`${directory}/${pin.path}`,bytes:bytes.length,sha256:sha(bytes),mode:contractFileMode(stat.mode)};
   for(const key of ['bytes','sha256','mode'])assert.equal(actual[key],pin[key],`Frozen ${pin.path} ${key}`);
   verified.push(actual);
 }
@@ -49,9 +50,9 @@ assert.equal(installedManifest.status,'FROZEN_BEFORE_INSTALLED_IMPLEMENTATION');
 for(const pin of installedManifest.files){
   assert(/^[a-z][a-z-]*\.(?:md|json)$/.test(pin.path));
   const full=`${installedDirectory}/${pin.path}`,stat=lstatSync(full),bytes=readFileSync(full);
-  assert(stat.isFile()&&!stat.isSymbolicLink());assert.equal(stat.mode&0o777,0o644);
+  assert(stat.isFile()&&!stat.isSymbolicLink());assert.equal(contractFileMode(stat.mode),0o644);
   assert.equal(bytes.length,pin.bytes);assert.equal(sha(bytes),pin.sha256);
-  installedPins.push({...pin,path:full,mode:stat.mode&0o777});
+  installedPins.push({...pin,path:full,mode:contractFileMode(stat.mode)});
 }
 assert.equal(new Set(installedManifest.files.map(pin=>pin.path)).size,installedPins.length);
 assert.deepEqual(readdirSync(installedDirectory).sort(),[...installedManifest.files.map(pin=>pin.path),'manifest.json'].sort());

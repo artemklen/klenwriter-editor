@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve, relative } from 'node:path';
+import { contractFileMode } from './contract-file-mode.mjs';
 
 const root=process.cwd(), directory='contracts/ui/v1';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -14,7 +15,7 @@ assert.equal(manifest.sourceRevision,'857f8cb7b27bb2b0ed36d99780fb19911dcff1cf')
 function check(path,pin){
   const full=resolve(root,path);assert(!relative(root,full).startsWith('..'),'Contract path escapes root');
   const stat=lstatSync(full);assert(stat.isFile()&&!stat.isSymbolicLink(),path);
-  const bytes=readFileSync(full), actual={path,bytes:bytes.length,sha256:sha(bytes),mode:stat.mode&0o777};
+  const bytes=readFileSync(full), actual={path,bytes:bytes.length,sha256:sha(bytes),mode:contractFileMode(stat.mode)};
   for(const key of ['bytes','sha256','mode'])assert.equal(actual[key],pin[key],`Frozen ${path} ${key}`);
   verified.push(actual);
 }
