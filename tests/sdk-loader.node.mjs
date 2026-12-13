@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,15 @@ async function probe(kind) {
     await assert.rejects(loadSdk({ wasm: seal(missingImport) }),
       error => error instanceof SdkLoadError && error.code === 'sdk.instantiate_failed');
     assert.equal((await loadSdk({ wasm: bytes })).manifest.build_id, sdkBuildId); await counts();
+  } else if (kind === 'seal-digest-failure-retry') {
+    const { wasm_sha256 } = JSON.parse(new TextDecoder().decode(bytes.subarray(stamp[0].dataStart)));
+    const corrupted = Buffer.from(bytes);
+    const offset = corrupted.indexOf(wasm_sha256, stamp[0].dataStart);
+    assert(offset >= stamp[0].dataStart);
+    corrupted[offset] = corrupted[offset] === 48 ? 49 : 48;
+    await assert.rejects(loadSdk({ wasm: corrupted }), error => error instanceof SdkLoadError
+      && error.code === 'sdk.module_invalid' && error.phase === 'seal_body_hash');
+    assert.equal((await loadSdk({ wasm: bytes })).manifest.build_id, sdkBuildId); await counts();
   } else if (kind === 'body-hash-failure-retry') {
     const corrupted = changedLiteral(bytes, sdkBuildId,
       `sha256:${sdkBuildId[7] === '0' ? '1' : '0'}${sdkBuildId.slice(8)}`);
@@ -119,6 +129,34 @@ async function probe(kind) {
 if (process.argv[2] === '--probe') {
   await probe(process.argv[3]);
 } else {
+  test('packaged WASM keeps target features and binds separate function names to the sealed bytes', () => {
+    const bytes = readFileSync(bytesPath);
+    const sections = wasmSections(bytes);
+    assert.equal(sections.at(-1).name, sdkWasmSectionName);
+    assert.equal(sections.filter(s => s.name === 'target_features').length, 1);
+    assert(!sections.some(s => s.name === 'name' || s.name === 'producers'));
+    const names = JSON.parse(readFileSync(new URL('../artifacts/editor_wasm_bg.names.json', import.meta.url)));
+    assert.equal(names.buildId, sdkBuildId);
+    assert.equal(names.wasmSha256, createHash('sha256').update(bytes).digest('hex'));
+    assert(Object.values(names.functions).some(name => name.includes('klenwriter_editor_kwdj')));
+  });
+
+  test('name extraction preserves sparse function indices, unrelated sections and original encoding', async () => {
+    const { separateWasmNames } = await import('../scripts/seal-sdk-wasm.mjs');
+    const header = Buffer.from([0,97,115,109,1,0,0,0]);
+    const frame = (id, data) => Buffer.concat([Buffer.of(id), uleb32(data.length), data]);
+    const string = value => Buffer.concat([uleb32(Buffer.byteLength(value)), Buffer.from(value)]);
+    const custom = (name, data) => frame(0, Buffer.concat([string(name), data]));
+    const keep = [frame(1, Buffer.of(0)), custom('target_features', Buffer.of(0)), custom('other', Buffer.of(7))];
+    const map = Buffer.concat([uleb32(2), uleb32(5), string('first'), uleb32(300), string('имя')]);
+    const names = custom('name', Buffer.concat([frame(0, string('module')), frame(1, map)]));
+    const input = Buffer.concat([header, keep[0], names, keep[1], custom('producers', Buffer.of(0)), keep[2]]);
+    const result = separateWasmNames(input);
+    assert.deepEqual(result.bytes, Buffer.concat([header, ...keep]));
+    assert.deepEqual(result.functions, { 5: 'first', 300: 'имя' });
+    assert.throws(() => separateWasmNames(Buffer.concat([header, custom('name', frame(1, map.subarray(0, -1)))])));
+  });
+
   test('SDK loader manifest guard rejects mismatched or malformed offers before constructor access', () => {
     let opened = 0;
     class NoSession { constructor() { opened += 1; } }
@@ -163,7 +201,7 @@ if (process.argv[2] === '--probe') {
       error => error instanceof SdkLoadError && error.code === 'sdk.module_invalid');
   });
   for (const kind of ['wrong-build', 'wrong-abi', 'bytes-ownership-cache', 'compile-failure-retry',
-    'instantiate-failure-retry', 'body-hash-failure-retry', 'publisher-fault-terminal',
+    'instantiate-failure-retry', 'body-hash-failure-retry', 'seal-digest-failure-retry', 'publisher-fault-terminal',
     'default-browser-fetch-shape', 'network-failure-retry']) {
     test(`SDK loader actual compiled module: ${kind}`, () => {
       const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--probe', kind],

@@ -53,6 +53,33 @@ and Angular edit/save/reopen, and the WASM bytes loaded by each browser
 example. The Angular example also runs its production build. Installed
 browser qualification has its own checks in the [support matrix](support.md).
 
+## Look up a WASM stack frame
+
+The builder saves the function names emitted by wasm-bindgen, removes only the
+`name` and `producers` sections and seals the remaining bytes. The deployed
+module keeps its target features and SDK metadata. The name map is shipped
+separately in the release bundle, outside the npm packages.
+
+For a stack frame such as `wasm-function[12]`, unpack the release bundle and
+run this command from its root. Replace `12` with the frame's function index
+and use the exact WASM file from the affected application.
+
+```sh
+node --input-type=module - wasm/editor_wasm_bg.wasm wasm/editor_wasm_bg.names.json 12 <<'JS'
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const [wasm, map, index] = process.argv.slice(2);
+const { wasmSha256, functions } = JSON.parse(readFileSync(map));
+assert.equal(createHash('sha256').update(readFileSync(wasm)).digest('hex'), wasmSha256);
+console.log(Object.hasOwn(functions, index) ? functions[index] : 'No name recorded for this index');
+JS
+```
+
+For a local `npm run build`, use `packages/wasm/dist/editor_wasm_bg.wasm` and
+`artifacts/editor_wasm_bg.names.json` from the same run. The SHA-256 covers the
+entire sealed file. A matching package version alone cannot identify the build.
+
 ## Publish an approved release
 
 Keep the independently reproduced candidate and its receipt after merge. The
