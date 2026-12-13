@@ -2322,12 +2322,11 @@ pub(super) fn set_table_caption<V: CandidateRead>(
     if kind(node.type_id) != "table" {
         return Err(invalid());
     }
-    if crate::table_captions::from_attributes(node.attributes) != caption {
-        let value = caption
-            .map(|text| key(text, plan).map(Attribute::String))
-            .transpose()?;
-        attr(plan, id.into(), "caption", value)?;
-    }
+    // The engine checks write access before SetAttribute elides an equal value.
+    let value = caption
+        .map(|text| key(text, plan).map(Attribute::String))
+        .transpose()?;
+    attr(plan, id.into(), "caption", value)?;
     Ok(CommandPresentation::default())
 }
 

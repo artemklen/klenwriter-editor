@@ -1316,6 +1316,8 @@ mod tests {
         fn negotiated_profile_and_access_gate_caption_edits() {
             for (version, caption, access, code) in [
                 (V1_1, Some("Before"), "read_only", "session.read_only"),
+                (V1_1, Some(""), "read_only", "session.read_only"),
+                (V1_1, None, "read_only", "session.read_only"),
                 // Absent from 1.0's compiled catalog. Its recipe decoder rejects this DTO.
                 (V1_0, None, "editable", "sdk.invalid_dto"),
             ] {
@@ -1330,6 +1332,13 @@ mod tests {
                     json!({"kind":"set_table_caption","node":table,"caption":"After"}),
                     code,
                 );
+                if access == "read_only" {
+                    denied(
+                        &mut s,
+                        json!({"kind":"set_table_caption","node":table,"caption":caption}),
+                        code,
+                    );
+                }
             }
         }
 

@@ -1677,9 +1677,13 @@ test('OSR-318 SDK2 rejects invalid targets and malformed caption commands withou
     }
     osr183History(editor, 'undo', initial);
   });
-  await withCaptionSession(initial, editor => {
-    deniedCaption(editor, { node: root(editor).children[1], caption: 'After' }, 'session.read_only');
-  }, 'read_only');
+  for (const caption of ['Before', '', null]) {
+    await withCaptionSession(captionChapter('Hello', caption), editor => {
+      const node = root(editor).children[1];
+      deniedCaption(editor, { node, caption: 'After' }, 'session.read_only');
+      deniedCaption(editor, { node, caption }, 'session.read_only');
+    }, 'read_only');
+  }
 });
 
 test('OSR-318 SDK2 profile 1.0.0 excludes caption editing and preserves the chapter', async () => {
