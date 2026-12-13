@@ -26,7 +26,43 @@ function mergedSource(source) {
   return canonical;
 }
 
+const scanLimitMs = 15 * 60_000;
+const initialPauseMs = 5_000;
+const maxPauseMs = 30_000;
+
+// The pinned CLI reports a successful PUT (including HTTP 202) by exit
+// status. Only poll public reads after it returns, never retry the upload.
+async function awaitNpmScan(artifact) {
+  const started = performance.now();
+  const id = artifact.name + '@' + artifact.version;
+  let pause = initialPauseMs;
+  for (let attempt = 1; ; attempt++) {
+    const elapsed = performance.now() - started;
+    console.error(`npm accepted ${id}, checking visibility: attempt ${attempt}, ${Math.floor(elapsed / 1000)}s elapsed`);
+    try {
+      const result = await readRegistryArtifact(artifact);
+      if (result.status === 'verified') return result;
+    } catch (error) {
+      if (error.code !== 'REGISTRY_PROPAGATION') throw error;
+      // A missing peer or tarball can coexist with a known bad digest.
+      const metadata = error.observation?.observed?.metadata;
+      if (Object.values(metadata ?? {}).some(row => row && row.digest !== artifact.integrity)) {
+        throw Object.assign(new Error('Registry metadata differs for ' + id, { cause: error }), {
+          code: 'REGISTRY_CONFLICT', observation: { ...error.observation, status: 'conflict' },
+        });
+      }
+    }
+    const remaining = scanLimitMs - (performance.now() - started);
+    if (remaining <= 0) break;
+    await delay(Math.min(pause, Math.ceil(remaining)));
+    pause = Math.min(pause * 2, maxPauseMs);
+  }
+  throw new Error(`npm accepted ${id} but the verified version is not visible after ${scanLimitMs / 60_000} minutes. ` +
+    'Read both registries before an owner-approved resume with the same manifest and a new receipt. Do not republish.');
+}
+
 async function awaitRegistry(artifact, tag) {
+  if (artifact.kind === 'npm' && !tag) return awaitNpmScan(artifact);
   for (let attempt = 0; attempt < 24; attempt++) {
     try {
       const result = await readRegistryArtifact(artifact);

@@ -111,6 +111,22 @@ has verified in the registry. Allow for crates.io rate limits on new names.
 [Cargo upload protocol](https://doc.rust-lang.org/cargo/reference/registry-web-api.html#publish),
 [npm tarball publication](https://docs.npmjs.com/cli/v11/commands/npm-publish/)
 
+A successful `npm publish` can mean that npm accepted the upload (HTTP 202)
+and is still scanning it. The publisher checks public metadata and the
+tarball immediately, then waits 5, 10, 20 and at most 30 seconds between
+checks, with a final check at the 15-minute deadline. Each attempt logs the
+package, attempt number and elapsed time. Only visibility delays are retried.
+A failed upload, authorization error or conflicting version or digest stops
+publication immediately.
+
+If visibility times out, preserve the stopped receipt. The upload was
+accepted. Do not run `publish` again. Use `check` with a fresh receipt to
+read both registries and wait until the accepted archive is verified.
+Follow the [recovery procedure](release-rollback.md) for owner approval,
+then use only `resume` with the same candidate, version and manifest SHA-256
+and another new receipt. A still-invisible upload cannot be distinguished
+from a missing version by a fresh process.
+
 After registry readback and npm promotion, create the `v<version>` GitHub
 release at the accepted source commit. Attach the manifest and preserved
 candidate bundle, including the standalone WASM, KWDJ registry, corpus and
