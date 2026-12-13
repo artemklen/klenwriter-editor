@@ -1,6 +1,6 @@
 # Vanilla quickstart
 
-Install the six editor packages from the coordinated `1.1.0` bundle and edit
+Install the six editor packages from the coordinated `1.1.1` bundle and edit
 a short KWDJ document in a plain browser page. Use Node.js 24.22.0 and npm
 11.14.0. The archives contain prebuilt WASM and run without a source
 checkout, Rust or a CMS. Obtain the candidate bundle and its approved
@@ -24,7 +24,7 @@ for file in package.json index.html app.mjs serve.mjs hills.png; do
   curl -fsS -o "$file" "$source/$revision/examples/vanilla-quickstart/$file" || exit 1
 done
 for name in editor editor-dom editor-kwdj editor-sdk editor-ui editor-wasm; do
-  archive="klenwriter-$name-1.1.0.tgz"
+  archive="klenwriter-$name-1.1.1.tgz"
   digest=$(jq -er --arg path "npm/$archive" \
     '.artifacts[] | select(.kind == "npm" and .path == $path) | .sha256' \
     "$bundle/release-manifest.json") || exit 1

@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-angular",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "KlenWriter Editor: standalone Angular binding",
   "type": "module",
@@ -25,7 +25,7 @@
     }
   },
   "dependencies": {
-    "@klenwriter/editor-dom": "1.1.0"
+    "@klenwriter/editor-dom": "1.1.1"
   },
   "peerDependencies": {
     "@angular/core": "22.3.0"

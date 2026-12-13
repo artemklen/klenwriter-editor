@@ -1,6 +1,6 @@
 # Angular zoneless quickstart
 
-Install `@klenwriter/editor-angular` from the coordinated `1.1.0` bundle and
+Install `@klenwriter/editor-angular` from the coordinated `1.1.1` bundle and
 open a KWDJ document in an Angular standalone component. The example uses
 Angular and Angular CLI `22.3.0`, TypeScript 6.0.2, RxJS 7.8.2, Node.js 24.22.0
 and npm 11.14.0. The prebuilt editor uses no Rust toolchain, CMS or source
@@ -27,7 +27,7 @@ for file in package.json angular.json tsconfig.json index.html main.ts; do
 done
 
 for name in editor-angular editor-dom editor-kwdj editor-sdk editor-wasm; do
-  archive="klenwriter-$name-1.1.0.tgz"
+  archive="klenwriter-$name-1.1.1.tgz"
   digest=$(jq -er --arg path "npm/$archive" \
     '.artifacts[] | select(.kind == "npm" and .path == $path) | .sha256' \
     "$bundle/release-manifest.json") || exit 1
