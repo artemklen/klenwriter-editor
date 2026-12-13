@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import type { CommandDto, DeepReadonly, NodeViewDto, SessionContextV2, StampDto, StateDto } from '@klenwriter/editor-sdk';
-import type { HostFocus, InteractionMode, MountedEditor, MountedHostRequest, TableNavigationExit } from '@klenwriter/editor-dom';
+import type { CssRect, HostFocus, InteractionMode, MountedEditor, MountedHostRequest, TableNavigationExit } from '@klenwriter/editor-dom';
 import type { EditorUi, UiAction, UiActionContext, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
 import { command, element, fields, host, id, json, list, text, UiError, unavailable } from './data.js';
 import { label } from './strings.js';
@@ -625,6 +625,28 @@ class Ui implements EditorUi {
     const controls = [...this.#toolbarControls.values(), ...this.#blockControls.values(), this.#add, this.#move, ...(this.#popup?.controls ?? [])];
     return controls.some(control => this.#pointerGesture.has(control) && control.button.matches(':active'));
   }
+  #gutterPosition(first: CssRect, viewport: CssRect, phase: 'preliminary' | 'floating'): { x: number; y: number } | null {
+    const { width, height } = this.#gutter.getBoundingClientRect();
+    const left = first.x - width - 8;
+    const top = Math.max(viewport.y + 8, Math.min(first.y, viewport.y + viewport.height - height - 8));
+    // Only the floating box has the viewport height cap.
+    if (![left, top, width, height, viewport.x].every(Number.isFinite) || left < viewport.x + 8
+      || width <= 0 || (phase === 'floating' && height > viewport.height - 16)) return null;
+    const x = Math.round(left * 2) / 2, y = Math.round(top * 2) / 2;
+    // A host sidebar can occupy the margin even when the viewport has room.
+    // Check both ends and the middle of the leading edge, including layers
+    // behind an already fixed gutter. A sidebar may start below a header.
+    // The editor, its containers and a page-wide backdrop are not sidebars.
+    const editor = this.#options!.editorElement;
+    for (const at of [y + height / 2, y + 0.5, y + height - 0.5]) {
+      for (const hit of this.#document.elementsFromPoint(x, at)) {
+        if (hit.contains(this.#gutter) || this.#gutter.contains(hit) || hit.contains(editor) || editor.contains(hit)) continue;
+        const { right } = hit.getBoundingClientRect();
+        if (right > x && right <= first.x) return null;
+      }
+    }
+    return { x, y };
+  }
   #position(context: UiActionContext): void {
     if (this.#placementHeld()) return; // Presentation only; native action guards remain separate.
     this.#positionToolbar(context);
@@ -634,20 +656,15 @@ class Ui implements EditorUi {
     // in-flow gutter and shrinking an ancestor scroll range under host focus.
     const preliminary = this.#options!.editor.geometry.read({ kind: 'block', stamp: context.state.stamp, node: context.block.node.id });
     if (preliminary.status !== 'measured' || !preliminary.visible || !preliminary.rects.length) { clear(); return; }
-    const preliminaryBox = this.#gutter.getBoundingClientRect();
-    const preliminaryX = preliminary.rects[0]!.x - preliminaryBox.width - 8;
-    if (![preliminaryX, preliminaryBox.width, preliminary.viewport.x].every(Number.isFinite)
-      || preliminaryBox.width <= 0 || preliminaryX < preliminary.viewport.x + 8) { clear(); return; }
+    if (!this.#gutterPosition(preliminary.rects[0]!, preliminary.viewport, 'preliminary')) { clear(); return; }
     // For a viable float, fit the intended presentation before the FINAL read:
     // an earlier host slot leaving flow can also move the source block.
     this.#gutter.classList.add('kw-ui-floating');
     const result = this.#options!.editor.geometry.read({ kind: 'block', stamp: context.state.stamp, node: context.block.node.id });
     if (result.status !== 'measured' || !result.visible || !result.rects.length) { clear(); return; }
-    const first = result.rects[0]!, box = this.#gutter.getBoundingClientRect();
-    const x = first.x - box.width - 8, y = Math.max(result.viewport.y + 8, Math.min(first.y, result.viewport.y + result.viewport.height - box.height - 8));
-    if (![x, y, box.width, box.height].every(Number.isFinite) || x < result.viewport.x + 8
-      || box.height > result.viewport.height - 16 || box.width <= 0) { clear(); return; }
-    this.#gutter.style.left = `${Math.round(x * 2) / 2}px`; this.#gutter.style.top = `${Math.round(y * 2) / 2}px`;
+    const position = this.#gutterPosition(result.rects[0]!, result.viewport, 'floating');
+    if (!position) { clear(); return; }
+    this.#gutter.style.left = `${position.x}px`; this.#gutter.style.top = `${position.y}px`;
   }
   #clearToolbarPlacement(): void {
     this.#toolbar.classList.remove('kw-ui-toolbar-floating');
