@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.1
+
+- Copying a whole table with the KWDJ 1.1.0 profile now includes its caption.
+  Rich paste at a block boundary preserves the caption and cells. See
+  [clipboard formats and limits](docs/clipboard.md).
+- The block move controls stay accessible when a host sidebar occupies the
+  left margin. The floating formatting toolbar leaves room for the block
+  controls when they move into the document flow, including on narrow screens.
+  No changes to host options are required.
+- The sealed WASM download is smaller. For stack traces, use the matching
+  [function name map](docs/release-candidate.md#look-up-a-wasm-stack-frame)
+  from the release bundle.
+- Contributors can run the SDK, clipboard and selection suites independently
+  after a clean build. The Linux checks use portable temporary directories,
+  the pinned Node executable and full Chromium for selection geometry.
+- Update the Rust crates, npm packages and WASM together to `1.1.1`.
+  Both SDK ABIs, the KWDJ `1.0.0` and `1.1.0` profiles, the document schema
+  and the corpus version are unchanged.
+
 ## 1.1.0 release candidate
 
 - KWDJ v1 tables accept an optional string in `attrs.caption`. The native and

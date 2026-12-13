@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-sdk",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "KlenWriter Editor: generic lifecycle sdk boundary; unpublished bootstrap",
   "type": "module",
@@ -25,7 +25,7 @@
     }
   },
   "dependencies": {
-    "@klenwriter/editor-wasm": "1.1.0"
+    "@klenwriter/editor-wasm": "1.1.1"
   },
   "klenwriterEditor": {
     "role": "sdk",
