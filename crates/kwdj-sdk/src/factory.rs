@@ -1113,6 +1113,259 @@ mod tests {
         json!({"id":id,"children":children})
     }
 
+    mod osr318 {
+        use super::*;
+        use editor_kwdj::KwdjProfileVersion::{V1_0, V1_1};
+
+        const COMMAND: &str = "org.klenwriter.kwdj/command/set-table-caption";
+
+        fn chapter(text: &str, caption: Option<&str>) -> String {
+            let mut table = json!({"type":"table","content":[{"type":"table_row","content":[
+                {"type":"table_cell","content":[{"type":"paragraph","content":[]}]}
+            ]}]});
+            if let Some(value) = caption {
+                table["attrs"] = json!({"caption":value});
+            }
+            osr183_literal(json!([
+                {"type":"paragraph","content":[{"type":"text","text":text}]}, table
+            ]))
+        }
+
+        fn open(input: &str, version: KwdjProfileVersion, access: &str) -> DistributionSession {
+            let mut opts = options(false);
+            let profile = crate::manifest()
+                .profiles
+                .into_iter()
+                .find(|p| p.profile_version == version.as_str())
+                .unwrap();
+            opts["profile"] = json!(profile);
+            opts["registry_json"] = json!(
+                serde_json::to_string(&editor_kwdj::registry::registry_descriptor_for(version))
+                    .unwrap()
+            );
+            opts["access"] = json!(access);
+            let mut session = Distribution::new(BUILD, vec![Box::new(KwdjFactory)])
+                .unwrap()
+                .open(input.as_bytes(), &opts.to_string());
+            assert!(matches!(session.initialization(), SdkResponse::Ok { .. }));
+            assert_eq!(snapshot(&mut session), input);
+            session
+        }
+
+        fn check_history(s: &mut DistributionSession, tree: &Value, undo: usize, redo: usize) {
+            let current = state(s);
+            assert_eq!(current["history"]["undo_entries"], undo.to_string());
+            assert_eq!(current["history"]["redo_entries"], redo.to_string());
+            assert_eq!(table_id_tree(s, &current["root"]), *tree);
+        }
+
+        fn insert_text(s: &mut DistributionSession, tree: &Value) {
+            let leaf = &tree["children"][0]["children"][0]["id"];
+            let point = json!({"kind":"text","node":leaf,"offset":5,"affinity":"after"});
+            let stamp = state(s)["stamp"].clone();
+            let selected = call(
+                s,
+                json!({"kind":"set_selection","stamp":stamp,
+                "selection":{"anchor":point,"focus":point}}),
+            );
+            assert_eq!(selected["status"], "ok", "{selected}");
+            let reply = osr183_command(
+                s,
+                "org.klenwriter.kwdj/command/insert-text",
+                &json!({"kind":"insert_text","text":"!"}),
+                false,
+            );
+            assert_eq!(reply["value"]["effect"], "changed", "{reply}");
+            check_history(s, tree, 1, 0);
+        }
+
+        fn set_caption(
+            s: &mut DistributionSession,
+            tree: &Value,
+            caption: Option<&str>,
+            expected: &str,
+            undo: usize,
+        ) {
+            let table = &tree["children"][1]["id"];
+            let intent = json!({"kind":"set_table_caption","node":table,"caption":caption});
+            for effect in ["changed", "unchanged"] {
+                let before = state(s);
+                let original = snapshot(s);
+                let query = osr183_command(s, COMMAND, &intent, true);
+                assert_eq!(query["value"]["available"], true, "{query}");
+                assert_eq!(query["value"]["effect"], effect, "{query}");
+                assert_eq!(state(s), before);
+                assert_eq!(snapshot(s), original);
+                let reply = osr183_command(s, COMMAND, &intent, false);
+                assert_eq!(reply["value"]["effect"], effect, "{reply}");
+                let after = state(s);
+                assert_eq!(after["selection"], before["selection"]);
+                if effect == "unchanged" {
+                    assert_eq!(after, before);
+                }
+                assert_eq!(snapshot(s), expected);
+                check_history(s, tree, undo, 0);
+            }
+        }
+
+        #[test]
+        fn caption_is_one_step_after_a_text_edit() {
+            let initial = chapter("Hello", Some("Before"));
+            let edited = chapter("Hello!", Some("Before"));
+            let updated = chapter("Hello!", Some("After"));
+            let mut s = open(&initial, V1_1, "editable");
+            let root = state(&mut s)["root"].clone();
+            let tree = table_id_tree(&mut s, &root);
+            insert_text(&mut s, &tree);
+            assert_eq!(snapshot(&mut s), edited);
+            set_caption(&mut s, &tree, Some("After"), &updated, 2);
+            for (direction, bytes, undo, redo) in [
+                ("undo", &edited, 1, 1),
+                ("undo", &initial, 0, 2),
+                ("redo", &edited, 1, 1),
+                ("redo", &updated, 2, 0),
+            ] {
+                osr183_history(&mut s, direction, bytes);
+                check_history(&mut s, &tree, undo, redo);
+            }
+        }
+
+        #[test]
+        fn authored_values_and_absence_reopen_and_replay_byte_for_byte() {
+            let captions = [
+                None,
+                Some("Before"),
+                Some("  Сводка «Лёд» & <2> 🧊  "),
+                Some("   "),
+                Some(""),
+                None,
+                Some("After"),
+                None,
+            ];
+            let docs = captions.map(|caption| chapter("Hello", caption));
+            let mut s = open(&docs[0], V1_1, "editable");
+            let root = state(&mut s)["root"].clone();
+            let tree = table_id_tree(&mut s, &root);
+            let end = docs.len() - 1;
+            for i in 1..=end {
+                set_caption(&mut s, &tree, captions[i], &docs[i], i);
+                open(&docs[i], V1_1, "editable");
+            }
+            for i in (0..end).rev() {
+                osr183_history(&mut s, "undo", &docs[i]);
+                check_history(&mut s, &tree, i, end - i);
+            }
+            for (i, doc) in docs.iter().enumerate().skip(1) {
+                osr183_history(&mut s, "redo", doc);
+                check_history(&mut s, &tree, i, end - i);
+            }
+        }
+
+        fn denied(s: &mut DistributionSession, payload: Value, code: &str) {
+            let before = state(s);
+            let original = snapshot(s);
+            let tree = table_id_tree(s, &before["root"]);
+            for query in [true, false] {
+                let reply = osr183_command(s, COMMAND, &payload, query);
+                let diagnostic = if query && code != "sdk.invalid_dto" {
+                    assert_eq!(reply["status"], "ok", "{reply}");
+                    assert_eq!(reply["value"]["available"], false, "{reply}");
+                    assert_eq!(reply["value"]["effect"], Value::Null, "{reply}");
+                    &reply["value"]["diagnostic"]
+                } else {
+                    assert_eq!(reply["status"], "refused", "{reply}");
+                    &reply["diagnostic"]
+                };
+                assert_eq!(diagnostic["code"], code, "{reply}");
+                assert_eq!(diagnostic["may_have_committed"], false, "{reply}");
+                assert_eq!(state(s), before);
+                assert_eq!(snapshot(s), original);
+                assert_eq!(table_id_tree(s, &before["root"]), tree);
+            }
+        }
+
+        #[test]
+        fn invalid_targets_and_malformed_intents_preserve_existing_history() {
+            let initial = chapter("Hello", Some("Before"));
+            let mut s = open(&initial, V1_1, "editable");
+            let root = state(&mut s)["root"].clone();
+            let tree = table_id_tree(&mut s, &root);
+            let changed = chapter("Hello", Some("After"));
+            set_caption(&mut s, &tree, Some("After"), &changed, 1);
+            let table = &tree["children"][1]["id"];
+            let realm = table.as_str().unwrap().rsplit_once(':').unwrap().0;
+            let missing = json!(format!("{realm}:{}", u64::MAX));
+            for node in [&tree["children"][0]["id"], &missing] {
+                denied(
+                    &mut s,
+                    json!({"kind":"set_table_caption","node":node,"caption":null}),
+                    "kwdj.command_invalid_target",
+                );
+            }
+            for payload in [
+                json!({"kind":"set_table_caption","node":table}),
+                json!({"kind":"set_table_caption","node":table,"caption":null,"extra":true}),
+                json!({"kind":"set_table_caption","node":table,"caption":3}),
+            ] {
+                denied(&mut s, payload, "sdk.invalid_dto");
+            }
+            osr183_history(&mut s, "undo", &initial);
+        }
+
+        #[test]
+        fn negotiated_profile_and_access_gate_caption_edits() {
+            for (version, caption, access, code) in [
+                (V1_1, Some("Before"), "read_only", "session.read_only"),
+                // Absent from 1.0's compiled catalog. Its recipe decoder rejects this DTO.
+                (V1_0, None, "editable", "sdk.invalid_dto"),
+            ] {
+                let mut s = open(&chapter("Hello", caption), version, access);
+                let catalog = call(&mut s, json!({"kind":"catalog"}));
+                let commands = catalog["value"]["commands"].as_array().unwrap();
+                assert_eq!(commands.iter().any(|c| c == COMMAND), version == V1_1);
+                let root = state(&mut s)["root"].clone();
+                let table = osr183_node(&mut s, &root)["children"][1].clone();
+                denied(
+                    &mut s,
+                    json!({"kind":"set_table_caption","node":table,"caption":"After"}),
+                    code,
+                );
+            }
+        }
+
+        #[test]
+        fn sdk1_does_not_offer_or_decode_the_caption_intent() {
+            for profile in crate::manifest().profiles {
+                let input = chapter(
+                    "Hello",
+                    (profile.profile_version == "1.1.0").then_some("Before"),
+                );
+                let options = json!({"abi":"editor-sdk/1","build_id":crate::BUILD_ID,
+                    "profile":profile,"admission":"validate","access":"editable",
+                    "identities":{"media":[],"references":[]},"limits":null});
+                let mut legacy = crate::BridgeSession::new(input.as_bytes(), &options.to_string());
+                let mut request = |r: Value| -> Value {
+                    serde_json::from_str(&legacy.call_json(&r.to_string())).unwrap()
+                };
+                let catalog = request(json!({"kind":"catalog"}));
+                let commands = catalog["value"]["commands"].as_array().unwrap();
+                assert!(!commands.iter().any(|c| c == COMMAND));
+                let before = request(json!({"kind":"state"}));
+                let state = &before["value"]["state"];
+                let root =
+                    request(json!({"kind":"node","node":state["root"],"stamp":state["stamp"]}));
+                let table = root["value"]["node"]["children"][1].as_str().unwrap();
+                let payload = json!({"kind":"set_table_caption","node":table,"caption":"After"});
+                let reply = request(json!({"kind":"command","stamp":state["stamp"],
+                    "command":{"id":COMMAND,"payload_json":payload.to_string()},
+                    "history_hint":{"kind":"isolated"}}));
+                assert_eq!(reply["status"], "refused", "{reply}");
+                assert_eq!(reply["diagnostic"]["code"], "sdk.invalid_dto");
+                assert_eq!(request(json!({"kind":"state"})), before);
+            }
+        }
+    }
+
     #[test]
     fn osr213_table_cell_operations_refuse_without_publication() {
         let fixture: Value = serde_json::from_str(include_str!(

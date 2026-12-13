@@ -5,10 +5,11 @@ use crate::{
     wire_v2::{
         KwdjClipboardIntentV2, KwdjDeleteSelectionScopeV2, KwdjForwardDeleteIntentV2,
         KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaAlignV2, KwdjMediaIntentV2,
-        KwdjMediaPlacementV2, KwdjScopedSelectionIntentV2, KwdjTableCellAlignIntentV2,
-        KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjWarningIntentV2,
-        LabeledContainerBlockTargetV2, LabeledContainerKindV2, LiteraryBlockTargetV2,
-        TableCellAlignV2, WarningBlockTargetV2, WarningKindV2,
+        KwdjMediaPlacementV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2,
+        KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2,
+        KwdjTableRowIntentV2, KwdjWarningIntentV2, LabeledContainerBlockTargetV2,
+        LabeledContainerKindV2, LiteraryBlockTargetV2, TableCellAlignV2, WarningBlockTargetV2,
+        WarningKindV2,
     },
 };
 use editor_bridge::{BridgeAdapter, ClipboardContextData, SelectionFragmentData};
@@ -22,10 +23,11 @@ use editor_kwdj::{
         INSERT_ROW_ABOVE_COMMAND_ID, INSERT_ROW_BELOW_COMMAND_ID, KWDJ_COMMANDS, KwdjIntent,
         LabeledContainerKind, MEDIA_COMMAND_ID, MERGE_CELLS_COMMAND_ID, MOVE_CELL_COMMAND_ID,
         MediaUsage, SET_CONTAINER_LABEL_COMMAND_ID, SET_LITERARY_KIND_COMMAND_ID,
-        SET_TABLE_CELL_ALIGN_COMMAND_ID, SET_WARNING_KIND_COMMAND_ID, SPLIT_CELL_COMMAND_ID,
-        UNWRAP_LABELED_CONTAINER_COMMAND_ID, UNWRAP_LITERARY_BLOCK_COMMAND_ID,
-        UNWRAP_WARNING_COMMAND_ID, WRAP_LABELED_CONTAINER_COMMAND_ID,
-        WRAP_LITERARY_BLOCK_COMMAND_ID, WRAP_WARNING_COMMAND_ID, clipboard,
+        SET_TABLE_CAPTION_COMMAND_ID, SET_TABLE_CELL_ALIGN_COMMAND_ID, SET_WARNING_KIND_COMMAND_ID,
+        SPLIT_CELL_COMMAND_ID, UNWRAP_LABELED_CONTAINER_COMMAND_ID,
+        UNWRAP_LITERARY_BLOCK_COMMAND_ID, UNWRAP_WARNING_COMMAND_ID,
+        WRAP_LABELED_CONTAINER_COMMAND_ID, WRAP_LITERARY_BLOCK_COMMAND_ID, WRAP_WARNING_COMMAND_ID,
+        clipboard,
     },
     model::{CellAlign, MediaAlign, WarningKind},
 };
@@ -135,6 +137,14 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
             let KwdjClipboardIntentV2::InsertFragment { fragment_json } =
                 editor_bridge::decode(&command.payload_json)?;
             return clipboard::decode_insert(self.0.version, &fragment_json).map_err(native);
+        }
+        if command.id == SET_TABLE_CAPTION_COMMAND_ID {
+            let KwdjTableCaptionIntentV2::SetTableCaption { node, caption } =
+                editor_bridge::decode(&command.payload_json)?;
+            let node = key
+                .parse_node_token(&node)
+                .map_err(|error| diagnostic(error.as_str(), "command.node"))?;
+            return Ok(clipboard::SdkIntent::set_table_caption(node, caption));
         }
         self.decode_native(key, command).map(Into::into)
     }

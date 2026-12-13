@@ -3889,3 +3889,108 @@ test.describe('OSR-204 mounted table rendering', () => {
     expect(axe.violations).toEqual([]);
   });
 });
+
+test('OSR-318 mounted set_table_caption keeps the preceding text edit reachable through Undo and Redo', async ({ page }) => {
+  const chapter = (text, caption) => canonicalizeRaw(JSON.stringify({
+    schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content: [
+      { type: 'paragraph', content: [{ type: 'text', text }] },
+      { type: 'table', ...(caption === null ? {} : { attrs: { caption } }), content: [
+        { type: 'table_row', content: [{ type: 'table_cell', content: [{ type: 'paragraph', content: [] }] }] },
+      ] },
+    ],
+  }));
+  const points = await page.evaluate(async ({ source, registry }) => {
+    const { sdkBuildId } = await import('@klenwriter/editor-sdk');
+    const { mountEditor } = await import('@klenwriter/editor-dom');
+    const { kwdjCommand } = await import('@klenwriter/editor-kwdj');
+    const { createKwdjRenderers } = await import('@klenwriter/editor-kwdj/dom');
+    const renderers = createKwdjRenderers({ profileVersion: '1.1.0' });
+    const element = document.createElement('div');
+    element.setAttribute('aria-label', 'Chapter editor');
+    document.getElementById('mounts').append(element);
+    const editor = mountEditor({
+      element, renderers, editor: {
+        input: new TextEncoder().encode(source),
+        options: {
+          abi: 'editor-sdk/2', build_id: sdkBuildId, profile: renderers.definition.binding.profile,
+          admission: 'validate', access: 'editable', registry_json: registry,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        },
+      },
+    });
+    try {
+      const ready = await editor.ready;
+      if (ready.status !== 'ready') throw new Error(JSON.stringify(ready));
+      const accepted = reply => {
+        if (reply.status !== 'ok') throw new Error(JSON.stringify(reply));
+        return reply.value;
+      };
+      const submit = request => {
+        const ticket = editor.submit(request);
+        if (ticket.status !== 'completed') throw new Error(JSON.stringify(ticket));
+        return accepted(ticket.response);
+      };
+      const state = () => accepted(editor.read({ kind: 'state' })).state;
+      const node = id => accepted(editor.read({ kind: 'node', stamp: editor.capture(), node: id })).node;
+      const [paragraph, table] = node(state().root).children;
+      const caret = { kind: 'text', node: node(paragraph).children[0], offset: 5, affinity: 'after' };
+      submit({ kind: 'set_selection', stamp: editor.capture(), selection: { anchor: caret, focus: caret } });
+      const checkpoints = [];
+      const save = label => {
+        const saved = submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 16384 });
+        submit({ kind: 'release_snapshot', handle: saved.handle });
+        checkpoints.push({ label, canonical: saved.canonical_json, state: state(),
+          ariaLabel: element.querySelector('table').getAttribute('aria-label') });
+      };
+      const edit = intent => {
+        const command = kwdjCommand(intent);
+        const stamp = editor.capture();
+        const query = accepted(editor.query({ kind: 'query_command', stamp, command }));
+        if (!query.available) throw new Error(JSON.stringify(query));
+        submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } });
+        save(intent.kind);
+      };
+      const replay = direction => {
+        submit({ kind: 'history', stamp: editor.capture(), direction });
+        save(direction);
+      };
+      save('initial');
+      edit({ kind: 'insert_text', text: '!' });
+      edit({ kind: 'set_table_caption', node: table, caption: 'After' });
+      replay('undo');
+      replay('undo');
+      replay('redo');
+      replay('redo');
+      edit({ kind: 'set_table_caption', node: table, caption: null });
+      edit({ kind: 'set_table_caption', node: table, caption: '  Новая 🌿  ' });
+      replay('undo');
+      replay('undo');
+      return checkpoints;
+    } finally {
+      editor.destroy();
+      element.remove();
+    }
+  }, { source: chapter('Hello', 'Before'), registry: readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') });
+
+  observations.get(page).checkpoints.push(...points);
+  const expected = [
+    ['Hello', 'Before', 0, 0],
+    ['Hello!', 'Before', 1, 0],
+    ['Hello!', 'After', 2, 0],
+    ['Hello!', 'Before', 1, 1],
+    ['Hello', 'Before', 0, 2],
+    ['Hello!', 'Before', 1, 1],
+    ['Hello!', 'After', 2, 0],
+    ['Hello!', null, 3, 0],
+    ['Hello!', '  Новая 🌿  ', 4, 0],
+    ['Hello!', null, 3, 1],
+    ['Hello!', 'After', 2, 2],
+  ];
+  expect(points).toHaveLength(expected.length);
+  expected.forEach(([text, caption, undo, redo], i) => {
+    const point = points[i];
+    expect(point.canonical, point.label).toBe(chapter(text, caption));
+    expect(point.ariaLabel, point.label).toBe(caption);
+    history(point, undo, redo);
+  });
+});

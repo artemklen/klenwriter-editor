@@ -339,12 +339,17 @@ const osr183Doc = content => canonicalizeRaw(JSON.stringify({
 
 async function withLiteraryCommandSession(input, run, media = [], access = 'editable', references = []) {
   const packet = JSON.parse(readFileSync(new URL('../artifacts/extensions/packet.json', import.meta.url)));
+  return withKwdjCommandSession(input, run, {
+    profile: packet.kwdjProfile, registry_json: packet.kwdjRegistryJson, media, access, references,
+  });
+}
+
+async function withKwdjCommandSession(input, run, { profile, registry_json, media = [], references = [], access = 'editable' }) {
   const wasm = readFileSync(new URL('../packages/wasm/dist/editor_wasm_bg.wasm', import.meta.url));
   const module = await loadSdkV2({ wasm: new Uint8Array(wasm) });
   const baseline = counts(module);
   const options = {
-    abi: 'editor-sdk/2', build_id: module.manifest.build_id, profile: packet.kwdjProfile,
-    admission: 'validate', access, registry_json: packet.kwdjRegistryJson,
+    abi: 'editor-sdk/2', build_id: module.manifest.build_id, profile, admission: 'validate', access, registry_json,
     profile_options_json: JSON.stringify({ identities: { media, references }, limits: null }),
   };
   const editor = createEditor({ input: new TextEncoder().encode(input), options, loader: async () => module });
@@ -1534,6 +1539,169 @@ test('OSR-305 packaged SDK2 preserves each table caption state on copy and paste
     await t.test(`insert caption ${label}`, () => withSelectedBlock(target, editor => {
       osr186PasteAndUndo(editor, fragment, source, target);
     }));
+  }
+});
+
+const tableCaptionId = 'org.klenwriter.kwdj/command/set-table-caption';
+function captionChapter(text, caption) {
+  const table = { type: 'table', content: [{ type: 'table_row', content: [
+    { type: 'table_cell', content: [{ type: 'paragraph', content: [] }] },
+  ] }] };
+  if (caption !== null) table.attrs = { caption };
+  return osr183Doc([...document(text).content, table]);
+}
+
+function withCaptionSession(input, run, access = 'editable') {
+  return withKwdjCommandSession(input, run, {
+    profile: {
+      profile_id: 'org.klenwriter.kwdj', profile_version: '1.1.0', codec_id: 'org.klenwriter.kwdj/json', wire_version: 1,
+      extensions: [{ id: 'org.klenwriter.kwdj/base', version: '1.1.0' }],
+    },
+    registry_json: readFileSync(new URL('../packages/kwdj/dist/registry-1.1.json', import.meta.url), 'utf8'),
+    access,
+  });
+}
+
+function captionHistory(editor, undo, redo) {
+  const { history } = state(editor);
+  assert.equal(history.undo_entries, String(undo));
+  assert.equal(history.redo_entries, String(redo));
+}
+
+function setCaption(editor, caption, expected, effect = 'changed') {
+  const table = root(editor).children[1];
+  const tree = tableIdTree(editor, table);
+  const before = state(editor);
+  const original = canonical(editor);
+  const intent = { kind: 'set_table_caption', node: table, caption };
+  const command = kwdjCommand(intent);
+  assert.deepEqual(command, createCommand(tableCaptionId, intent));
+  const query = accepted(editor.query({ kind: 'query_command', stamp: editor.capture(), command }));
+  assert.equal(query.available, true, JSON.stringify(query));
+  assert.equal(query.effect, effect);
+  assert.deepEqual(state(editor), before);
+  assert.equal(canonical(editor), original);
+  assert.equal(accepted(osr183Wire(editor, command)).effect, effect);
+  if (effect === 'unchanged') assert.deepEqual(state(editor), before);
+  else captionHistory(editor, BigInt(before.history.undo_entries) + 1n, 0);
+  assert.equal(canonical(editor), expected);
+  assert.equal(root(editor).children[1], table);
+  assert.deepEqual(tableIdTree(editor, table), tree);
+  assert.deepEqual(state(editor).selection, before.selection);
+}
+
+test('OSR-318 SDK2 undoes the caption before the preceding text edit and redoes both', async () => {
+  const initial = captionChapter('Hello', 'Before');
+  const edited = captionChapter('Hello!', 'Before');
+  const changed = captionChapter('Hello!', 'After');
+  await withCaptionSession(initial, editor => {
+    assert.ok(accepted(editor.read({ kind: 'catalog' })).commands.includes(tableCaptionId));
+    select(editor, textLeaf(editor).id, 5);
+    assert.equal(accepted(completed(command(editor, { kind: 'insert_text', text: '!' }))).effect, 'changed');
+    assert.equal(canonical(editor), edited);
+    captionHistory(editor, 1, 0);
+    setCaption(editor, 'After', changed);
+    for (const [direction, expected, undo, redo] of [
+      ['undo', edited, 1, 1], ['undo', initial, 0, 2], ['redo', edited, 1, 1], ['redo', changed, 2, 0],
+    ]) {
+      osr183History(editor, direction, expected);
+      captionHistory(editor, undo, redo);
+    }
+  });
+});
+
+test('OSR-318 SDK2 preserves exact caption bytes and distinguishes empty from absent through history', async () => {
+  const captions = [null, 'Before', '  Сводка «Лёд» & <2> 🧊  ', '   ', '', null, 'After', null];
+  const bytes = captions.map(caption => captionChapter('Hello', caption));
+  const saved = new Set();
+  const last = captions.length - 1;
+  await withCaptionSession(bytes[0], editor => {
+    const ids = tableIdTree(editor, state(editor).root);
+    for (let i = 1; i <= last; i++) {
+      setCaption(editor, captions[i], bytes[i]);
+      setCaption(editor, captions[i], bytes[i], 'unchanged');
+      saved.add(canonical(editor));
+    }
+    for (let i = last - 1; i >= 0; i--) {
+      osr183History(editor, 'undo', bytes[i]);
+      captionHistory(editor, i, last - i);
+      assert.deepEqual(tableIdTree(editor, state(editor).root), ids);
+    }
+    for (let i = 1; i <= last; i++) {
+      osr183History(editor, 'redo', bytes[i]);
+      captionHistory(editor, i, last - i);
+      assert.deepEqual(tableIdTree(editor, state(editor).root), ids);
+    }
+  });
+  for (const input of saved) await withCaptionSession(input, editor => captionHistory(editor, 0, 0));
+});
+
+function deniedCaption(editor, payload, code) {
+  const before = state(editor);
+  const bytes = canonical(editor);
+  const tree = tableIdTree(editor, before.root);
+  const command = createCommand(tableCaptionId, { kind: 'set_table_caption', ...payload });
+  const query = editor.query({ kind: 'query_command', stamp: editor.capture(), command });
+  let reason;
+  if (code === 'sdk.invalid_dto') {
+    reason = refused(query);
+  } else {
+    const availability = accepted(query);
+    assert.equal(availability.available, false);
+    assert.equal(availability.effect, null);
+    reason = availability.diagnostic;
+  }
+  assert.deepEqual(state(editor), before);
+  assert.equal(canonical(editor), bytes);
+  for (const diagnostic of [reason, refused(osr183Wire(editor, command))]) {
+    assert.equal(diagnostic.code, code);
+    assert.equal(diagnostic.may_have_committed, false);
+  }
+  assert.deepEqual(state(editor), before);
+  assert.equal(canonical(editor), bytes);
+  assert.deepEqual(tableIdTree(editor, before.root), tree);
+}
+
+test('OSR-318 SDK2 rejects invalid targets and malformed caption commands without losing history', async () => {
+  const initial = captionChapter('Hello', 'Before');
+  const changed = captionChapter('Hello', 'After');
+  await withCaptionSession(initial, editor => {
+    setCaption(editor, 'After', changed);
+    const [paragraph, table] = root(editor).children;
+    const missing = table.replace(/:[0-9]+$/, ':18446744073709551615');
+    for (const node of [paragraph, missing]) {
+      deniedCaption(editor, { node, caption: null }, 'kwdj.command_invalid_target');
+    }
+    for (const payload of [{ node: table }, { node: table, caption: 3 }, { node: table, caption: null, extra: true }]) {
+      deniedCaption(editor, payload, 'sdk.invalid_dto');
+    }
+    osr183History(editor, 'undo', initial);
+  });
+  await withCaptionSession(initial, editor => {
+    deniedCaption(editor, { node: root(editor).children[1], caption: 'After' }, 'session.read_only');
+  }, 'read_only');
+});
+
+test('OSR-318 SDK2 profile 1.0.0 excludes caption editing and preserves the chapter', async () => {
+  const input = captionChapter('Hello', null);
+  await withLiteraryCommandSession(input, editor => {
+    assert.ok(!accepted(editor.read({ kind: 'catalog' })).commands.includes(tableCaptionId));
+    // Profile 1.0 routes IDs outside its catalog through the existing recipe decoder.
+    deniedCaption(editor, { node: root(editor).children[1], caption: 'After' }, 'sdk.invalid_dto');
+  });
+});
+
+test('OSR-318 SDK1 keeps its original command catalog and chapter bytes on both profiles', async () => {
+  const { profiles } = (await productionModule()).manifest;
+  for (const [version, caption] of [['1.0.0', null], ['1.1.0', null], ['1.1.0', 'Before']]) {
+    const profile = profiles.find(item => item.profile_version === version);
+    const input = captionChapter('Hello', caption);
+    const { editor, close } = await open(input, { profile });
+    try {
+      assert.ok(!accepted(editor.read({ kind: 'catalog' })).commands.includes(tableCaptionId));
+      assert.equal(canonical(editor), input);
+      deniedCaption(editor, { node: root(editor).children[1], caption: 'After' }, 'sdk.invalid_dto');
+    } finally { close(); }
   }
 });
 

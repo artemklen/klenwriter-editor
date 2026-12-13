@@ -11,12 +11,24 @@ test('generated V2 declarations stay separate and narrow controller requests wit
   try {
     const sdk = resolve('packages/sdk/dist/index.js').replaceAll('\\', '/');
     const dom = resolve('packages/dom/dist/index.js').replaceAll('\\', '/');
+    const kwdj = resolve('packages/kwdj/dist/index.js').replaceAll('\\', '/');
     const kwdjDom = resolve('packages/kwdj/dist/dom.js').replaceAll('\\', '/');
     const source = `import { createEditor, loadSdkV2 } from ${JSON.stringify(sdk)};
 import type { CreateEditorOptions, OpenOptions, OpenOptionsV2, SessionContextV2, BridgeRequest, StampDto, LoadedSdkV1, LoadedSdkV2, HostMediaPickerRequest, HostServices, KwdjMediaIntentV2 } from ${JSON.stringify(sdk)};
 import { runMountedHostService } from ${JSON.stringify(dom)};
 import type { MountedHostRequests } from ${JSON.stringify(dom)};
+import { kwdjCommand, type KwdjTableCaptionIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
 import { runKwdjLinkDialog, runKwdjMediaPicker } from ${JSON.stringify(kwdjDom)};
+const caption:KwdjTableCaptionIntentV2={kind:'set_table_caption',node:'table',caption:''};
+kwdjCommand(caption);
+kwdjCommand({...caption,caption:null});
+// @ts-expect-error Removing a caption requires explicit null.
+kwdjCommand({kind:'set_table_caption',node:'table'});
+// @ts-expect-error Caption values are limited to strings and null.
+kwdjCommand({...caption,caption:42});
+// @ts-expect-error SDK1 keeps its closed set of intents.
+const legacyCaption:KwdjIntentDto=caption;
+void legacyCaption;
 interface LegacyHostOptions extends CreateEditorOptions { hostLabel:string }
 const profile={profile_id:'org.example.notes',profile_version:'1.0.0',codec_id:'org.example.notes/json',wire_version:1,extensions:[]};
 const options:OpenOptionsV2={abi:'editor-sdk/2',build_id:'sha256:fixture',profile,admission:'validate',access:'editable',registry_json:'{"bound":18446744073709551615}',profile_options_json:'{"root_blocks":[],"limits":null}'};

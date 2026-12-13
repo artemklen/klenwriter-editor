@@ -13,7 +13,7 @@ export const kwdj11DomInventory = {
     "profile_version": "1.1.0",
     "wire_version": 1
   },
-  "registryDigest": "94e29d465a61a251e72e99326c796d358ca1f837d0ad8d8be29adb9801d78a55",
+  "registryDigest": "29c9681b0719923f93494f917bad2d471d16c352969d6e5e78a7bc56322b2f6c",
   "inventory": {
     "nodes": [
       {
@@ -288,6 +288,7 @@ export const kwdj11DomInventory = {
       "org.klenwriter.kwdj/command/set-container-label",
       "org.klenwriter.kwdj/command/set-link",
       "org.klenwriter.kwdj/command/set-literary-kind",
+      "org.klenwriter.kwdj/command/set-table-caption",
       "org.klenwriter.kwdj/command/set-table-cell-align",
       "org.klenwriter.kwdj/command/set-warning-kind",
       "org.klenwriter.kwdj/command/shift-enter",
