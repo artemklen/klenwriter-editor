@@ -257,8 +257,8 @@
     },
     {
       "path": "packages/ui/dist/ui.js",
-      "bytes": 77200,
-      "sha256": "a1ad76166c4680adfe17169dc5660e2ca2cb069a783cb8fc092f85fea38f39e0"
+      "bytes": 78132,
+      "sha256": "02b9a1016e393683f05b6811f700331321e44e20df9d09c9f8ac3122cc6fb2e8"
     },
     {
       "path": "packages/kwdj/dist/container-label.js",
