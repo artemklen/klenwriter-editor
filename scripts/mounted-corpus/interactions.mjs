@@ -68,6 +68,25 @@ function makeProfile(route, record, copy) {
 async function awaitUi(state) {
   await Promise.all(state.pendingUi); state.recorder.check();
 }
+// /p and /para have the same visible choices. Enter must target the frame
+// drawn for the final trusted edit, including its selection and history epochs.
+async function awaitSlashMenu({ record, route, owner, wrapper, recorder }) {
+  const input = record.ordinaryInputs.at(-1);
+  if (!input?.isTrusted) fail('Missing trusted slash input');
+  const stamp = input.after;
+  const matches = value => Object.keys(stamp).every(key => value?.[key] === stamp[key]);
+  const deadline = performance.now() + 5000;
+  do {
+    recorder.check();
+    const choice = record.commands.at(-1);
+    const option = wrapper.querySelector('.kw-ui-slash [role="option"][aria-selected="true"]');
+    if (choice?.destination?.literal === route.intent.literal && matches(choice.captured.state.stamp)
+      && option?.id && owner.element.getAttribute('aria-activedescendant') === option.id
+      && matches(owner.editor.capture())) return;
+    await new Promise(requestAnimationFrame);
+  } while (performance.now() < deadline);
+  fail(`Slash menu did not render ${route.intent.literal} for revision ${stamp.revision}`);
+}
 async function checkpointInternal(label, owner = active?.owner) {
   const state = active;
   if (!state || !owner) fail('No current interaction owner');
@@ -155,6 +174,7 @@ export async function open(routeId, explicitBinding) {
 }
 export async function checkpoint(label) {
   if (!['before', 'after', 'undo', 'redo'].includes(label)) fail('Unknown interaction checkpoint');
+  if (label === 'before' && active?.route.kind === 'slash') await awaitSlashMenu(active);
   return checkpointInternal(label);
 }
 export async function history(direction) {
