@@ -102,6 +102,11 @@ node scripts/summarize-evidence.mjs
 Локальный macOS 15 использует обычный запуск.
 
 Linux дополнительно требует Playwright system dependencies (`npx playwright install --with-deps`).
+Для `npm run test:selection` на Linux установите полный Chromium из закреплённой версии
+Playwright командой `npx playwright install chromium` (он также входит в команду выше).
+Проект выделения автоматически выбирает `channel: 'chromium'` в headless-режиме.
+Установка с `--only-shell` для него недостаточна. В Headless Shell на Linux ширина
+`R00` округляется до 30 CSS px при эталоне S40 28,8 px и допуске 0,5 px.
 
 ## Локальные vanilla alpha tarballs
 
