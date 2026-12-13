@@ -649,7 +649,13 @@ class Ui implements EditorUi {
   }
   #position(context: UiActionContext): void {
     if (this.#placementHeld()) return; // Presentation only; native action guards remain separate.
+    // A gutter slot before the editor can move the caret when it enters or
+    // leaves flow. Resolve it before measuring the selection for the toolbar.
+    this.#clearToolbarPlacement();
+    this.#positionGutter(context);
     this.#positionToolbar(context);
+  }
+  #positionGutter(context: UiActionContext): void {
     const clear = () => { this.#gutter.classList.remove('kw-ui-floating'); this.#gutter.style.removeProperty('left'); this.#gutter.style.removeProperty('top'); };
     if (!context.block) { clear(); return; }
     // Reject an already known fallback without temporarily removing the
@@ -671,7 +677,6 @@ class Ui implements EditorUi {
     this.#toolbar.style.removeProperty('left'); this.#toolbar.style.removeProperty('top');
   }
   #positionToolbar(context: UiActionContext): void {
-    this.#clearToolbarPlacement();
     if (!this.#toolbarControls.size) return;
     const result = this.#options!.editor.geometry.read({ kind: 'selection', stamp: context.state.stamp });
     // Unavailable/busy/stale/unsupported geometry keeps the original entry;
@@ -690,37 +695,49 @@ class Ui implements EditorUi {
     const box = this.#toolbar.getBoundingClientRect(), first = fragments[0]!;
     const top = Math.min(...fragments.map(rect => rect.top)), bottom = Math.max(...fragments.map(rect => rect.bottom));
     const minX = viewport.x + 8, maxX = viewport.x + viewport.width - box.width - 8;
-    const above = top - box.height - 8, below = bottom + 8;
-    const y = above >= viewport.y + 8 ? above : below + box.height <= viewport.y + viewport.height - 8 ? below : null;
-    if (y === null || maxX < minX || ![box.x, box.y, box.width, box.height, minX, maxX, y].every(Number.isFinite)
+    if (maxX < minX || ![box.x, box.y, box.width, box.height, minX, maxX, top, bottom].every(Number.isFinite)
       || box.width <= 0 || box.height <= 0) { this.#clearToolbarPlacement(); return; }
     const x = Math.max(minX, Math.min(first.left, maxX));
     this.#toolbar.style.left = `${Math.round((x - box.x) * 2) / 2}px`;
-    this.#toolbar.style.top = `${Math.round((y - box.y) * 2) / 2}px`;
+    // Prefer the usual 8px gap on either side, then try the minimum gap
+    // allowed by the placement contract before returning to the host slot.
+    // A short editor can put Add and its open choices immediately below the caret.
+    const occupied = [this.#gutter.getBoundingClientRect(), this.#entry.getBoundingClientRect()];
+    for (const y of [top - box.height - 8, bottom + 8, top - box.height - 4, bottom + 4]) {
+      if (y < viewport.y + 8 || y + box.height > viewport.y + viewport.height - 8) continue;
+      this.#toolbar.style.top = `${Math.round((y - box.y) * 2) / 2}px`;
+      const placed = this.#toolbar.getBoundingClientRect();
+      if (occupied.some(area => Math.min(placed.right, area.right) > Math.max(placed.left, area.left)
+        && Math.min(placed.bottom, area.bottom) > Math.max(placed.top, area.top))) continue;
+      if (this.#toolbarFits(placed, x, y, viewport)) return;
+    }
+    this.#clearToolbarPlacement();
+  }
+  #toolbarFits(placed: DOMRect, x: number, y: number, viewport: CssRect): boolean {
     // A transformed host slot may not realize the requested offsets.
     // Never retain that position as a successful presentation measurement.
-    const placed = this.#toolbar.getBoundingClientRect();
     if (![placed.x, placed.y, placed.width, placed.height].every(Number.isFinite)
       || Math.abs(placed.x - x) > 0.5 || Math.abs(placed.y - y) > 0.5
-      || placed.x < minX - 0.5 || placed.x + placed.width > viewport.x + viewport.width - 7.5
+      || placed.x < viewport.x + 7.5 || placed.x + placed.width > viewport.x + viewport.width - 7.5
       || placed.y < viewport.y + 7.5 || placed.y + placed.height > viewport.y + viewport.height - 7.5)
-      { this.#clearToolbarPlacement(); return; }
+      return false;
     // Selection geometry describes editor ancestry, while this slot may have
     // different paint clips. Inspect at most128 own ancestors, with no retained
     // witness. Refuse presentation that a host clip could hide.
     let ancestor = this.#toolbar.parentElement, inspected = 0;
     while (ancestor) {
-      if (++inspected > 128) { this.#clearToolbarPlacement(); return; }
+      if (++inspected > 128) return false;
       const style = this.#window.getComputedStyle(ancestor), outer = ancestor.getBoundingClientRect();
       const clipsX = /^(hidden|clip|auto|scroll)$/.test(style.overflowX), clipsY = /^(hidden|clip|auto|scroll)$/.test(style.overflowY);
       if ((clipsX && (placed.left < outer.left + ancestor.clientLeft - 0.5 || placed.right > outer.left + ancestor.clientLeft + ancestor.clientWidth + 0.5))
         || (clipsY && (placed.top < outer.top + ancestor.clientTop - 0.5 || placed.bottom > outer.top + ancestor.clientTop + ancestor.clientHeight + 0.5))
         || style.clipPath !== 'none' || style.transform !== 'none' || style.perspective !== 'none'
         || (clipsX || clipsY) && [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius].some(value => parseFloat(value) !== 0)) {
-        this.#clearToolbarPlacement(); return;
+        return false;
       }
       ancestor = ancestor.parentElement;
     }
+    return true;
   }
   #typeLabel(node: DeepReadonly<NodeViewDto>): string {
     return label(node.primitive === 'root' ? 'document' : node.primitive === 'text_block' ? 'textBlock'
