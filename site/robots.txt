@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+# Guide for agents: https://wasm.aklen.me/llms.txt
