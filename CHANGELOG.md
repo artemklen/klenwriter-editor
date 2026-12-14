@@ -6,6 +6,17 @@
   caption with [`set_table_caption`](docs/command-parity.md#table-caption-editing).
   One Undo restores the previous caption and keeps earlier edits available.
   Replacing the document with `remount` still starts a new history.
+- Update the Rust crates, npm packages and WASM together to `1.2.0`.
+  Both SDK ABIs, KWDJ profiles `1.0.0` and `1.1.0`, the document schema
+  and the corpus version are unchanged.
+- The remaining changes affect contributor and release tooling only.
+  Contract checks now accept Linux checkouts created with either `0002` or
+  `0022` umask while still checking executable bits, sizes and hashes.
+  The mounted slash test waits for the menu to reflect the final edit.
+- The [release guide](docs/release-candidate.md) explains how to reproduce
+  the sealed WASM with either installation of the pinned wasm-bindgen CLI.
+  After npm accepts a publish, the publisher waits for the scanned archive
+  to become readable and verifies its bytes before continuing.
 
 ## 1.1.1
 

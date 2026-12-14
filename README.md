@@ -21,7 +21,7 @@ The distribution name is **KlenWriter Editor**. It uses
 versions are recorded in the [package map](package-map.json).
 [Distribution identity](docs/identity.md).
 
-The coordinated `1.1.1` distribution pairs the web packages, native crates,
+The coordinated `1.2.0` distribution pairs the web packages, native crates,
 prebuilt WASM and KWDJ corpus with one manifest. Use the verified archives in
 the quickstarts below. Public releases carry the manifest and registry checksums.
 [Build a release candidate](docs/release-candidate.md),
