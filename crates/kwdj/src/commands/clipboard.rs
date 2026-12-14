@@ -299,15 +299,28 @@ pub fn decode_fragment(json: &str) -> Result<Fragment, KwdjError> {
 /// Fragment remains constructible without any additional Rust fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SdkIntent<I> {
-    pub(super) intent: KwdjIntent<I>,
-    pub(super) captions: Vec<TableCaption>,
+    pub(super) command: SdkCommand<I>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum SdkCommand<I> {
+    Native(KwdjIntent<I>, Vec<TableCaption>),
+    SetTableCaption { node: I, caption: Option<String> },
+}
+
+impl<I> SdkIntent<I> {
+    /// Change one table in SDK2 profile 1.1. None removes the attribute.
+    pub fn set_table_caption(node: I, caption: Option<String>) -> Self {
+        Self {
+            command: SdkCommand::SetTableCaption { node, caption },
+        }
+    }
 }
 
 impl<I> From<KwdjIntent<I>> for SdkIntent<I> {
     fn from(intent: KwdjIntent<I>) -> Self {
         Self {
-            intent,
-            captions: Vec::new(),
+            command: SdkCommand::Native(intent, Vec::new()),
         }
     }
 }
@@ -343,8 +356,7 @@ pub fn decode_insert<I>(
     crate::scan_known_types(&value["content"], "/content")?;
     let fragment = serde_json::from_value(value).map_err(|_| original)?;
     Ok(SdkIntent {
-        intent: KwdjIntent::InsertFragment { fragment },
-        captions,
+        command: SdkCommand::Native(KwdjIntent::InsertFragment { fragment }, captions),
     })
 }
 

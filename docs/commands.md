@@ -114,3 +114,13 @@ These results establish headless native and compiled-WASM behavior. Mounted inpu
 IME, UI focus, public extension registration, CMS host integration and user-facing
 undo retain their own tasks. Corpus codec authority/expectations and persisted
 schema remain unchanged. Rollback is a source revert.
+
+## SDK2 table captions
+
+In KWDJ 1.1.0, use `set_table_caption` with an existing table's `node` ID
+and a required `caption` string or `null` to remove it. The empty string
+remains an explicit caption. Each change takes one Undo step and keeps
+earlier edits. Invalid targets and read-only sessions refuse the edit.
+SDK1 and KWDJ 1.0.0 do not offer this command. See
+[table caption editing](command-parity.md#table-caption-editing) for
+the wire format, query result and refusal codes.

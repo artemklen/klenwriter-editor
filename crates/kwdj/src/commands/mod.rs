@@ -9,7 +9,7 @@ mod selection;
 pub mod typing;
 pub use selection::{SelectionText, SelectionTextError, selected_text};
 
-use binding::Binding;
+use binding::{Binding, Parts};
 use editor_core::candidate::CandidateRead;
 use editor_core::commands::{
     CommandDescriptor, CommandPresentation, CommandProvider, CommandState, PlanBuilder,
@@ -211,6 +211,7 @@ pub const CLIPBOARD_COMMAND_ID: &str = "org.klenwriter.kwdj/command/insert-fragm
 pub const INSERT_COLUMN_LEFT_COMMAND_ID: &str = "org.klenwriter.kwdj/command/insert-column-left";
 pub const INSERT_COLUMN_RIGHT_COMMAND_ID: &str = "org.klenwriter.kwdj/command/insert-column-right";
 pub const DELETE_COLUMN_COMMAND_ID: &str = "org.klenwriter.kwdj/command/delete-column";
+pub const SET_TABLE_CAPTION_COMMAND_ID: &str = "org.klenwriter.kwdj/command/set-table-caption";
 pub const SET_TABLE_CELL_ALIGN_COMMAND_ID: &str =
     "org.klenwriter.kwdj/command/set-table-cell-align";
 pub const MERGE_CELLS_COMMAND_ID: &str = "org.klenwriter.kwdj/command/merge-cells";
@@ -383,23 +384,40 @@ fn uses_linear_selection<I>(intent: &KwdjIntent<I>) -> bool {
 // Keep exhaustive matches and struct literals in native consumers valid.
 /// The command representation is fixed when the profile is constructed.
 mod binding {
-    use super::{KwdjIntent, clipboard::SdkIntent};
+    use super::{
+        KwdjIntent,
+        clipboard::{SdkCommand, SdkIntent},
+    };
     use crate::table_captions::TableCaption;
+
+    pub enum Parts<'a, I> {
+        Native(&'a KwdjIntent<I>, &'a [TableCaption]),
+        SetTableCaption {
+            node: &'a I,
+            caption: Option<&'a str>,
+        },
+    }
 
     pub trait Binding {
         type Request<I>;
-        fn parts<I>(request: &Self::Request<I>) -> (&KwdjIntent<I>, &[TableCaption]);
+        fn parts<I>(request: &Self::Request<I>) -> Parts<'_, I>;
     }
     impl Binding for crate::KwdjProfile<'_> {
         type Request<I> = KwdjIntent<I>;
-        fn parts<I>(request: &KwdjIntent<I>) -> (&KwdjIntent<I>, &[TableCaption]) {
-            (request, &[])
+        fn parts<I>(request: &KwdjIntent<I>) -> Parts<'_, I> {
+            Parts::Native(request, &[])
         }
     }
     impl Binding for crate::KwdjSdkProfile<'_> {
         type Request<I> = SdkIntent<I>;
-        fn parts<I>(request: &SdkIntent<I>) -> (&KwdjIntent<I>, &[TableCaption]) {
-            (&request.intent, &request.captions)
+        fn parts<I>(request: &SdkIntent<I>) -> Parts<'_, I> {
+            match &request.command {
+                SdkCommand::Native(intent, captions) => Parts::Native(intent, captions),
+                SdkCommand::SetTableCaption { node, caption } => Parts::SetTableCaption {
+                    node,
+                    caption: caption.as_deref(),
+                },
+            }
         }
     }
 }
@@ -420,7 +438,11 @@ where
     }
 
     fn command_id<I: Copy + Eq + Ord>(intent: &Self::Intent<I>) -> &'static str {
-        match Self::parts(intent).0 {
+        let intent = match Self::parts(intent) {
+            Parts::Native(intent, _) => intent,
+            Parts::SetTableCaption { .. } => return SET_TABLE_CAPTION_COMMAND_ID,
+        };
+        match intent {
             KwdjIntent::Enter => KWDJ_COMMANDS[0].id,
             KwdjIntent::ShiftEnter => KWDJ_COMMANDS[1].id,
             KwdjIntent::ToggleMark { .. } => KWDJ_COMMANDS[2].id,
@@ -480,7 +502,15 @@ where
         intent: &Self::Intent<V::Id>,
         plan: &mut PlanBuilder<'_, V::Id>,
     ) -> Result<CommandPresentation, Self::Error> {
-        let (intent, captions) = Self::parts(intent);
+        let (intent, captions) = match Self::parts(intent) {
+            Parts::Native(intent, captions) => (intent, captions),
+            Parts::SetTableCaption { node, caption } => {
+                if !self.clipboard_v2() || self.version() != crate::KwdjProfileVersion::V1_1 {
+                    return Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into());
+                }
+                return block::set_table_caption(view, *node, caption, plan).map_err(Into::into);
+            }
+        };
         if self.clipboard_v2()
             && uses_linear_selection(intent)
             && table_selection(view, state.selection.copied()).is_some()
@@ -620,8 +650,11 @@ where
     fn supports_input_command<I: Copy + Eq + Ord>(&self, intent: &Self::Intent<I>) -> bool {
         self.typing_rules().is_some()
             && matches!(
-                Self::parts(intent).0,
-                KwdjIntent::InsertTypedText { .. } | KwdjIntent::RestoreTypedText { .. }
+                Self::parts(intent),
+                Parts::Native(
+                    KwdjIntent::InsertTypedText { .. } | KwdjIntent::RestoreTypedText { .. },
+                    _
+                )
             )
     }
 
@@ -640,11 +673,11 @@ where
         let rules = self
             .typing_rules()
             .ok_or_else(|| refusal(KwdjErrorCode::CommandUnsupportedContext))?;
-        match Self::parts(intent).0 {
-            KwdjIntent::InsertTypedText { text, origin } => {
+        match Self::parts(intent) {
+            Parts::Native(KwdjIntent::InsertTypedText { text, origin }, _) => {
                 typing::prepare(rules, view, state, text, *origin, policy, plan).map_err(Into::into)
             }
-            KwdjIntent::RestoreTypedText { restore } => {
+            Parts::Native(KwdjIntent::RestoreTypedText { restore }, _) => {
                 typing::restore_for(self, *context, rules, view, state, restore, plan)
                     .map_err(Into::into)
             }

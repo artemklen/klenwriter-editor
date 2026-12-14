@@ -112,6 +112,42 @@ container. KWDJ mounted input uses this scope. Deletion preserves the enclosing
 container and its attributes. Selections crossing container boundaries return
 a typed refusal. The unscoped command retains its existing selection contract.
 
+## Table caption editing
+
+With SDK2 and the explicitly selected KWDJ 1.1.0 profile, a host can edit
+a table caption in the current session. Use the table node ID from that
+session. The same command works in native and WASM.
+
+```ts
+import { kwdjCommand, type KwdjTableCaptionIntentV2 } from '@klenwriter/editor-kwdj';
+
+function tableCaption(node: string, caption: string | null) {
+  const intent: KwdjTableCaptionIntentV2 = { kind: 'set_table_caption', node, caption };
+  return kwdjCommand(intent);
+}
+```
+
+The command ID is `org.klenwriter.kwdj/command/set-table-caption`.
+Its `payload_json` encodes the three fields above. A string sets
+`attrs.caption` exactly, including whitespace, Unicode and an explicit
+empty string. Pass `null` to remove the attribute. Omitting `caption`
+is an invalid request.
+
+Use `query_command` with the current stamp to check availability, then
+submit a `command` with `history_hint: { kind: 'isolated' }`. Each change
+preserves node IDs, cell contents and the selection. One Undo restores
+the previous canonical bytes. A second Undo can reverse a preceding text
+edit. Redo replays the edits in order. Repeating the current value returns
+`unchanged` and adds no history entry. Replacing the document with
+`remount` still starts a new history.
+
+For a missing node or a node of another type, the query reports
+`kwdj.command_invalid_target`. A read-only session reports
+`session.read_only`. Execution refuses with the same code and leaves
+the document and history intact. SDK1 and KWDJ 1.0.0 omit the command
+from their catalogs. The native and WASM SDKs reject its payload there
+with `sdk.invalid_dto`, as they do for malformed caption requests.
+
 ## Poetry admission and line editing
 
 The poetry profile admits `verse`, `verse_line`, and `stanza_break`. A

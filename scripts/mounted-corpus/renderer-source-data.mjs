@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import {createHash} from 'node:crypto';
 export const descriptorPath = 'contracts/mounted-e2e/v1.6/renderer-source.json';
-export const descriptorPin = Object.freeze({path:descriptorPath,bytes:416566,sha256:'2d497aa004de499cb6f9d5ef953eb55c139c0a7c789b509550e2b61ab5dba646'});
+export const descriptorPin = Object.freeze({path:descriptorPath,bytes:416567,sha256:'2995dc905424cb18547977359dcc40cbfbed41f39032d57e77df6d1c2c7e6032'});
 export const selfPath = 'scripts/mounted-corpus/renderer-source-data.mjs';
 export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export function requireSource(ok, message) {

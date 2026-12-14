@@ -38,6 +38,7 @@ fn main() {
         KwdjForwardDeleteIntentV2,
         KwdjTableRowIntentV2,
         TableCellAlignV2,
+        KwdjTableCaptionIntentV2,
         KwdjTableCellAlignIntentV2,
         KwdjTableColumnIntentV2,
         KwdjTableCellIntentV2,

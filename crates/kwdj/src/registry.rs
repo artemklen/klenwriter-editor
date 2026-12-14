@@ -84,6 +84,13 @@ pub fn base_registration_v2_for(version: KwdjProfileVersion) -> ExtensionDescrip
         ]
         .map(|id| editor_registry::CommandDescriptor::Compiled { id: id.into() }),
     );
+    if version == KwdjProfileVersion::V1_1 {
+        registration
+            .commands
+            .push(editor_registry::CommandDescriptor::Compiled {
+                id: crate::commands::SET_TABLE_CAPTION_COMMAND_ID.into(),
+            });
+    }
     registration
 }
 

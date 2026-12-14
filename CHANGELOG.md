@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Hosts using SDK2 and KWDJ 1.1.0 can now set, change or remove a table
+  caption with [`set_table_caption`](docs/command-parity.md#table-caption-editing).
+  One Undo restores the previous caption and keeps earlier edits available.
+  Replacing the document with `remount` still starts a new history.
+
 ## 1.1.1
 
 - Copying a whole table with the KWDJ 1.1.0 profile now includes its caption.

@@ -2312,6 +2312,24 @@ fn insert_labeled_container<V: CandidateRead>(
     insert_block_node(view, state, container, None, plan)
 }
 
+pub(super) fn set_table_caption<V: CandidateRead>(
+    view: &V,
+    id: V::Id,
+    caption: Option<&str>,
+    plan: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    let node = get(view, id, plan)?;
+    if kind(node.type_id) != "table" {
+        return Err(invalid());
+    }
+    // The engine checks write access before SetAttribute elides an equal value.
+    let value = caption
+        .map(|text| key(text, plan).map(Attribute::String))
+        .transpose()?;
+    attr(plan, id.into(), "caption", value)?;
+    Ok(CommandPresentation::default())
+}
+
 fn set_container_label<V: CandidateRead>(
     view: &V,
     id: V::Id,

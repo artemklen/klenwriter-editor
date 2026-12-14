@@ -325,6 +325,9 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'insert-column-left': case 'insert-column-right': case 'delete-column':
       return closed(payload, ['kind','table','column']) && typeof payload.table==='string'
         && typeof payload.column==='number' && Number.isSafeInteger(payload.column) && payload.column>=0 && payload.column<=0xffffffff;
+    case 'set-table-caption':
+      return tableCaptions && closed(payload, ['kind','node','caption']) && smallString(payload.node, 128)
+        && (payload.caption === null || smallString(payload.caption));
     case 'set-table-cell-align':
       return closed(payload, ['kind','align']) && (payload.align==='left' || payload.align==='center' || payload.align==='right');
     case 'move': return closed(payload, ['kind', 'node', 'parent', 'before_index']);
@@ -357,7 +360,8 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, 
   }
   const command = request.command;
   // Bound before JSON.parse; only a closed shallow payload is inspected afterwards.
-  if (!kwdjDomInventory.inventory.commands.includes(command.id as typeof kwdjDomInventory.inventory.commands[number])
+  const commands: readonly string[] = (tableCaptions ? kwdj11DomInventory : kwdjDomInventory).inventory.commands;
+  if (!commands.includes(command.id)
     || typeof command.payload_json !== 'string' || command.payload_json.length > 2_097_152) return commandRefusal(request);
   try {
     const payload: unknown = JSON.parse(command.payload_json);
