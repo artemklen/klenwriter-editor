@@ -1,0 +1,40 @@
+# KlenWriter Editor
+
+> A block editor for the web. KlenWriter Editor runs a Rust editing engine in the browser through WebAssembly. Build with plain JavaScript or Angular and keep control of how your app saves documents.
+
+Base URL: https://wasm.aklen.me/
+
+Version 1.2.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together.
+
+MIT OR Apache-2.0
+
+For a plain JavaScript app with the KWDJ profile, install the editor and profile packages from npm.
+
+```sh
+npm install @klenwriter/editor@1.2.0 @klenwriter/editor-kwdj@1.2.0
+```
+
+### When not to use
+
+Look elsewhere if you need any of these today.
+
+- Built-in collaborative editing.
+- A supported mobile or touch editing surface.
+- Verified Chinese, Japanese or Korean input composition.
+- Acceptance testing with real screen readers.
+- Built-in storage, media hosting or user identity.
+- Official support for desktop Firefox or for Chrome on Linux.
+
+## Integration
+
+- [Page in Markdown](content.md)
+- [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/75df8e6af0700098fa37610cafd9045927861f9c/docs/quickstart-vanilla.md)
+- [Angular quickstart](https://github.com/artemklen/klenwriter-editor/blob/75df8e6af0700098fa37610cafd9045927861f9c/docs/quickstart-angular.md)
+- [Native Rust quickstart](https://github.com/artemklen/klenwriter-editor/blob/75df8e6af0700098fa37610cafd9045927861f9c/docs/quickstart-rust.md)
+- [v1 compatibility matrix](https://github.com/artemklen/klenwriter-editor/blob/75df8e6af0700098fa37610cafd9045927861f9c/docs/support.md)
+
+## Source and release
+
+- [Source repository](https://github.com/artemklen/klenwriter-editor)
+- [Release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.2.0)
+- [Security policy](https://github.com/artemklen/klenwriter-editor/blob/75df8e6af0700098fa37610cafd9045927861f9c/SECURITY.md)
