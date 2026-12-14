@@ -101,6 +101,12 @@ node scripts/summarize-evidence.mjs
 Это изолирует app-data; browser build, CSP и assertions остаются прежними.
 Локальный macOS 15 использует обычный запуск.
 
+Проверки `check:ui-contract` и `check:slash-contract` сверяют размер, SHA-256
+и режим обычного файла в представлении Git. В отчёте `mode` равен `0644`
+для файла без битов исполнения и `0755`, если установлен хотя бы один такой
+бит. Права чтения и записи в рабочей копии зависят от `umask`. Менять
+`umask` или права файлов перед проверкой не требуется.
+
 Linux дополнительно требует Playwright system dependencies (`npx playwright install --with-deps`).
 Для `npm run test:selection` на Linux установите полный Chromium из закреплённой версии
 Playwright командой `npx playwright install chromium` (он также входит в команду выше).
