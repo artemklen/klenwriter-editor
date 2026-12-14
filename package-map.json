@@ -5,7 +5,7 @@
   "repository": "https://github.com/artemklen/klenwriter-editor",
   "stage": "release-candidate",
   "versions": {
-    "packageSemver": "1.1.1",
+    "packageSemver": "1.2.0",
     "publicHostApiRevision": 1,
     "nativeWireProtocolRevision": null,
     "kwdjSchemaVersion": 1,

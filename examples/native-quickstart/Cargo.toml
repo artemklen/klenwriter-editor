@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-klenwriter-editor-core = "=1.1.1"
-klenwriter-editor-engine = "=1.1.1"
-klenwriter-editor-kwdj = "=1.1.1"
+klenwriter-editor-core = "=1.2.0"
+klenwriter-editor-engine = "=1.2.0"
+klenwriter-editor-kwdj = "=1.2.0"
 uuid = { version = "=1.23.3", default-features = false }

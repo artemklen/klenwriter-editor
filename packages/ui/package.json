@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-ui",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "description": "KlenWriter Editor: optional generic block chrome; unpublished bootstrap",
   "type": "module",
@@ -26,8 +26,8 @@
     "./style.css": "./dist/style.css"
   },
   "dependencies": {
-    "@klenwriter/editor-dom": "1.1.1",
-    "@klenwriter/editor-sdk": "1.1.1"
+    "@klenwriter/editor-dom": "1.2.0",
+    "@klenwriter/editor-sdk": "1.2.0"
   },
   "klenwriterEditor": {
     "role": "ui",
