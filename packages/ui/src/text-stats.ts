@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import type { UiLocale } from './types.js';
 
+/** Host-owned projection. `projectTextStats` is the authoritative implementation. */
+export type UiTextStatsReply =
+  | { readonly status: 'accepted'; readonly word_count: number; readonly character_count: number }
+  | { readonly status: 'refused' };
+export interface UiTextStats {
+  readonly project: (canonicalUtf8: Uint8Array) => UiTextStatsReply | Promise<UiTextStatsReply>;
+}
+
 export interface DocumentCounts {
   readonly wordCount: number;
   readonly characterCount: number;

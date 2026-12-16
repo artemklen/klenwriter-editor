@@ -212,8 +212,8 @@
     },
     {
       "path": "packages/ui/dist/index.js",
-      "bytes": 225,
-      "sha256": "a3add5beac42d4326915a24b89375c53885d75c924684452eab649051da9364d"
+      "bytes": 332,
+      "sha256": "319a719b64e321231689f1c9f9dd0da976b6df86bbfc24dc9e4bbc7e9bf0c12c"
     },
     {
       "path": "packages/ui/dist/slash-list.js",
@@ -247,8 +247,8 @@
     },
     {
       "path": "packages/ui/dist/style.css",
-      "bytes": 5415,
-      "sha256": "53044fd0441e1b53b3836f2fa8a25b0c3d57b85b4c6e0289381d70ccfbcec641"
+      "bytes": 5876,
+      "sha256": "abca03bb4beab4e95f1832408317e103558dba1206841107324a80254b6666c6"
     },
     {
       "path": "packages/ui/dist/types.js",
@@ -257,8 +257,8 @@
     },
     {
       "path": "packages/ui/dist/ui.js",
-      "bytes": 79032,
-      "sha256": "7e059bf1b0e350e097c5c5ceebcc7040b996430d6b2f76b9c7c43acf4323d8b6"
+      "bytes": 88770,
+      "sha256": "2e2b19975aa07f1b477a15016f9731d90417db269b8f4ed1ccc351b74213a1da"
     },
     {
       "path": "packages/kwdj/dist/container-label.js",
