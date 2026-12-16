@@ -11,6 +11,7 @@ import {
   wordGoalChangeLabel, wordGoalClearLabel, wordGoalFieldLabel, wordGoalProgressName, wordGoalSetLabel,
 } from './word-goal.js';
 import type { UiWordGoal, WordGoalRejection } from './word-goal.js';
+import { FindOwner } from './find-owner.js';
 import { slashProfile } from './slash-profile.js';
 import { SlashOwner } from './slash-owner.js';
 import { DragOwner } from './drag-owner.js';
@@ -21,6 +22,8 @@ interface Options {
   readonly locale: UiLocale; readonly profile: (context: DeepReadonly<SessionContextV2>) => UiProfile | UiUnavailable;
   readonly onResult?: (result: UiResult) => void;
   readonly textStats?: UiTextStats;
+  /** Host opt-in. Absent: no find chrome and no find shortcut. */
+  readonly find?: true;
 }
 type ShownCounts = {
   readonly revision: string; locale: UiLocale;
@@ -107,8 +110,12 @@ function textStatsOption(value: unknown): UiTextStats {
   const wordGoal = f.wordGoal !== undefined ? wordGoalOption(f.wordGoal) : undefined;
   return Object.freeze({ project: f.project as UiTextStats['project'], ...(wordGoal ? { wordGoal } : {}) });
 }
+function findOption(value: unknown): true {
+  if (value !== true) throw new UiError('ui.invalid_options');
+  return true;
+}
 function options(value: Options): Options {
-  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats']);
+  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find']);
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
     || f.onResult !== undefined && typeof f.onResult !== 'function') throw new UiError('ui.invalid_options');
@@ -123,7 +130,8 @@ function options(value: Options): Options {
     || typeof editor.query !== 'function' || typeof editor.subscribe !== 'function' || !editor.hostRequests || !editor.geometry) throw new UiError('ui.invalid_options');
   return { editor, editorElement, slots: Object.freeze({ toolbar: roots.toolbar as HTMLElement, gutter: roots.gutter as HTMLElement, entry: roots.entry as HTMLElement }),
     locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}),
-    ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}) };
+    ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}),
+    ...(f.find !== undefined ? { find: findOption(f.find) } : {}) };
 }
 
 class Ui implements EditorUi {
@@ -152,6 +160,7 @@ class Ui implements EditorUi {
   #goalCommit: HTMLButtonElement | null = null; #goalClear: HTMLButtonElement | null = null;
   #goalError: HTMLElement | null = null; #goalLive: HTMLElement | null = null; #goalFill: HTMLElement | null = null;
   #openSnapshot: string | null = null;
+  #findOwner: FindOwner | null = null;
 
   constructor(configuration: Options) {
     this.#options = configuration; this.#locale = configuration.locale;
@@ -185,6 +194,12 @@ class Ui implements EditorUi {
       this.#mountWordGoal(this.#textStats.wordGoal);
     }
     configuration.slots.toolbar.append(this.#toolbar); configuration.slots.gutter.append(this.#gutter); configuration.slots.entry.append(this.#entry);
+    if (configuration.find) {
+      this.#findOwner = new FindOwner({
+        editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
+        locale: this.#locale, prefix: this.#prefix,
+      });
+    }
     this.#setStatus(label('loading', this.#locale), 'loading'); this.#wire(); this.#labels();
     this.ready = configuration.editor.ready.then(() => {
       if (this.#destroyed) return failure('ui.disposed');
@@ -599,6 +614,7 @@ class Ui implements EditorUi {
     this.#addPopup.setAttribute('aria-label', label('picker', this.#locale)); this.#movePopup.setAttribute('aria-label', label('move', this.#locale));
     for (const root of [this.#toolbar, this.#gutter, this.#entry]) root.lang = this.#locale;
     this.#paintWordGoalLabels();
+    this.#findOwner?.setLocale(this.#locale);
   }
   #update(): UiFailure | null {
     if (this.#destroyed || !this.#options || !this.#initialized) return null;
@@ -671,6 +687,7 @@ class Ui implements EditorUi {
       const result = this.#error(error); this.#releasePending('invalidated'); this.#hidePopup(); this.#disable(result); return result;
     } finally {
       this.#measureCounts();
+      this.#findOwner?.sync();
       for (const control of [this.#reasonHoverControl, this.#reasonFocusControl]) if (control && !this.#reasonLive(control)) this.#forgetReason(control);
       this.#rendering = false;
       if (this.#refreshAgain) { this.#refreshAgain = false; this.refresh(); }
@@ -1358,7 +1375,7 @@ class Ui implements EditorUi {
   }
   resources(): ReturnType<EditorUi['resources']> {
     const slash = this.#slash?.resources(), drag = this.#drag?.resources();
-    return Object.freeze({ listeners: this.#removals.length + (slash?.listeners ?? 0) + (drag?.listeners ?? 0), observers: this.#observer ? 1 : 0, animationFrames: (this.#raf === null ? 0 : 1) + (drag?.animationFrames ?? 0),
+    return Object.freeze({ listeners: this.#removals.length + (slash?.listeners ?? 0) + (drag?.listeners ?? 0) + (this.#findOwner?.listeners() ?? 0), observers: this.#observer ? 1 : 0, animationFrames: (this.#raf === null ? 0 : 1) + (drag?.animationFrames ?? 0),
       subscriptions: (this.#subscription ? 1 : 0) + (slash?.subscriptions ?? 0), hostRequests: (this.#pending ? 1 : 0) + (slash?.hostRequests ?? 0) + (drag?.hostRequests ?? 0), continuations: this.#tasks.size + (slash?.continuations ?? 0) + (drag?.continuations ?? 0),
       dragGestures: drag?.dragGestures ?? 0, pointerCaptures: drag?.pointerCaptures ?? 0 });
   }
@@ -1381,6 +1398,7 @@ class Ui implements EditorUi {
       this.#releasePending('destroyed'); this.#hidePopup();
       this.#disposeSlash();
       this.#disposeDrag();
+      this.#findOwner?.destroy(); this.#findOwner = null;
       for (const task of this.#tasks) { task.done = null; task.dispose?.(); task.dispose = null; }
       this.#subscription?.(); this.#subscription = null; this.#observer?.disconnect(); this.#observer = null;
       for (const remove of this.#removals.splice(0)) remove();

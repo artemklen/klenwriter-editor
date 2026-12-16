@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+import type { UiLocale } from './types.js';
+
+/** One native text leaf, or a slice of it, inside a searchable run. */
+export interface FindPiece {
+  readonly node: string;
+  readonly from: number;
+  readonly to: number;
+  readonly text: string;
+}
+
+/** Text that find may match. A hard break, atom, or block edge starts a new run. */
+export interface FindSegment {
+  readonly text: string;
+  readonly pieces: readonly FindPiece[];
+}
+
+export interface FindSpan {
+  readonly node: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface FindMatch {
+  readonly segment: number;
+  readonly from: number;
+  readonly to: number;
+  readonly spans: readonly FindSpan[];
+}
+
+export interface FindSourceNode {
+  readonly id: string;
+  readonly primitive: string;
+  readonly text: string | null;
+  readonly children: readonly string[];
+}
+
+const MAX_DEPTH = 128;
+
+function boundary(primitive: string): boolean {
+  return primitive === 'hard_break' || primitive.endsWith('_atom');
+}
+
+/** Lowercase one UTF-16 unit without letting a longer fold shift later offsets. */
+export function findFold(text: string): string {
+  let out = '';
+  for (let index = 0; index < text.length; index++) {
+    const unit = text[index] ?? '';
+    const lower = unit.toLowerCase();
+    out += lower.length === 1 ? lower : unit;
+  }
+  return out;
+}
+
+function splitsPair(text: string, offset: number): boolean {
+  if (offset <= 0 || offset >= text.length) return false;
+  const left = text.charCodeAt(offset - 1);
+  const right = text.charCodeAt(offset);
+  return left >= 0xd800 && left <= 0xdbff && right >= 0xdc00 && right <= 0xdfff;
+}
+
+function spansFor(segment: FindSegment, from: number, to: number): FindSpan[] {
+  const spans: FindSpan[] = [];
+  let cursor = 0;
+  for (const piece of segment.pieces) {
+    const next = cursor + piece.text.length;
+    const start = Math.max(from, cursor);
+    const end = Math.min(to, next);
+    if (start < end) {
+      const lead = start - cursor;
+      spans.push({ node: piece.node, from: piece.from + lead, to: piece.from + (end - cursor) });
+    }
+    cursor = next;
+    if (cursor >= to) break;
+  }
+  return spans;
+}
+
+/**
+ * Walk a native node map. Consecutive text leaves stay one run, including text
+ * split only by marks. `hard_break` and atoms end the run, so the two sides are
+ * not one word. A block edge does the same.
+ */
+export function collectFindSegments(root: string, nodes: ReadonlyMap<string, FindSourceNode>): FindSegment[] | null {
+  const segments: FindSegment[] = [];
+  let pieces: FindPiece[] = [];
+  const visiting = new Set<string>();
+  const flush = () => {
+    if (!pieces.length) return;
+    const text = pieces.map(piece => piece.text).join('');
+    if (text.length) segments.push(Object.freeze({ text, pieces: Object.freeze(pieces) }));
+    pieces = [];
+  };
+  const walk = (id: string, depth: number): boolean => {
+    if (depth > MAX_DEPTH || visiting.has(id)) return false;
+    const node = nodes.get(id);
+    if (!node || node.id !== id) return false;
+    if (node.primitive === 'text') {
+      if (typeof node.text === 'string' && node.text.length) {
+        pieces.push(Object.freeze({ node: id, from: 0, to: node.text.length, text: node.text }));
+      }
+      return true;
+    }
+    if (boundary(node.primitive)) {
+      flush();
+      return true;
+    }
+    visiting.add(id);
+    flush();
+    for (const child of node.children) {
+      if (!walk(child, depth + 1)) return false;
+    }
+    flush();
+    visiting.delete(id);
+    return true;
+  };
+  if (!walk(root, 0)) return null;
+  flush();
+  return segments;
+}
+
+/** Literal, non-overlapping matches. An empty query matches nothing. */
+export function findMatches(segments: readonly FindSegment[], query: string, caseSensitive: boolean): FindMatch[] {
+  if (!query) return [];
+  const needle = caseSensitive ? query : findFold(query);
+  const matches: FindMatch[] = [];
+  for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
+    const segment = segments[segmentIndex]!;
+    const haystack = caseSensitive ? segment.text : findFold(segment.text);
+    let from = 0;
+    while (from <= haystack.length - needle.length) {
+      const at = haystack.indexOf(needle, from);
+      if (at < 0) break;
+      const to = at + needle.length;
+      if (splitsPair(segment.text, at) || splitsPair(segment.text, to)) {
+        from = at + 1;
+        continue;
+      }
+      matches.push(Object.freeze({
+        segment: segmentIndex, from: at, to, spans: Object.freeze(spansFor(segment, at, to)),
+      }));
+      from = to;
+    }
+  }
+  return matches;
+}
+
+export function formatFindStatus(locale: UiLocale, count: number, index: number): string {
+  if (count <= 0) return locale === 'ru' ? 'Ничего не найдено' : 'Nothing found';
+  const current = index + 1;
+  return locale === 'ru' ? `${current} из ${count}` : `${current} of ${count}`;
+}
+
+export function findQueryLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Поиск по главе' : 'Find in chapter';
+}
+
+export function findOpenLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Найти' : 'Find';
+}
+
+export function findCloseLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Закрыть поиск' : 'Close find';
+}
+
+export function findPreviousLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Предыдущее' : 'Previous';
+}
+
+export function findNextLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Следующее' : 'Next';
+}
+
+/** The visible label carries the state. Pressed means case-sensitive. */
+export function findCaseLabel(locale: UiLocale, caseSensitive: boolean): string {
+  if (locale === 'ru') return caseSensitive ? 'Регистр: учитывать' : 'Регистр: не учитывать';
+  return caseSensitive ? 'Case: match' : 'Case: ignore';
+}
+
+export function findPlaceholder(locale: UiLocale): string {
+  return locale === 'ru' ? 'Слово или фраза' : 'Word or phrase';
+}

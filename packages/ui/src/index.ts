@@ -9,4 +9,9 @@ export {
   isPositiveWordGoal, nextWordGoalAnnouncement, parseWordGoal, wordGoalProgress,
 } from './word-goal.js';
 export type { ParsedWordGoal, UiWordGoal, WordGoalProgress, WordGoalRejection } from './word-goal.js';
+export {
+  collectFindSegments, findCaseLabel, findCloseLabel, findFold, findMatches, findNextLabel, findOpenLabel,
+  findPlaceholder, findPreviousLabel, findQueryLabel, formatFindStatus,
+} from './find.js';
+export type { FindMatch, FindPiece, FindSegment, FindSourceNode, FindSpan } from './find.js';
 export { createEditorUi } from './ui.js';
