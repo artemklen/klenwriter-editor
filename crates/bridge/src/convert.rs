@@ -334,6 +334,9 @@ pub fn history_hint(v: HistoryHintDto) -> Result<HistoryHint, DiagnosticDto> {
                 TypingClassDto::DeleteForward => TypingClass::DeleteForward,
             },
         },
+        HistoryHintDto::Group { token } => HistoryHint::Group {
+            token: decimal(&token, "history_hint.token")?,
+        },
     })
 }
 

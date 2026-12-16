@@ -192,6 +192,10 @@ pub enum HistoryHintDto {
         token: String,
         class: TypingClassDto,
     },
+    /// Same token joins the following commands into one undo unit.
+    Group {
+        token: String,
+    },
 }
 
 #[cfg_attr(

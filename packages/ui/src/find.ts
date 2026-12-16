@@ -180,3 +180,47 @@ export function findCaseLabel(locale: UiLocale, caseSensitive: boolean): string 
 export function findPlaceholder(locale: UiLocale): string {
   return locale === 'ru' ? 'Слово или фраза' : 'Word or phrase';
 }
+
+export function findReplaceLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Заменить на' : 'Replace with';
+}
+
+export function findReplacePlaceholder(locale: UiLocale): string {
+  return locale === 'ru' ? 'Новый текст' : 'New text';
+}
+
+export function findReplaceOneLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Заменить' : 'Replace';
+}
+
+export function findReplaceAllLabel(locale: UiLocale): string {
+  return locale === 'ru' ? 'Заменить все' : 'Replace all';
+}
+
+/** A match that touches a reference link is left unchanged. */
+export function findSpanProtected(typeIds: readonly (readonly string[])[]): boolean {
+  return typeIds.some(marks => marks.some(id => id.endsWith('/reference_link')));
+}
+
+/** True when a fresh search would still see the query inside the replacement. */
+export function replacementKeepsQuery(query: string, replacement: string, caseSensitive: boolean): boolean {
+  if (!query) return false;
+  const needle = caseSensitive ? query : findFold(query);
+  const haystack = caseSensitive ? replacement : findFold(replacement);
+  return haystack.includes(needle);
+}
+
+export function formatReplaceResult(locale: UiLocale, replaced: number, skipped: number): string {
+  const parts: string[] = [];
+  if (replaced > 0) parts.push(locale === 'ru' ? `Заменено ${replaced}` : `Replaced ${replaced}`);
+  if (skipped > 0) parts.push(locale === 'ru' ? `Пропущено ${skipped}` : `Skipped ${skipped}`);
+  if (!parts.length) return locale === 'ru' ? 'Нечего заменять' : 'Nothing to replace';
+  return parts.join('. ');
+}
+
+export function findReplaceBlockedLabel(locale: UiLocale, reason: 'readonly' | 'disabled'): string {
+  if (locale === 'ru') {
+    return reason === 'readonly' ? 'Замена недоступна: только чтение' : 'Замена недоступна: редактор выключен';
+  }
+  return reason === 'readonly' ? 'Replace is unavailable: read-only' : 'Replace is unavailable: editor is off';
+}

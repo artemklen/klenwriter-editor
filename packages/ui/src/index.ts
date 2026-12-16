@@ -11,7 +11,9 @@ export {
 export type { ParsedWordGoal, UiWordGoal, WordGoalProgress, WordGoalRejection } from './word-goal.js';
 export {
   collectFindSegments, findCaseLabel, findCloseLabel, findFold, findMatches, findNextLabel, findOpenLabel,
-  findPlaceholder, findPreviousLabel, findQueryLabel, formatFindStatus,
+  findPlaceholder, findPreviousLabel, findQueryLabel, findReplaceAllLabel, findReplaceBlockedLabel,
+  findReplaceLabel, findReplaceOneLabel, findReplacePlaceholder, findSpanProtected, formatFindStatus,
+  formatReplaceResult, replacementKeepsQuery,
 } from './find.js';
 export type { FindMatch, FindPiece, FindSegment, FindSourceNode, FindSpan } from './find.js';
 export { createEditorUi } from './ui.js';

@@ -41,7 +41,8 @@
 .kw-ui-find-button{box-sizing:border-box;min-height:32px;min-width:32px;max-width:100%;padding:5px 8px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;cursor:pointer}
 .kw-ui-find-button[aria-pressed=true]{text-decoration:underline}
 .kw-ui-find-button:disabled{cursor:default;opacity:0.55}
-.kw-ui-find-count{flex-basis:100%;margin:0;font-weight:600;color:inherit}
+.kw-ui-find-count,.kw-ui-find-result{flex-basis:100%;margin:0;font-weight:600;color:inherit}
+.kw-ui-find-result:empty{display:none}
 .kw-ui-find input:focus-visible,.kw-ui-find-button:focus-visible{outline:3px solid #1e5bca;outline-offset:2px}
 .kw-ui-find-layer{position:fixed;inset:0;pointer-events:none;z-index:1}
 .kw-ui-find-mark{position:fixed;pointer-events:none;background:#f3d36b}
