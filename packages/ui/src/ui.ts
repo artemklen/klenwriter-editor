@@ -6,6 +6,11 @@ import { command, element, fields, host, id, json, list, text, UiError, unavaila
 import { label } from './strings.js';
 import { documentCountUnavailable, documentCountsFromReply, formatDocumentCounts } from './text-stats.js';
 import type { UiTextStats } from './text-stats.js';
+import {
+  commitWordGoal, formatWordGoalProgress, formatWordGoalRejection, isPositiveWordGoal, nextWordGoalAnnouncement,
+  wordGoalChangeLabel, wordGoalClearLabel, wordGoalFieldLabel, wordGoalProgressName, wordGoalSetLabel,
+} from './word-goal.js';
+import type { UiWordGoal, WordGoalRejection } from './word-goal.js';
 import { slashProfile } from './slash-profile.js';
 import { SlashOwner } from './slash-owner.js';
 import { DragOwner } from './drag-owner.js';
@@ -85,10 +90,22 @@ function moves(value: unknown): readonly UiMoveChoice[] | UiUnavailable {
     return Object.freeze({ id: key, direction: f.direction as UiMoveChoice['direction'], label: text(f.label), command: unavailable(f.command) ?? command(f.command) });
   }));
 }
+function wordGoalOption(value: unknown): UiWordGoal {
+  const f = fields(value, [], ['words', 'editable', 'onChange']);
+  if (f.words !== undefined && f.words !== null && !isPositiveWordGoal(f.words)) throw new UiError('ui.invalid_options');
+  if (f.editable !== undefined && f.editable !== true && f.editable !== false) throw new UiError('ui.invalid_options');
+  if (f.onChange !== undefined && typeof f.onChange !== 'function') throw new UiError('ui.invalid_options');
+  return Object.freeze({
+    ...(f.words !== undefined ? { words: f.words as number | null } : {}),
+    ...(f.editable !== undefined ? { editable: f.editable as boolean } : {}),
+    ...(typeof f.onChange === 'function' ? { onChange: f.onChange as UiWordGoal['onChange'] } : {}),
+  });
+}
 function textStatsOption(value: unknown): UiTextStats {
-  const f = fields(value, ['project']);
+  const f = fields(value, ['project'], ['wordGoal']);
   if (typeof f.project !== 'function') throw new UiError('ui.invalid_options');
-  return Object.freeze({ project: f.project as UiTextStats['project'] });
+  const wordGoal = f.wordGoal !== undefined ? wordGoalOption(f.wordGoal) : undefined;
+  return Object.freeze({ project: f.project as UiTextStats['project'], ...(wordGoal ? { wordGoal } : {}) });
 }
 function options(value: Options): Options {
   const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats']);
@@ -129,6 +146,11 @@ class Ui implements EditorUi {
   #prefix = `kw-ui-${nextUi++}`; #nextReason = 0;
   #textStats: UiTextStats | null = null; #counts: HTMLElement | null = null;
   #shown: ShownCounts | null = null; #statsComposing = false; #statsTicket = 0; #measuring = false;
+  #wordGoal: number | null = null; #wordGoalEditable = false; #wordGoalOnChange: UiWordGoal['onChange'] | null = null;
+  #goalReached = false; #goalRoot: HTMLElement | null = null; #goalProgress: HTMLElement | null = null;
+  #goalLabel: HTMLLabelElement | null = null; #goalInput: HTMLInputElement | null = null;
+  #goalCommit: HTMLButtonElement | null = null; #goalClear: HTMLButtonElement | null = null;
+  #goalError: HTMLElement | null = null; #goalLive: HTMLElement | null = null; #goalFill: HTMLElement | null = null;
   #openSnapshot: string | null = null;
 
   constructor(configuration: Options) {
@@ -160,6 +182,7 @@ class Ui implements EditorUi {
       this.#counts.dataset.state = 'pending';
       this.#counts.setAttribute('aria-busy', 'true');
       this.#entry.append(this.#counts);
+      this.#mountWordGoal(this.#textStats.wordGoal);
     }
     configuration.slots.toolbar.append(this.#toolbar); configuration.slots.gutter.append(this.#gutter); configuration.slots.entry.append(this.#entry);
     this.#setStatus(label('loading', this.#locale), 'loading'); this.#wire(); this.#labels();
@@ -575,6 +598,7 @@ class Ui implements EditorUi {
     if (this.#move.button.textContent !== label('move', this.#locale)) this.#move.button.textContent = label('move', this.#locale);
     this.#addPopup.setAttribute('aria-label', label('picker', this.#locale)); this.#movePopup.setAttribute('aria-label', label('move', this.#locale));
     for (const root of [this.#toolbar, this.#gutter, this.#entry]) root.lang = this.#locale;
+    this.#paintWordGoalLabels();
   }
   #update(): UiFailure | null {
     if (this.#destroyed || !this.#options || !this.#initialized) return null;
@@ -1103,6 +1127,7 @@ class Ui implements EditorUi {
     delete el.dataset.characters;
     el.dataset.state = 'pending';
     el.setAttribute('aria-busy', 'true');
+    this.#paintWordGoal();
   }
   #paintUnavailable(revision: string | null): void {
     const el = this.#counts;
@@ -1115,6 +1140,7 @@ class Ui implements EditorUi {
     delete el.dataset.characters;
     el.dataset.state = 'unavailable';
     el.removeAttribute('aria-busy');
+    this.#paintWordGoal();
   }
   #paintReady(revision: string, words: number, characters: number): void {
     const el = this.#counts;
@@ -1127,6 +1153,191 @@ class Ui implements EditorUi {
     el.dataset.characters = String(characters);
     el.dataset.state = 'ready';
     el.removeAttribute('aria-busy');
+    this.#paintWordGoal();
+  }
+  /** Present only when the host opts in. Absent: the counter surface is unchanged. */
+  #mountWordGoal(goal: UiWordGoal | undefined): void {
+    if (!goal) return;
+    const words = goal.words ?? null;
+    const editable = goal.editable === true;
+    if (!editable && words === null) return;
+    this.#wordGoal = words;
+    this.#wordGoalEditable = editable;
+    this.#wordGoalOnChange = goal.onChange ?? null;
+    const root = this.#node('div', 'kw-ui-word-goal');
+    root.dataset.editorUiWordGoal = 'document';
+    root.dataset.state = 'none';
+    root.dataset.announced = '0';
+    const progress = this.#node('div', 'kw-ui-word-goal-progress');
+    progress.dataset.editorUiWordGoalProgress = 'document';
+    progress.setAttribute('role', 'progressbar');
+    progress.tabIndex = -1;
+    progress.hidden = true;
+    const meter = this.#node('span', 'kw-ui-word-goal-meter');
+    meter.setAttribute('aria-hidden', 'true');
+    const fill = this.#node('span', '');
+    fill.dataset.editorUiWordGoalFill = 'document';
+    meter.append(fill);
+    const sentence = this.#node('span', '');
+    sentence.dataset.editorUiWordGoalText = 'document';
+    progress.append(meter, sentence);
+    const live = this.#node('div', 'kw-ui-word-goal-live');
+    live.dataset.editorUiWordGoalLive = 'document';
+    live.setAttribute('aria-live', 'polite');
+    live.setAttribute('aria-atomic', 'true');
+    root.append(progress, live);
+    if (editable) {
+      const field = this.#node('div', 'kw-ui-word-goal-field');
+      const inputId = `${this.#prefix}-word-goal`;
+      const errorId = `${this.#prefix}-word-goal-error`;
+      const fieldLabel = this.#node('label', 'kw-ui-word-goal-label');
+      fieldLabel.htmlFor = inputId;
+      const input = this.#node('input', '');
+      input.id = inputId;
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.dataset.editorUiWordGoalInput = 'document';
+      if (words !== null) input.value = String(words);
+      const commit = this.#node('button', 'kw-ui-word-goal-button');
+      commit.type = 'button';
+      commit.dataset.editorUiWordGoalCommit = 'document';
+      const clear = this.#node('button', 'kw-ui-word-goal-button');
+      clear.type = 'button';
+      clear.dataset.editorUiWordGoalClear = 'document';
+      clear.hidden = words === null;
+      const error = this.#node('p', 'kw-ui-word-goal-error');
+      error.id = errorId;
+      error.dataset.editorUiWordGoalError = 'document';
+      error.setAttribute('role', 'alert');
+      field.append(fieldLabel, input, commit, clear);
+      root.append(field, error);
+      this.#goalLabel = fieldLabel; this.#goalInput = input; this.#goalCommit = commit; this.#goalClear = clear; this.#goalError = error;
+      this.#listen(input, 'keydown', event => {
+        const key = event as KeyboardEvent;
+        if (key.key !== 'Enter' || key.altKey || key.ctrlKey || key.metaKey || key.shiftKey || key.isComposing || key.repeat) return;
+        key.preventDefault();
+        this.#commitWordGoal();
+      });
+      this.#listen(commit, 'click', event => { event.preventDefault(); this.#commitWordGoal(); });
+      this.#listen(clear, 'click', event => { event.preventDefault(); this.#clearWordGoal(); });
+    }
+    this.#goalRoot = root; this.#goalProgress = progress; this.#goalLive = live; this.#goalFill = fill;
+    this.#entry.append(root);
+    this.#paintWordGoalLabels();
+  }
+  #paintWordGoalLabels(): void {
+    if (!this.#goalRoot || this.#destroyed) return;
+    this.#goalRoot.lang = this.#locale;
+    if (this.#goalLabel) {
+      const text = wordGoalFieldLabel(this.#locale);
+      if (this.#goalLabel.textContent !== text) this.#goalLabel.textContent = text;
+    }
+    if (this.#goalClear) {
+      const text = wordGoalClearLabel(this.#locale);
+      if (this.#goalClear.textContent !== text) this.#goalClear.textContent = text;
+    }
+    this.#syncWordGoalControls();
+  }
+  #syncWordGoalControls(): void {
+    const commit = this.#goalCommit;
+    if (!commit) return;
+    const text = this.#wordGoal === null ? wordGoalSetLabel(this.#locale) : wordGoalChangeLabel(this.#locale);
+    if (commit.textContent !== text) commit.textContent = text;
+    if (this.#goalClear) this.#goalClear.hidden = this.#wordGoal === null;
+  }
+  #showWordGoalError(reason: WordGoalRejection): void {
+    const text = formatWordGoalRejection(this.#locale, reason);
+    if (this.#goalError && this.#goalError.textContent !== text) this.#goalError.textContent = text;
+    this.#goalInput?.setAttribute('aria-invalid', 'true');
+    if (this.#goalInput && this.#goalError) this.#goalInput.setAttribute('aria-describedby', this.#goalError.id);
+  }
+  #clearWordGoalError(): void {
+    if (this.#goalError && this.#goalError.textContent !== '') this.#goalError.textContent = '';
+    this.#goalInput?.removeAttribute('aria-invalid');
+    this.#goalInput?.removeAttribute('aria-describedby');
+  }
+  #notifyWordGoal(words: number | null): void {
+    const notify = this.#wordGoalOnChange;
+    if (!notify) return;
+    try { notify(words); }
+    catch { if (!this.#destroyed) this.#show(failure('ui.callback_failed')); }
+  }
+  #commitWordGoal(): void {
+    if (!this.#wordGoalEditable || !this.#goalInput || this.#destroyed) return;
+    const result = commitWordGoal(this.#wordGoal, this.#goalInput.value);
+    if (!result.ok) { this.#showWordGoalError(result.reason); return; }
+    this.#clearWordGoalError();
+    this.#goalInput.value = String(result.words);
+    if (result.words === this.#wordGoal) return;
+    this.#wordGoal = result.words;
+    this.#paintWordGoal();
+    this.#notifyWordGoal(result.words);
+  }
+  #clearWordGoal(): void {
+    if (!this.#wordGoalEditable || this.#destroyed || this.#wordGoal === null) return;
+    this.#clearWordGoalError();
+    this.#wordGoal = null;
+    if (this.#goalInput) this.#goalInput.value = '';
+    this.#paintWordGoal();
+    this.#notifyWordGoal(null);
+  }
+  #paintWordGoal(): void {
+    const root = this.#goalRoot;
+    if (!root || this.#destroyed) return;
+    this.#paintWordGoalLabels();
+    const goal = this.#wordGoal;
+    const words = this.#shown?.kind === 'ready' ? this.#shown.words : null;
+    const progress = this.#goalProgress;
+    if (goal === null || words === null) {
+      if (goal === null) {
+        this.#goalReached = false;
+        if (this.#goalLive && this.#goalLive.textContent !== '') this.#goalLive.textContent = '';
+      }
+      if (progress) {
+        progress.hidden = true;
+        progress.tabIndex = -1;
+        progress.removeAttribute('aria-valuemin');
+        progress.removeAttribute('aria-valuenow');
+        progress.removeAttribute('aria-valuemax');
+        progress.removeAttribute('aria-valuetext');
+        progress.removeAttribute('aria-label');
+      }
+      delete root.dataset.words;
+      delete root.dataset.goal;
+      root.dataset.state = goal !== null ? 'pending' : 'none';
+      const sentence = progress?.querySelector('[data-editor-ui-word-goal-text]');
+      if (sentence && sentence.textContent !== '') sentence.textContent = '';
+      return;
+    }
+    const sentence = formatWordGoalProgress(this.#locale, words, goal);
+    const decision = nextWordGoalAnnouncement(this.#goalReached, words, goal, this.#locale);
+    root.dataset.state = words < goal ? 'below' : words === goal ? 'met' : 'over';
+    root.dataset.words = String(words);
+    root.dataset.goal = String(goal);
+    if (progress) {
+      progress.hidden = false;
+      progress.tabIndex = 0;
+      progress.setAttribute('aria-valuemin', '0');
+      progress.setAttribute('aria-valuemax', String(goal));
+      progress.setAttribute('aria-valuenow', String(Math.min(words, goal)));
+      progress.setAttribute('aria-valuetext', sentence);
+      progress.setAttribute('aria-label', wordGoalProgressName(this.#locale));
+      const text = progress.querySelector('[data-editor-ui-word-goal-text]');
+      if (text && text.textContent !== sentence) text.textContent = sentence;
+    }
+    if (this.#goalFill) {
+      const width = `${Math.min(100, Math.round((words / goal) * 100))}%`;
+      if (this.#goalFill.style.width !== width) this.#goalFill.style.width = width;
+    }
+    if (decision.text && this.#goalLive && this.#goalLive.textContent !== decision.text) {
+      this.#goalLive.textContent = decision.text;
+      root.dataset.announced = String(Number(root.dataset.announced ?? '0') + 1);
+    } else if (!decision.announced && this.#goalLive && this.#goalLive.textContent !== '') {
+      this.#goalLive.textContent = '';
+    }
+    this.#goalReached = decision.announced;
   }
   setLocale(locale: UiLocale): void {
     if (this.#destroyed) return;
@@ -1163,6 +1374,7 @@ class Ui implements EditorUi {
   destroy(): ReturnType<EditorUi['destroy']> {
     if (!this.#destroyed) {
       this.#destroyed = true; this.#onResult = undefined; this.#statsTicket++; this.#textStats = null;
+      this.#wordGoalOnChange = null;
       const handle = this.#openSnapshot; this.#openSnapshot = null;
       if (handle && this.#options) { try { this.#options.editor.submit({ kind: 'release_snapshot', handle }); } catch { /* Destroy still drops the UI even if the session already refused the handle. */ } }
       if (this.#raf !== null) this.#window.cancelAnimationFrame(this.#raf); this.#raf = null; this.#followupFrames = 0;
