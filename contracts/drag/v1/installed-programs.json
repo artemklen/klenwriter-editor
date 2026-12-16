@@ -13,17 +13,17 @@
     {
       "path": "contracts/drag/v1/mounted-oracles.json",
       "bytes": 33102,
-      "sha256": "7767b106f9533bf2cd7ad08ede9106cdc46adb1383be0f8ba3662b27468cc451"
+      "sha256": "b9ecfeafa38e6763fc5b8858583be638cd3c767867ad4020062e589238aa706e"
     },
     {
       "path": "contracts/drag/v1/semantic-oracles.json",
       "bytes": 49467,
-      "sha256": "7438d61ff84c6ffd62b9e036035cda7a6dec620dae8b34b09c6c8133c6ff3677"
+      "sha256": "0483e8cf10872d97a4984e3e2d6a3b6ae625109d9f5e8836d50ce8c19d842cf5"
     },
     {
       "path": "contracts/ui/v1/nesting-oracles.json",
       "bytes": 88937,
-      "sha256": "a36060d26da183934206bdb49b20129a6c40c41da1bf2a255452014bdd921b84"
+      "sha256": "9d4f204628300e0b30a15d6065d028bc0cbe2c5e3c430f31d34d5c23d880b846"
     }
   ],
   "families": [

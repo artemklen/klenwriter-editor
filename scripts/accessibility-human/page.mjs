@@ -3,7 +3,7 @@
 // command/select/focus replay, browser protocol, screen or recording API.
 import {sdkBuildId} from '@klenwriter/editor-sdk';
 import {humanCaptureBudget,HUMAN_BASE_PLAN_SHA256,completeWireCheckpointChunks} from '/accessibility-host.js';
-const PLAN_SHA256='7f10a395d854caf33a3b8bfa017a970517d90a978b4a55706be983c5d5754c6e';
+const PLAN_SHA256='98bff0ed4cbf180e64a64dae4a1d1dc59b97c15e6e3248a9dcd1c7a505fe6dca';
 const $=id=>document.getElementById(id),encoder=new TextEncoder();
 const check=(ok,why)=>{if(!ok)throw Error(why);};
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;

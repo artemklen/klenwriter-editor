@@ -130,7 +130,7 @@ export function classifyCompositionDuringPointerObservation(input){return classi
 // output below is authored from42 F and that explicit one-unit input, never
 // from a candidate result. Notes keeps its existing42 predeclared é binding.
 export const earlySpacingAccentBinding=Object.freeze({
-  source:Object.freeze({path:'contracts/composition/v1/native-oracles.json',sha256:'ac17ce35d4dd94f397782ce89fc0567404b3305da1c63a9277309b8c2e16df6c',cases:Object.freeze(['P18-forward','P19-forward'])}),
+  source:Object.freeze({path:'contracts/composition/v1/native-oracles.json',sha256:'fc35129cbb6f7997bcad4b3264a9c3a20ffda67e31e4338226c589c9004b8125',cases:Object.freeze(['P18-forward','P19-forward'])}),
   command:Object.freeze({id:'org.klenwriter.kwdj/command/insert-text',payload_json:'{"kind":"insert_text","text":"´"}'}),
   afterText:'A´אב',
   afterCanonical:'{"content":[{"content":[{"text":"A´אב","type":"text"}],"type":"paragraph"},{"content":[{"content":[{"text":"cd","type":"text"}],"type":"paragraph"}],"type":"blockquote"},{"type":"scene_break"},{"content":[{"text":"ef","type":"text"}],"type":"paragraph"}],"profile":"prose","schema":"klenwriter.document","schema_version":1}',
@@ -140,7 +140,7 @@ export const earlySpacingAccentBinding=Object.freeze({
 export const notesEarlySpacingAccentBinding=Object.freeze({
   "source": Object.freeze({
     "path": "contracts/ui/v1.1/composition-after-click-observation/notes-early-accent.json",
-    "sha256": "49b415b510bd72e0d136ce7c00e44a25aa31f32ed1827d5eb0a9122c647537e2"
+    "sha256": "7684f9f25e39f01a138e9814c473b31ddff2fc4970499d00011f7e09a8211710"
   }),
   "command": Object.freeze({
     "id": "org.example.notes/command/insert-text",
