@@ -4,6 +4,8 @@ import type { CssRect, HostFocus, InteractionMode, MountedEditor, MountedHostReq
 import type { EditorUi, UiAction, UiActionContext, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
 import { command, element, fields, host, id, json, list, text, UiError, unavailable } from './data.js';
 import { label } from './strings.js';
+import { documentCountUnavailable, documentCountsFromReply, formatDocumentCounts } from './text-stats.js';
+import type { UiTextStats } from './text-stats.js';
 import { slashProfile } from './slash-profile.js';
 import { SlashOwner } from './slash-owner.js';
 import { DragOwner } from './drag-owner.js';
@@ -13,7 +15,11 @@ interface Options {
   readonly slots: Readonly<{ toolbar: HTMLElement; gutter: HTMLElement; entry: HTMLElement }>;
   readonly locale: UiLocale; readonly profile: (context: DeepReadonly<SessionContextV2>) => UiProfile | UiUnavailable;
   readonly onResult?: (result: UiResult) => void;
+  readonly textStats?: UiTextStats;
 }
+type ShownCounts = {
+  readonly revision: string; locale: UiLocale;
+} & ({ readonly kind: 'ready'; readonly words: number; readonly characters: number } | { readonly kind: 'unavailable' });
 type Pending = {
   request: MountedHostRequest; context: UiActionContext; scope: HTMLElement;
   action: string | null; claimed: boolean; abort: AbortController | null;
@@ -79,8 +85,13 @@ function moves(value: unknown): readonly UiMoveChoice[] | UiUnavailable {
     return Object.freeze({ id: key, direction: f.direction as UiMoveChoice['direction'], label: text(f.label), command: unavailable(f.command) ?? command(f.command) });
   }));
 }
+function textStatsOption(value: unknown): UiTextStats {
+  const f = fields(value, ['project']);
+  if (typeof f.project !== 'function') throw new UiError('ui.invalid_options');
+  return Object.freeze({ project: f.project as UiTextStats['project'] });
+}
 function options(value: Options): Options {
-  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult']);
+  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats']);
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
     || f.onResult !== undefined && typeof f.onResult !== 'function') throw new UiError('ui.invalid_options');
@@ -94,7 +105,8 @@ function options(value: Options): Options {
   if (!editor || typeof editor.capture !== 'function' || typeof editor.context !== 'function' || typeof editor.read !== 'function'
     || typeof editor.query !== 'function' || typeof editor.subscribe !== 'function' || !editor.hostRequests || !editor.geometry) throw new UiError('ui.invalid_options');
   return { editor, editorElement, slots: Object.freeze({ toolbar: roots.toolbar as HTMLElement, gutter: roots.gutter as HTMLElement, entry: roots.entry as HTMLElement }),
-    locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}) };
+    locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}),
+    ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}) };
 }
 
 class Ui implements EditorUi {
@@ -115,6 +127,9 @@ class Ui implements EditorUi {
   #raf: number | null = null; #followupFrames = 0; #rendering = false; #refreshAgain = false; #emitting = false; #callbackDepth = 0;
   #onResult: Options['onResult']; #settle: (() => void)[] = [];
   #prefix = `kw-ui-${nextUi++}`; #nextReason = 0;
+  #textStats: UiTextStats | null = null; #counts: HTMLElement | null = null;
+  #shown: ShownCounts | null = null; #statsComposing = false; #statsTicket = 0; #measuring = false;
+  #openSnapshot: string | null = null;
 
   constructor(configuration: Options) {
     this.#options = configuration; this.#locale = configuration.locale;
@@ -136,6 +151,16 @@ class Ui implements EditorUi {
     this.#add.button.setAttribute('aria-expanded', 'false'); this.#move.button.setAttribute('aria-expanded', 'false');
     this.#gutter.append(this.#blockLabel, this.#move.button, this.#move.reason, this.#movePopup);
     this.#entry.append(this.#add.button, this.#add.reason, this.#addPopup, this.#status);
+    this.#textStats = configuration.textStats ?? null;
+    if (this.#textStats) {
+      this.#counts = this.#node('div', 'kw-ui-counts');
+      this.#counts.tabIndex = 0;
+      this.#counts.setAttribute('role', 'group');
+      this.#counts.dataset.editorUiCounts = 'document';
+      this.#counts.dataset.state = 'pending';
+      this.#counts.setAttribute('aria-busy', 'true');
+      this.#entry.append(this.#counts);
+    }
     configuration.slots.toolbar.append(this.#toolbar); configuration.slots.gutter.append(this.#gutter); configuration.slots.entry.append(this.#entry);
     this.#setStatus(label('loading', this.#locale), 'loading'); this.#wire(); this.#labels();
     this.ready = configuration.editor.ready.then(() => {
@@ -225,12 +250,17 @@ class Ui implements EditorUi {
   }
   #wireInput(): void {
     const element = this.#options!.editorElement;
-    for (const name of ['compositionstart', 'beforeinput']) this.#listen(element, name, () => { this.#drag?.cancel(label('stale', this.#locale)); this.refresh(); });
+    for (const name of ['compositionstart', 'beforeinput']) this.#listen(element, name, event => {
+      if (name === 'compositionstart' || (event as InputEvent).isComposing) this.#statsComposing = true;
+      this.#drag?.cancel(label('stale', this.#locale)); this.refresh();
+    });
     for (const name of ['dragstart', 'drop']) this.#listen(element, name, () => {
       this.#drag?.cancel(); this.#slash?.retire(); this.#releasePending('invalidated'); this.#hidePopup();
       this.#setStatus(label('externalDrop', this.#locale)); this.refresh();
     }, true);
-    for (const name of ['compositionend', 'input']) this.#listen(element, name, () => {
+    for (const name of ['compositionend', 'input']) this.#listen(element, name, event => {
+      if (name === 'compositionend') this.#statsComposing = false;
+      else if ((event as InputEvent).isComposing) this.#statsComposing = true;
       // An unchanged terminal has no native publication. Discard an older UI
       // frame so both finite followups are queued after the mounted owner.
       if (this.#raf !== null) { this.#window.cancelAnimationFrame(this.#raf); this.#raf = null; }
@@ -616,6 +646,7 @@ class Ui implements EditorUi {
     } catch (error) {
       const result = this.#error(error); this.#releasePending('invalidated'); this.#hidePopup(); this.#disable(result); return result;
     } finally {
+      this.#measureCounts();
       for (const control of [this.#reasonHoverControl, this.#reasonFocusControl]) if (control && !this.#reasonLive(control)) this.#forgetReason(control);
       this.#rendering = false;
       if (this.#refreshAgain) { this.#refreshAgain = false; this.refresh(); }
@@ -954,10 +985,153 @@ class Ui implements EditorUi {
       finally { task.done = null; task.dispose = null; this.#tasks.delete(task); this.#finishDisposal(); }
     });
   }
+  /** Committed document only. An open IME composition is not a finished count. */
+  #measureCounts(): void {
+    if (this.#measuring || this.#destroyed || !this.#textStats || !this.#counts || !this.#options) return;
+    if (this.#statsComposing) return;
+    const editor = this.#options.editor;
+    const stamp = editor.capture();
+    if (!stamp) { this.#paintUnavailable(null); return; }
+    if (this.#shown?.revision === stamp.revision) { this.#repaintCounts(); return; }
+    const ticket = ++this.#statsTicket;
+    const revision = stamp.revision;
+    this.#measuring = true;
+    try {
+      const submission = editor.submit({ kind: 'snapshot', stamp, max_bytes: 16_777_216 });
+      if (submission.status === 'queued') {
+        const watched = submission.completion.then(
+          response => this.#finishSnapshot(ticket, revision, response),
+          () => { if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision); },
+        );
+        this.#track(watched, () => {}, () => {});
+        return;
+      }
+      if (submission.status !== 'completed') { this.#deferOrRefuse(ticket, revision, submission); return; }
+      this.#finishSnapshot(ticket, revision, submission.response);
+    } catch {
+      if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision);
+    } finally { this.#measuring = false; }
+  }
+  #deferOrRefuse(ticket: number, revision: string, failure: { readonly diagnostic?: { readonly code?: string } }): void {
+    if (ticket !== this.#statsTicket || this.#destroyed) return;
+    const code = failure.diagnostic?.code ?? '';
+    if (code === 'dom.composition_conflict' || code === 'dom.busy' || code === 'dom.not_ready') {
+      if (this.#shown?.revision !== revision) this.#paintPending();
+      return;
+    }
+    this.#paintUnavailable(revision);
+  }
+  #finishSnapshot(ticket: number, revision: string, response: { readonly status?: string; readonly value?: { readonly kind?: string; readonly handle?: string; readonly canonical_json?: string }; readonly diagnostic?: { readonly code?: string } }): void {
+    const value = response.value;
+    if (response.status !== 'ok' || value?.kind !== 'snapshot' || typeof value.handle !== 'string' || typeof value.canonical_json !== 'string') {
+      if (typeof value?.handle === 'string') this.#releaseSnapshot(value.handle);
+      if (ticket !== this.#statsTicket || this.#destroyed) return;
+      const code = response.diagnostic?.code ?? '';
+      if (code.includes('composition') || code === 'dom.busy' || code === 'dom.not_ready') {
+        if (this.#shown?.revision !== revision) this.#paintPending();
+        return;
+      }
+      this.#paintUnavailable(revision);
+      return;
+    }
+    const handle = value.handle;
+    const json = value.canonical_json;
+    if (!this.#releaseSnapshot(handle)) {
+      if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision);
+      return;
+    }
+    if (this.#destroyed || ticket !== this.#statsTicket || !this.#textStats) return;
+    const current = this.#options?.editor.capture();
+    if (!current || current.revision !== revision || this.#statsComposing) return;
+    let bytes: Uint8Array;
+    try { bytes = new TextEncoder().encode(json); }
+    catch { this.#paintUnavailable(revision); return; }
+    let reply: unknown;
+    try { reply = this.#textStats.project(bytes); }
+    catch { this.#paintUnavailable(revision); return; }
+    if (reply && typeof (reply as Promise<unknown>).then === 'function') {
+      const watched = Promise.resolve(reply as Promise<unknown>).then(
+        next => { if (ticket === this.#statsTicket && !this.#destroyed && !this.#statsComposing) this.#applyReply(revision, next); },
+        () => { if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision); },
+      );
+      this.#track(watched, () => {}, () => {});
+      return;
+    }
+    if (this.#statsComposing) return;
+    this.#applyReply(revision, reply);
+  }
+  #releaseSnapshot(handle: string): boolean {
+    const editor = this.#options?.editor;
+    if (!editor) return false;
+    this.#openSnapshot = handle;
+    try {
+      const submission = editor.submit({ kind: 'release_snapshot', handle });
+      if (submission.status === 'queued') {
+        this.#track(submission.completion.then(response => {
+          if (response.status === 'ok' && response.value.kind === 'released' && this.#openSnapshot === handle) this.#openSnapshot = null;
+        }), () => {}, () => {});
+        return false;
+      }
+      if (submission.status === 'completed' && submission.response.status === 'ok' && submission.response.value.kind === 'released') {
+        if (this.#openSnapshot === handle) this.#openSnapshot = null;
+        return true;
+      }
+    } catch { /* The handle stays recorded so destroy can release it. */ }
+    return false;
+  }
+  #applyReply(revision: string, reply: unknown): void {
+    if (this.#destroyed || this.#statsComposing) return;
+    const current = this.#options?.editor.capture();
+    if (!current || current.revision !== revision) return;
+    const counts = documentCountsFromReply(reply);
+    if (!counts) { this.#paintUnavailable(revision); return; }
+    this.#paintReady(revision, counts.wordCount, counts.characterCount);
+  }
+  #repaintCounts(): void {
+    const shown = this.#shown;
+    if (!shown || this.#destroyed) return;
+    if (shown.kind === 'ready') this.#paintReady(shown.revision, shown.words, shown.characters);
+    else this.#paintUnavailable(shown.revision);
+  }
+  #paintPending(): void {
+    const el = this.#counts;
+    if (!el || this.#destroyed) return;
+    this.#shown = null;
+    if (el.textContent !== '') el.textContent = '';
+    el.removeAttribute('aria-label');
+    delete el.dataset.words;
+    delete el.dataset.characters;
+    el.dataset.state = 'pending';
+    el.setAttribute('aria-busy', 'true');
+  }
+  #paintUnavailable(revision: string | null): void {
+    const el = this.#counts;
+    if (!el || this.#destroyed) return;
+    const text = documentCountUnavailable(this.#locale);
+    if (revision !== null) this.#shown = { revision, locale: this.#locale, kind: 'unavailable' };
+    if (el.textContent !== text) el.textContent = text;
+    el.setAttribute('aria-label', text);
+    delete el.dataset.words;
+    delete el.dataset.characters;
+    el.dataset.state = 'unavailable';
+    el.removeAttribute('aria-busy');
+  }
+  #paintReady(revision: string, words: number, characters: number): void {
+    const el = this.#counts;
+    if (!el || this.#destroyed) return;
+    const text = formatDocumentCounts(this.#locale, { wordCount: words, characterCount: characters });
+    this.#shown = { revision, locale: this.#locale, kind: 'ready', words, characters };
+    if (el.textContent !== text) el.textContent = text;
+    el.setAttribute('aria-label', text);
+    el.dataset.words = String(words);
+    el.dataset.characters = String(characters);
+    el.dataset.state = 'ready';
+    el.removeAttribute('aria-busy');
+  }
   setLocale(locale: UiLocale): void {
     if (this.#destroyed) return;
     if (locale !== 'ru' && locale !== 'en') { this.#show(failure('ui.invalid_options')); return; }
-    this.#drag?.cancel(); this.#locale = locale; this.#labels(); this.refresh();
+    this.#drag?.cancel(); this.#locale = locale; this.#labels(); this.#repaintCounts(); this.refresh();
   }
   setInteractionMode(mode: InteractionMode): ReturnType<MountedEditor['setInteractionMode']> {
     if (!this.#options || this.#destroyed) return { status: 'dom_refused', diagnostic: { code: 'dom.disposed', phase: 'mode', stamp: null, node: null, typeId: null, publication: 'none' } };
@@ -988,7 +1162,9 @@ class Ui implements EditorUi {
   #finishDisposal(): void { if (this.#destroyed && !this.#tasks.size) for (const resolve of this.#settle.splice(0)) resolve(); }
   destroy(): ReturnType<EditorUi['destroy']> {
     if (!this.#destroyed) {
-      this.#destroyed = true; this.#onResult = undefined;
+      this.#destroyed = true; this.#onResult = undefined; this.#statsTicket++; this.#textStats = null;
+      const handle = this.#openSnapshot; this.#openSnapshot = null;
+      if (handle && this.#options) { try { this.#options.editor.submit({ kind: 'release_snapshot', handle }); } catch { /* Destroy still drops the UI even if the session already refused the handle. */ } }
       if (this.#raf !== null) this.#window.cancelAnimationFrame(this.#raf); this.#raf = null; this.#followupFrames = 0;
       this.#releasePending('destroyed'); this.#hidePopup();
       this.#disposeSlash();

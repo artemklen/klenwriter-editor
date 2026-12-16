@@ -1,0 +1,582 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { fileURLToPath } from 'node:url';
+import { selectedAxe } from '../scripts/accessibility/oracles.mjs';
+
+const prose = (content) => ({ schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content });
+const paragraph = (text) => ({ type: 'paragraph', content: text === '' ? [] : [{ type: 'text', text }] });
+const documents = {
+  empty: prose([paragraph('')]),
+  russian: prose([paragraph('Он пришёл из-за леса — и замолчал.')]),
+  english: prose([paragraph('Hello, world.')]),
+  verse: {
+    schema: 'klenwriter.document', schema_version: 1, profile: 'poetry',
+    content: [{ type: 'verse', content: [
+      { type: 'verse_line', content: [{ type: 'text', text: 'Тиха украинская ночь' }] },
+      { type: 'stanza_break', attrs: { blank_lines: 1 } },
+      { type: 'verse_line', content: [{ type: 'text', text: 'Прозрачно небо' }] },
+    ] }],
+  },
+  table: prose([
+    { type: 'bullet_list', content: [{ type: 'list_item', content: [paragraph('пункт')] }] },
+    { type: 'ordered_list', content: [{ type: 'list_item', content: [paragraph('второй')] }] },
+    { type: 'table', content: [{ type: 'table_row', content: [
+      { type: 'table_header', content: [paragraph('Имя')] },
+      { type: 'table_cell', content: [paragraph('Анна')] },
+    ] }] },
+  ]),
+};
+
+const records = new WeakMap();
+const call = (page, method, ...args) => page.evaluate(({ method, args }) => window.textStatsHost[method](...args), { method, args });
+const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+test.beforeEach(async ({ page }) => {
+  const errors = [];
+  records.set(page, { errors, mounts: [] });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/ui');
+  await page.waitForFunction(() => !!window.ui42, undefined, { timeout: 20000 });
+  await page.evaluate(async () => {
+    const [wasm, dom, kwdj, ui, clipboardMod, renderMod, packet] = await Promise.all([
+      import('@klenwriter/editor-wasm'),
+      import('@klenwriter/editor-dom'),
+      import('@klenwriter/editor-kwdj'),
+      import('@klenwriter/editor-ui'),
+      import('/packages/kwdj/clipboard.js'),
+      import('@klenwriter/editor-kwdj/dom'),
+      fetch('/extensions-packet.json').then((response) => response.json()),
+    ]);
+    const loaded = await wasm.loadSdkV2WithKwdjTools();
+    const codec = clipboardMod.kwdjClipboardCodec({ allow_origin_relative: true, allowed_schemes: ['http', 'https'] });
+    const mounts = new Map();
+    let serial = 0;
+    const settle = async (submission) => {
+      if (submission?.status === 'queued') return submission.completion;
+      return submission?.status === 'completed' ? submission.response : submission;
+    };
+    const stateOf = (editor) => {
+      const response = editor.read({ kind: 'state' });
+      if (response.status !== 'ok' || response.value.kind !== 'state') throw Error(`state ${JSON.stringify(response)}`);
+      return response.value.state;
+    };
+    const canonicalOf = async (editor) => {
+      const snap = await settle(editor.submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 2097152 }));
+      if (snap.status !== 'ok' || snap.value.kind !== 'snapshot') throw Error(`snapshot ${JSON.stringify(snap)}`);
+      const released = await settle(editor.submit({ kind: 'release_snapshot', handle: snap.value.handle }));
+      if (released.status !== 'ok' || released.value.kind !== 'released') throw Error(`release ${JSON.stringify(released)}`);
+      return snap.value.canonical_json;
+    };
+    const countsOf = (wrapper) => {
+      const el = wrapper.querySelector('[data-editor-ui-counts=document]');
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      return {
+        text: el.textContent, name: el.getAttribute('aria-label'), state: el.dataset.state ?? null,
+        words: el.dataset.words ?? null, characters: el.dataset.characters ?? null,
+        position: style.position, tabIndex: el.tabIndex, busy: el.getAttribute('aria-busy'),
+      };
+    };
+    const expectedLabel = (canonical, locale) => {
+      const stats = loaded.kwdj.projectTextStats(new TextEncoder().encode(canonical));
+      if (stats.status !== 'accepted') throw Error(`projectTextStats ${JSON.stringify(stats)}`);
+      return {
+        stats,
+        text: ui.formatDocumentCounts(locale, { wordCount: stats.word_count, characterCount: stats.character_count }),
+      };
+    };
+    const profile = () => ({ toolbar: [], insertions: [], blockActions: [], moves: () => [] });
+    window.textStatsHost = {
+      async mount(config = {}) {
+        const id = `stats-${++serial}`;
+        const wrapper = document.createElement('section');
+        wrapper.id = id;
+        wrapper.className = 'ui-fixture';
+        const toolbar = document.createElement('div');
+        const gutter = document.createElement('div');
+        const entry = document.createElement('div');
+        const element = document.createElement('div');
+        element.id = `${id}-editor`;
+        element.className = 'ui-fixture-editor';
+        element.setAttribute('aria-label', config.locale === 'en' ? 'Document' : 'Документ');
+        for (const [name, node] of Object.entries({ toolbar, gutter, entry })) node.id = `${id}-${name}`;
+        wrapper.append(toolbar, element, gutter, entry);
+        if (config.width) {
+          document.body.style.margin = '0';
+          wrapper.style.boxSizing = 'border-box';
+          wrapper.style.width = `${config.width}px`;
+          wrapper.style.maxWidth = `${config.width}px`;
+          wrapper.style.margin = '0';
+          wrapper.style.padding = '8px';
+        }
+        document.querySelector('#ui-mounts').append(wrapper);
+        const source = JSON.stringify(config.source);
+        const options = {
+          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
+          admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        };
+        const editor = dom.mountEditor({
+          element,
+          renderers: renderMod.kwdjBasicRenderers,
+          editor: { input: new TextEncoder().encode(source), options, loader: async () => loaded.sdk },
+          ...(config.paste ? { clipboard: { codec } } : {}),
+        });
+        const opened = await editor.ready;
+        if (opened.status !== 'ready') throw Error(`mount ${JSON.stringify(opened)}`);
+        const before = { canonical: await canonicalOf(editor), history: { ...stateOf(editor).history } };
+        const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru', mode: 'project', before };
+        const project = (bytes) => {
+          if (record.mode === 'throw') throw Error('controlled count failure');
+          if (record.mode === 'refuse') return { status: 'refused' };
+          if (record.mode === 'partial') return { status: 'accepted', word_count: 7 };
+          return loaded.kwdj.projectTextStats(bytes);
+        };
+        if (config.textStats !== false) {
+          const created = ui.createEditorUi({
+            editor, editorElement: element, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
+            textStats: { project },
+          });
+          if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
+          const uiReady = await created.ready;
+          if (uiReady.status !== 'ready') throw Error(`ui ready ${JSON.stringify(uiReady)}`);
+          record.ui = created;
+        }
+        mounts.set(id, record);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { id, before, counts: countsOf(wrapper), native: editor.nativeResources() };
+      },
+      async read(id) {
+        const record = mounts.get(id);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const canonical = await canonicalOf(record.editor);
+        const state = stateOf(record.editor);
+        const label = expectedLabel(canonical, record.locale);
+        return {
+          counts: countsOf(record.wrapper), canonical, history: state.history, revision: state.stamp.revision,
+          label: label.text, stats: { word_count: label.stats.word_count, character_count: label.stats.character_count },
+          native: record.editor.nativeResources(), activeId: document.activeElement?.id ?? null,
+          lifecycle: record.editor.lifecycle,
+        };
+      },
+      async focus(id) {
+        const record = mounts.get(id);
+        const current = stateOf(record.editor);
+        const read = (node) => {
+          const response = record.editor.read({ kind: 'node', stamp: current.stamp, node });
+          if (response.status !== 'ok' || response.value.kind !== 'node') throw Error('node');
+          return response.value.node;
+        };
+        const walk = (node) => {
+          const view = read(node);
+          if (typeof view.text === 'string') return view;
+          for (const child of view.children) {
+            const found = walk(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        const text = walk(current.root);
+        const point = text
+          ? { kind: 'text', node: text.id, offset: text.text.length, affinity: 'after' }
+          : { kind: 'child', parent: current.root, index: 0, affinity: 'after' };
+        const selected = await settle(record.editor.submit({
+          kind: 'set_selection', stamp: record.editor.capture(), selection: { anchor: point, focus: point },
+        }));
+        if (selected.status !== 'ok') throw Error(`selection ${JSON.stringify(selected)}`);
+        const bookmark = record.editor.selection.captureBookmark();
+        if (bookmark.status !== 'captured') throw Error(`bookmark ${JSON.stringify(bookmark)}`);
+        const restored = await settle(record.editor.selection.restoreBookmark(bookmark.bookmark, { policy: 'exact', focus: true }));
+        if (restored.status !== 'ok') throw Error(`focus ${JSON.stringify(restored)}`);
+        return document.activeElement === record.element;
+      },
+      async command(id, intent) {
+        const record = mounts.get(id);
+        const response = await settle(record.editor.submit({
+          kind: 'command', stamp: record.editor.capture(), command: kwdj.kwdjCommand(intent), history_hint: { kind: 'isolated' },
+        }));
+        if (response.status !== 'ok') throw Error(`command ${JSON.stringify(response)}`);
+      },
+      async history(id, direction) {
+        const record = mounts.get(id);
+        const response = await settle(record.editor.submit({ kind: 'history', stamp: record.editor.capture(), direction }));
+        if (response.status !== 'ok') throw Error(`history ${JSON.stringify(response)}`);
+      },
+      async paste(id, text) {
+        const record = mounts.get(id);
+        const source = {
+          types: ['text/plain'], items: [{ kind: 'string', type: 'text/plain' }], files: { length: 0 },
+          getData: (format) => (format === 'text/plain' ? text : ''),
+        };
+        const outcome = await record.editor.clipboard.paste(source);
+        if (outcome.status !== 'inserted') throw Error(`paste ${JSON.stringify(outcome)}`);
+      },
+      async replace(id, source) {
+        const record = mounts.get(id);
+        const result = await record.editor.replace(new TextEncoder().encode(JSON.stringify(source)));
+        if (result.status === 'queued') {
+          const response = await result.completion;
+          if (response.status !== 'ok') throw Error(`replace ${JSON.stringify(response)}`);
+          return;
+        }
+        if (result.status !== 'completed' || result.response.status !== 'ok') throw Error(`replace ${JSON.stringify(result)}`);
+      },
+      setMode(id, mode) { mounts.get(id).mode = mode; },
+      setLocale(id, locale) {
+        const record = mounts.get(id);
+        record.locale = locale;
+        record.ui.setLocale(locale);
+      },
+      theme(id, name) {
+        const record = mounts.get(id);
+        const dark = name === 'dark';
+        const paper = dark ? 'rgb(40, 39, 42)' : 'rgb(255, 249, 236)';
+        const ink = dark ? 'rgb(247, 241, 232)' : 'rgb(52, 44, 35)';
+        record.wrapper.style.backgroundColor = paper;
+        record.wrapper.style.color = ink;
+        for (const node of record.wrapper.querySelectorAll('.kw-ui-entry, .kw-ui-counts, .kw-ui-gutter, .kw-ui-toolbar')) {
+          node.style.backgroundColor = paper;
+          node.style.color = ink;
+        }
+        const el = record.wrapper.querySelector('[data-editor-ui-counts=document]');
+        const style = getComputedStyle(el);
+        const parse = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
+        const linear = (channel) => {
+          const value = channel / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        };
+        const lum = (rgb) => 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+        const fg = lum(parse(style.color));
+        const bg = lum(parse(style.backgroundColor));
+        return { color: style.color, background: style.backgroundColor, contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) };
+      },
+      overlap(id) {
+        const record = mounts.get(id);
+        const counts = record.wrapper.querySelector('[data-editor-ui-counts=document]').getBoundingClientRect();
+        const box = (rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height });
+        const hits = (rect) => {
+          const dx = Math.min(counts.right, rect.right) - Math.max(counts.left, rect.left);
+          const dy = Math.min(counts.bottom, rect.bottom) - Math.max(counts.top, rect.top);
+          return dx > 0.5 && dy > 0.5;
+        };
+        const paragraphs = [...record.element.querySelectorAll('p')].map((node) => ({ hit: hits(node.getBoundingClientRect()) }));
+        const gutter = record.wrapper.querySelector('.kw-ui-gutter').getBoundingClientRect();
+        const shell = record.wrapper.getBoundingClientRect();
+        return {
+          counts: box(counts), wrapper: box(shell), paragraphs, gutterHit: hits(gutter),
+          position: getComputedStyle(record.wrapper.querySelector('[data-editor-ui-counts=document]')).position,
+        };
+      },
+      composing(id) {
+        const record = mounts.get(id);
+        const counts = record.wrapper.querySelector('[data-editor-ui-counts=document]');
+        const before = counts.textContent;
+        record.element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+        const text = record.element.querySelector('p')?.querySelector('*')?.firstChild ?? record.element.querySelector('p')?.firstChild;
+        if (!text || text.nodeType !== Node.TEXT_NODE) throw Error('missing composed text');
+        const original = text.data;
+        text.data = `${original} черновик`;
+        const during = counts.textContent;
+        const duringState = counts.dataset.state;
+        text.data = original;
+        record.element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
+        return { before, during, duringState, after: counts.textContent, countsFocused: document.activeElement === counts };
+      },
+      async absent(source) {
+        const id = `stats-absent-${++serial}`;
+        const wrapper = document.createElement('section');
+        wrapper.id = id;
+        const slots = Object.fromEntries(['toolbar', 'gutter', 'entry'].map((name) => [name, document.createElement('div')]));
+        const element = document.createElement('div');
+        element.id = `${id}-editor`;
+        element.className = 'ui-fixture-editor';
+        wrapper.append(slots.toolbar, element, slots.gutter, slots.entry);
+        document.querySelector('#ui-mounts').append(wrapper);
+        const options = {
+          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
+          admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        };
+        const editor = dom.mountEditor({
+          element, renderers: renderMod.kwdjBasicRenderers,
+          editor: { input: new TextEncoder().encode(JSON.stringify(source)), options, loader: async () => loaded.sdk },
+        });
+        if ((await editor.ready).status !== 'ready') throw Error('absent mount');
+        const before = await canonicalOf(editor);
+        const history = { ...stateOf(editor).history };
+        const created = ui.createEditorUi({
+          editor, editorElement: element, slots, locale: 'ru', profile,
+        });
+        if (created.status) throw Error(JSON.stringify(created));
+        if ((await created.ready).status !== 'ready') throw Error('absent ui');
+        const invalid = ui.createEditorUi({
+          editor, editorElement: element, slots, locale: 'ru', profile, textStats: {},
+        });
+        const hadCounts = wrapper.querySelector('[data-editor-ui-counts=document]') !== null;
+        const after = await canonicalOf(editor);
+        const native = editor.nativeResources();
+        await created.destroy().settled;
+        const receipt = editor.destroy();
+        if (receipt.sdk.status === 'queued') await receipt.sdk.completion;
+        wrapper.remove();
+        return {
+          counts: hadCounts,
+          invalid: invalid.status === 'ui_refused' && invalid.code === 'ui.invalid_options',
+          same: before === after, history, afterHistory: history, native,
+        };
+      },
+      async vanilla(source) {
+        const vanilla = await import('/packages/vanilla/index.js');
+        const id = `stats-vanilla-${++serial}`;
+        const wrapper = document.createElement('section');
+        wrapper.id = id;
+        const slots = Object.fromEntries(['toolbar', 'gutter', 'entry'].map((name) => {
+          const node = document.createElement('div');
+          node.id = `${id}-${name}`;
+          return [name, node];
+        }));
+        const element = document.createElement('div');
+        element.id = `${id}-editor`;
+        element.className = 'ui-fixture-editor';
+        element.setAttribute('aria-label', 'Document');
+        wrapper.append(slots.toolbar, element, slots.gutter, slots.entry);
+        document.querySelector('#ui-mounts').append(wrapper);
+        const options = {
+          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
+          admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        };
+        const editor = vanilla.mount({
+          element, locale: 'en', renderers: renderMod.kwdjBasicRenderers,
+          editor: { input: new TextEncoder().encode(JSON.stringify(source)), options, loader: async () => loaded.sdk },
+          ui: { slots, profile, textStats: { project: (bytes) => loaded.kwdj.projectTextStats(bytes) } },
+        });
+        const opened = await editor.ready;
+        const uiReady = await editor.uiReady;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const counts = countsOf(wrapper);
+        const canonical = await canonicalOf(editor);
+        const label = expectedLabel(canonical, 'en');
+        mounts.set(id, { id, wrapper, element, editor, ui: null, locale: 'en', mode: 'project' });
+        return { id, opened: opened.status, uiReady: uiReady.status, counts, label: label.text, native: editor.nativeResources() };
+      },
+      async destroy(id) {
+        const record = mounts.get(id);
+        if (!record) return null;
+        mounts.delete(id);
+        if (record.ui) await record.ui.destroy().settled;
+        const receipt = record.editor.destroy();
+        if (receipt.sdk?.status === 'queued') await receipt.sdk.completion;
+        const native = record.editor.nativeResources();
+        record.wrapper.remove();
+        return native;
+      },
+    };
+  });
+});
+
+test.afterEach(async ({ page }) => {
+  const record = records.get(page);
+  const native = await page.evaluate(async () => {
+    const host = window.textStatsHost;
+    if (!host) return [];
+    return Promise.all([...document.querySelectorAll('[id^=stats-]')].map((node) => host.destroy(node.id)));
+  });
+  for (const resources of native) {
+    if (resources) expect(resources.snapshot_handles).toBe(0);
+  }
+  expect(record.errors).toEqual([]);
+});
+
+async function mount(page, source, config = {}) {
+  const value = await call(page, 'mount', { source, ...config });
+  records.get(page).mounts.push(value.id);
+  return value;
+}
+
+test('OSR-331 displayed counts equal projectTextStats for empty, Russian prose, English, verse, and table with lists', async ({ page }) => {
+  const cases = [
+    ['empty', 'ru'],
+    ['russian', 'ru'],
+    ['english', 'en'],
+    ['verse', 'ru'],
+    ['table', 'ru'],
+  ];
+  for (const [name, locale] of cases) {
+    const opened = await mount(page, documents[name], { locale });
+    const actual = await call(page, 'read', opened.id);
+    expect(actual.counts.state, name).toBe('ready');
+    expect(actual.counts.text, name).toBe(actual.label);
+    expect(actual.counts.name, name).toBe(actual.label);
+    expect(Number(actual.counts.words), name).toBe(actual.stats.word_count);
+    expect(Number(actual.counts.characters), name).toBe(actual.stats.character_count);
+    expect(actual.canonical, name).toBe(opened.before.canonical);
+    expect(actual.history.undo_entries, name).toBe(opened.before.history.undo_entries);
+    expect(actual.history.redo_entries, name).toBe(opened.before.history.redo_entries);
+    expect(actual.native.snapshot_handles, name).toBe(0);
+    expect((await call(page, 'destroy', opened.id)).snapshot_handles).toBe(0);
+  }
+});
+
+test('OSR-331 counts update after typing, deletion, undo, redo, paste and document replace', async ({ page }) => {
+  const opened = await mount(page, documents.russian, { locale: 'ru', paste: true });
+  const match = async (step) => {
+    const actual = await call(page, 'read', opened.id);
+    expect(actual.counts.text, step).toBe(actual.label);
+    expect(actual.counts.state, step).toBe('ready');
+    expect(actual.native.snapshot_handles, step).toBe(0);
+    return actual;
+  };
+  const initial = await match('open');
+  expect(await call(page, 'focus', opened.id)).toBe(true);
+  await page.keyboard.type('!');
+  await frames(page);
+  const typed = await match('type');
+  expect(typed.canonical).not.toBe(initial.canonical);
+  expect(typed.history.undo_entries).not.toBe('0');
+  await page.keyboard.press('Backspace');
+  await frames(page);
+  const deleted = await match('delete');
+  expect(deleted.canonical).toBe(initial.canonical);
+  await call(page, 'history', opened.id, 'undo');
+  await frames(page);
+  const undone = await match('undo');
+  expect(undone.history.redo_entries).not.toBe('0');
+  await call(page, 'history', opened.id, 'redo');
+  await frames(page);
+  const redone = await match('redo');
+  expect(redone.canonical).toBe(deleted.canonical);
+  await call(page, 'focus', opened.id);
+  await call(page, 'paste', opened.id, ' вставка');
+  await frames(page);
+  const pasted = await match('paste');
+  expect(pasted.canonical).not.toBe(redone.canonical);
+  expect(pasted.canonical).toContain('вставка');
+  await call(page, 'replace', opened.id, documents.english);
+  await frames(page);
+  const replaced = await match('replace');
+  expect(replaced.canonical).toContain('Hello, world.');
+  expect(replaced.canonical).not.toBe(pasted.canonical);
+});
+
+test('OSR-331 an unfinished IME composition is not shown as the document count', async ({ page }) => {
+  const opened = await mount(page, documents.russian, { locale: 'ru' });
+  expect(await call(page, 'focus', opened.id)).toBe(true);
+  const before = await call(page, 'read', opened.id);
+  const composition = await call(page, 'composing', opened.id);
+  expect(composition.during).toBe(before.counts.text);
+  expect(composition.duringState).toBe('ready');
+  expect(composition.during).not.toContain('черновик');
+  expect(composition.countsFocused).toBe(false);
+  await frames(page);
+  const after = await call(page, 'read', opened.id);
+  expect(after.canonical).toBe(before.canonical);
+  expect(after.counts.text).toBe(before.counts.text);
+  expect(after.counts.text).toBe(after.label);
+  expect(after.lifecycle).toBe('ready');
+});
+
+test('OSR-331 a refused or partial count is not shown as current', async ({ page }) => {
+  const opened = await mount(page, documents.english, { locale: 'en' });
+  expect(await call(page, 'focus', opened.id)).toBe(true);
+  const ready = await call(page, 'read', opened.id);
+  expect(ready.counts.state).toBe('ready');
+  const previous = ready.counts.text;
+  for (const mode of ['refuse', 'partial', 'throw']) {
+    await call(page, 'setMode', opened.id, mode);
+    await call(page, 'command', opened.id, { kind: 'insert_text', text: mode });
+    await frames(page);
+    const actual = await call(page, 'read', opened.id);
+    expect(actual.counts.state, mode).toBe('unavailable');
+    expect(actual.counts.text, mode).toBe('Count unavailable');
+    expect(actual.counts.text, mode).not.toBe(previous);
+    expect(actual.counts.words, mode).toBeNull();
+    expect(actual.counts.characters, mode).toBeNull();
+    expect(actual.counts.text, mode).not.toContain(String(actual.stats.word_count));
+    await call(page, 'setMode', opened.id, 'project');
+    await call(page, 'command', opened.id, { kind: 'insert_text', text: ' ' });
+    await frames(page);
+    const restored = await call(page, 'read', opened.id);
+    expect(restored.counts.state, mode).toBe('ready');
+    expect(restored.counts.text, mode).toBe(restored.label);
+  }
+});
+
+test('OSR-331 counts are reachable from the keyboard and do not take focus when they update', async ({ page }) => {
+  const opened = await mount(page, documents.english, { locale: 'en' });
+  const counts = page.locator('[data-editor-ui-counts=document]');
+  await expect(counts).toHaveAttribute('tabindex', '0');
+  const ready = await call(page, 'read', opened.id);
+  await expect(counts).toHaveAccessibleName(ready.label);
+  expect(await call(page, 'focus', opened.id)).toBe(true);
+  await page.keyboard.type('a');
+  await frames(page);
+  await expect(page.locator(`#${opened.id}-editor`)).toBeFocused();
+  await counts.focus();
+  await expect(counts).toBeFocused();
+  await call(page, 'setLocale', opened.id, 'ru');
+  await expect(counts).toBeFocused();
+  const russian = await call(page, 'read', opened.id);
+  await expect(counts).toHaveAccessibleName(russian.label);
+  expect(russian.label).toMatch(/слов/);
+  await call(page, 'setLocale', opened.id, 'en');
+  await expect(counts).toBeFocused();
+  const english = await call(page, 'read', opened.id);
+  await expect(counts).toHaveAccessibleName(english.label);
+  expect(english.label).toMatch(/words/);
+});
+
+test('OSR-331 counts stay readable in light and dark themes in Russian and English', async ({ page }) => {
+  const opened = await mount(page, documents.russian, { locale: 'ru' });
+  for (const name of ['light', 'dark']) {
+    const theme = await call(page, 'theme', opened.id, name);
+    expect(theme.contrast, name).toBeGreaterThanOrEqual(4.5);
+    expect(theme.background).not.toBe('rgba(0, 0, 0, 0)');
+  }
+  const ru = await call(page, 'read', opened.id);
+  expect(ru.counts.text).toBe(ru.label);
+  await call(page, 'setLocale', opened.id, 'en');
+  const en = await call(page, 'read', opened.id);
+  expect(en.counts.text).toBe(en.label);
+  expect(en.counts.text).not.toBe(ru.counts.text);
+  const axe = await new AxeBuilder({ page }).include(`#${opened.id}`).withTags(selectedAxe.tags).analyze();
+  expect(axe.violations).toEqual([]);
+});
+
+test('OSR-331 counts do not cover the text or the block panel at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const opened = await mount(page, documents.table, { locale: 'ru', width: 390 });
+  await frames(page);
+  const boxes = await call(page, 'overlap', opened.id);
+  expect(boxes.position).toBe('static');
+  expect(boxes.counts.width).toBeGreaterThan(0);
+  expect(boxes.wrapper.width).toBeLessThanOrEqual(390.5);
+  expect(boxes.counts.left).toBeGreaterThanOrEqual(boxes.wrapper.left - 0.5);
+  expect(boxes.counts.right).toBeLessThanOrEqual(boxes.wrapper.right + 0.5);
+  expect(boxes.paragraphs.some((item) => item.hit)).toBe(false);
+  expect(boxes.gutterHit).toBe(false);
+  const actual = await call(page, 'read', opened.id);
+  expect(actual.counts.text).toBe(actual.label);
+});
+
+test('OSR-331 a host without textStats keeps the previous interface and the same canonical bytes', async ({ page }) => {
+  const absent = await call(page, 'absent', documents.russian);
+  expect(absent.counts).toBe(false);
+  expect(absent.invalid).toBe(true);
+  expect(absent.same).toBe(true);
+  expect(absent.native.snapshot_handles).toBe(0);
+});
+
+test('OSR-331 vanilla mount shows the same count when the host opts in', async ({ page }) => {
+  await page.route('**/packages/vanilla/index.js', (route) => route.fulfill({
+    path: fileURLToPath(new URL('../packages/vanilla/dist/index.js', import.meta.url)),
+    contentType: 'text/javascript',
+  }));
+  const opened = await call(page, 'vanilla', documents.english);
+  expect(opened.opened).toBe('ready');
+  expect(opened.uiReady).toBe('ready');
+  expect(opened.counts.text).toBe(opened.label);
+  expect(opened.counts.name).toBe(opened.label);
+  expect(opened.native.snapshot_handles).toBe(0);
+});
