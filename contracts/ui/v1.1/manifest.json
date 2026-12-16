@@ -5,7 +5,7 @@
   "baseV1manifest": {
     "path": "contracts/ui/v1/manifest.json",
     "bytes": 28088,
-    "sha256": "15f47e04545bc3aa768fa08a747f31c4a61ec6930ba73556588017ddd88aa13e"
+    "sha256": "6f17ab93290fdec37899f5d119899b1c2395f8486df626d4374318c7561306f8"
   },
   "baselineUiHead": "3ba8875d150ab80199b90bf7a675c4098fcf1c7b",
   "existingUiImplementation": true,
@@ -16,13 +16,13 @@
     {
       "path": "toolbar-placement.md",
       "bytes": 3313,
-      "sha256": "a96a2d6ce4bc1598edd381c30a98d817e624dc1f488f1ab860141ee18b15fdc0",
+      "sha256": "a45233ac1433a10cbd375175d4b47b2512c183d06da9c94ab462bcee81dbe526",
       "mode": 420
     },
     {
       "path": "toolbar-placement-cases.json",
       "bytes": 5593,
-      "sha256": "689cfd7e5d78d683e7612670d4635ec74bceae55d1892b536531fddc9c1089da",
+      "sha256": "4b9a2ba0e456c2e35e825715356691da857c3810777a242fcd17836ed675a100",
       "mode": 420
     }
   ],

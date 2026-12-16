@@ -1,7 +1,7 @@
 {
   "format": "editor-ui-toolbar-placement-cases/1.1",
   "status": "SOURCE_AUTHORED_BEFORE_FLOATING_TOOLBAR_CANDIDATE",
-  "baseV1manifestSHA256": "15f47e04545bc3aa768fa08a747f31c4a61ec6930ba73556588017ddd88aa13e",
+  "baseV1manifestSHA256": "6f17ab93290fdec37899f5d119899b1c2395f8486df626d4374318c7561306f8",
   "oracle": "Independent raw DOM Ranges/viewport/clip/toolbar box; unchanged native literals referenced by existing case ID. No candidate position/class/computed-position as golden.",
   "bounds": {
     "viewportInsetCssPx": 8,
