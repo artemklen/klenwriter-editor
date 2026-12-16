@@ -2,7 +2,7 @@
 // Proposed human-only evidence-budget erratum. Requires the owner's explicit
 // approval before opt-in. The frozen plan, semantic checks and all raw wires stay.
 export const HUMAN_COMPLETE_WIRE_ID='human-complete-wire/1';
-export const HUMAN_BASE_PLAN_SHA256='98bff0ed4cbf180e64a64dae4a1d1dc59b97c15e6e3248a9dcd1c7a505fe6dca';
+export const HUMAN_BASE_PLAN_SHA256='ad3d1877bbecfd990e0135296d407db4383d4381582959b401b838f19424b7fa';
 export const HUMAN_COMPLETE_WIRE_LIMITS=Object.freeze({wireRecords:8192,wireUtf8Bytes:8388608,chunkCount:128,chunkBytes:524288,totalBytes:33554432});
 const captureEncoder=new TextEncoder(),captureCheck=(ok,why)=>{if(!ok)throw Error(why);};
 export function humanCaptureBudget(id){
