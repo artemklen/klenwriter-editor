@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import type { UiLocale } from './types.js';
+import type { UiWordGoal } from './word-goal.js';
 
 /** Host-owned projection. `projectTextStats` is the authoritative implementation. */
 export type UiTextStatsReply =
@@ -7,6 +8,8 @@ export type UiTextStatsReply =
   | { readonly status: 'refused' };
 export interface UiTextStats {
   readonly project: (canonicalUtf8: Uint8Array) => UiTextStatsReply | Promise<UiTextStatsReply>;
+  /** Omitted: the counter looks and behaves as it did before word goals existed. */
+  readonly wordGoal?: UiWordGoal;
 }
 
 export interface DocumentCounts {

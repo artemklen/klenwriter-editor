@@ -68,6 +68,34 @@ test.beforeEach(async ({ page }) => {
       if (released.status !== 'ok' || released.value.kind !== 'released') throw Error(`release ${JSON.stringify(released)}`);
       return snap.value.canonical_json;
     };
+    const goalOf = (wrapper) => {
+      const root = wrapper.querySelector('[data-editor-ui-word-goal]');
+      if (!root) return null;
+      const progress = root.querySelector('[data-editor-ui-word-goal-progress]');
+      const input = root.querySelector('[data-editor-ui-word-goal-input]');
+      const clear = root.querySelector('[data-editor-ui-word-goal-clear]');
+      const text = progress?.querySelector('[data-editor-ui-word-goal-text]');
+      return {
+        state: root.dataset.state ?? null,
+        words: root.dataset.words ?? null,
+        goal: root.dataset.goal ?? null,
+        announced: root.dataset.announced ?? '0',
+        progressHidden: progress ? progress.hidden : null,
+        progressText: text?.textContent ?? null,
+        valueText: progress?.getAttribute('aria-valuetext') ?? null,
+        valueNow: progress?.getAttribute('aria-valuenow') ?? null,
+        valueMax: progress?.getAttribute('aria-valuemax') ?? null,
+        name: progress?.getAttribute('aria-label') ?? null,
+        tabIndex: progress ? progress.tabIndex : null,
+        error: root.querySelector('[data-editor-ui-word-goal-error]')?.textContent ?? '',
+        invalid: input?.getAttribute('aria-invalid') ?? null,
+        live: root.querySelector('[data-editor-ui-word-goal-live]')?.textContent ?? '',
+        input: input ? input.value : null,
+        commit: root.querySelector('[data-editor-ui-word-goal-commit]')?.textContent ?? null,
+        clearHidden: clear ? clear.hidden : null,
+        label: root.querySelector('.kw-ui-word-goal-label')?.textContent ?? null,
+      };
+    };
     const countsOf = (wrapper) => {
       const el = wrapper.querySelector('[data-editor-ui-counts=document]');
       if (!el) return null;
@@ -126,7 +154,7 @@ test.beforeEach(async ({ page }) => {
         const opened = await editor.ready;
         if (opened.status !== 'ready') throw Error(`mount ${JSON.stringify(opened)}`);
         const before = { canonical: await canonicalOf(editor), history: { ...stateOf(editor).history } };
-        const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru', mode: 'project', before };
+        const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru', mode: 'project', before, goalChanges: [] };
         const project = (bytes) => {
           if (record.mode === 'throw') throw Error('controlled count failure');
           if (record.mode === 'refuse') return { status: 'refused' };
@@ -134,9 +162,17 @@ test.beforeEach(async ({ page }) => {
           return loaded.kwdj.projectTextStats(bytes);
         };
         if (config.textStats !== false) {
+          const wordGoal = config.wordGoal;
           const created = ui.createEditorUi({
             editor, editorElement: element, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
-            textStats: { project },
+            textStats: {
+              project,
+              ...(wordGoal ? { wordGoal: {
+                ...(Object.hasOwn(wordGoal, 'words') ? { words: wordGoal.words } : {}),
+                ...(wordGoal.editable === true ? { editable: true } : {}),
+                onChange: (words) => { record.goalChanges.push(words); },
+              } } : {}),
+            },
           });
           if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
           const uiReady = await created.ready;
@@ -158,6 +194,7 @@ test.beforeEach(async ({ page }) => {
           label: label.text, stats: { word_count: label.stats.word_count, character_count: label.stats.character_count },
           native: record.editor.nativeResources(), activeId: document.activeElement?.id ?? null,
           lifecycle: record.editor.lifecycle,
+          goal: goalOf(record.wrapper), goalChanges: record.goalChanges.slice(),
         };
       },
       async focus(id) {
@@ -360,6 +397,93 @@ test.beforeEach(async ({ page }) => {
         const label = expectedLabel(canonical, 'en');
         mounts.set(id, { id, wrapper, element, editor, ui: null, locale: 'en', mode: 'project' });
         return { id, opened: opened.status, uiReady: uiReady.status, counts, label: label.text, native: editor.nativeResources() };
+      },
+      rejection(locale, reason) { return ui.formatWordGoalRejection(locale, reason); },
+      progressSentence(locale, words, goal) { return ui.formatWordGoalProgress(locale, words, goal); },
+      async invalidGoal(source) {
+        const id = `stats-goal-${++serial}`;
+        const wrapper = document.createElement('section');
+        wrapper.id = id;
+        const slots = Object.fromEntries(['toolbar', 'gutter', 'entry'].map((name) => [name, document.createElement('div')]));
+        const element = document.createElement('div');
+        element.id = `${id}-editor`;
+        element.className = 'ui-fixture-editor';
+        wrapper.append(slots.toolbar, element, slots.gutter, slots.entry);
+        document.querySelector('#ui-mounts').append(wrapper);
+        const options = {
+          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
+          admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        };
+        const editor = dom.mountEditor({
+          element, renderers: renderMod.kwdjBasicRenderers,
+          editor: { input: new TextEncoder().encode(JSON.stringify(source)), options, loader: async () => loaded.sdk },
+        });
+        if ((await editor.ready).status !== 'ready') throw Error('invalid goal mount');
+        const before = await canonicalOf(editor);
+        const history = { ...stateOf(editor).history };
+        const refused = (wordGoal) => {
+          const created = ui.createEditorUi({
+            editor, editorElement: element, slots, locale: 'ru', profile,
+            textStats: { project: (bytes) => loaded.kwdj.projectTextStats(bytes), wordGoal },
+          });
+          return created.status === 'ui_refused' && created.code === 'ui.invalid_options';
+        };
+        const cases = [
+          refused({ words: 0 }),
+          refused({ words: -3 }),
+          refused({ words: 1.5 }),
+          refused({ words: '8' }),
+          refused({ target: 10 }),
+          refused({ editable: 'yes' }),
+        ];
+        const acceptedNull = ui.createEditorUi({
+          editor, editorElement: element, slots, locale: 'ru', profile,
+          textStats: { project: (bytes) => loaded.kwdj.projectTextStats(bytes), wordGoal: { words: null, editable: false } },
+        });
+        if (acceptedNull.status) throw Error(`null goal ${JSON.stringify(acceptedNull)}`);
+        if ((await acceptedNull.ready).status !== 'ready') throw Error('null goal ready');
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const after = await canonicalOf(editor);
+        const afterHistory = { ...stateOf(editor).history };
+        await acceptedNull.destroy().settled;
+        const native = editor.nativeResources();
+        const receipt = editor.destroy();
+        if (receipt.sdk.status === 'queued') await receipt.sdk.completion;
+        wrapper.remove();
+        return {
+          cases, acceptedNull: 'ready', same: before === after, native,
+          historySame: history.undo_entries === afterHistory.undo_entries && history.redo_entries === afterHistory.redo_entries,
+        };
+      },
+      goalTheme(id, name) {
+        const record = mounts.get(id);
+        const dark = name === 'dark';
+        const paper = dark ? 'rgb(40, 39, 42)' : 'rgb(255, 249, 236)';
+        const ink = dark ? 'rgb(247, 241, 232)' : 'rgb(52, 44, 35)';
+        record.wrapper.style.backgroundColor = paper;
+        record.wrapper.style.color = ink;
+        for (const node of record.wrapper.querySelectorAll('.kw-ui-entry, .kw-ui-counts, .kw-ui-word-goal, .kw-ui-word-goal-progress, .kw-ui-gutter, .kw-ui-toolbar')) {
+          node.style.backgroundColor = paper;
+          node.style.color = ink;
+        }
+        const parse = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
+        const linear = (channel) => {
+          const value = channel / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        };
+        const lum = (rgb) => 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+        const contrastOf = (node) => {
+          const style = getComputedStyle(node);
+          let background = style.backgroundColor;
+          if (background === 'rgba(0, 0, 0, 0)' || background === 'transparent') background = paper;
+          const fg = lum(parse(style.color));
+          const bg = lum(parse(background));
+          return { color: style.color, background, contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) };
+        };
+        const progress = record.wrapper.querySelector('[data-editor-ui-word-goal-text]');
+        const input = record.wrapper.querySelector('[data-editor-ui-word-goal-input]');
+        return { progress: contrastOf(progress), input: input ? contrastOf(input) : null };
       },
       async destroy(id) {
         const record = mounts.get(id);
@@ -566,6 +690,235 @@ test('OSR-331 a host without textStats keeps the previous interface and the same
   expect(absent.invalid).toBe(true);
   expect(absent.same).toBe(true);
   expect(absent.native.snapshot_handles).toBe(0);
+});
+
+test('OSR-332 the author and the host set, change, and clear a word goal without touching the document', async ({ page }) => {
+  const opened = await mount(page, documents.english, { locale: 'en', wordGoal: { editable: true, words: 50 } });
+  const initial = await call(page, 'read', opened.id);
+  expect(initial.goal.state).toBe('below');
+  expect(initial.goal.goal).toBe('50');
+  expect(initial.goal.words).toBe(initial.counts.words);
+  expect(initial.goalChanges).toEqual([]);
+  expect(initial.counts.text).toBe(initial.label);
+  const input = page.locator(`#${opened.id} [data-editor-ui-word-goal-input]`);
+  const commit = page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`);
+  await input.fill('2 000');
+  await commit.click();
+  await frames(page);
+  const changed = await call(page, 'read', opened.id);
+  expect(changed.goal.goal).toBe('2000');
+  expect(changed.goal.input).toBe('2000');
+  expect(changed.goal.state).toBe('below');
+  expect(changed.goalChanges).toEqual([2000]);
+  expect(changed.canonical).toBe(initial.canonical);
+  expect(changed.history.undo_entries).toBe(initial.history.undo_entries);
+  expect(changed.history.redo_entries).toBe(initial.history.redo_entries);
+  await input.fill('2000');
+  await commit.click();
+  await frames(page);
+  const same = await call(page, 'read', opened.id);
+  expect(same.goalChanges).toEqual([2000]);
+  await page.locator(`#${opened.id} [data-editor-ui-word-goal-clear]`).click();
+  await frames(page);
+  const cleared = await call(page, 'read', opened.id);
+  expect(cleared.goal.state).toBe('none');
+  expect(cleared.goal.progressHidden).toBe(true);
+  expect(cleared.goal.goal).toBeNull();
+  expect(cleared.counts.text).toBe(cleared.label);
+  expect(cleared.counts.state).toBe('ready');
+  expect(cleared.goalChanges).toEqual([2000, null]);
+  expect(cleared.canonical).toBe(opened.before.canonical);
+  expect(cleared.history.undo_entries).toBe(opened.before.history.undo_entries);
+  expect(cleared.native.snapshot_handles).toBe(0);
+});
+
+test('OSR-332 progress matches the displayed word count below, at, and above the goal', async ({ page }) => {
+  const opened = await mount(page, documents.english, { locale: 'en', wordGoal: { editable: true, words: 50 } });
+  const input = page.locator(`#${opened.id} [data-editor-ui-word-goal-input]`);
+  const commit = page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`);
+  const below = await call(page, 'read', opened.id);
+  const words = below.stats.word_count;
+  expect(words).toBeGreaterThanOrEqual(2);
+  expect(Number(below.counts.words)).toBe(words);
+  expect(Number(below.goal.words)).toBe(words);
+  expect(below.goal.state).toBe('below');
+  expect(below.goal.progressText).toBe(await call(page, 'progressSentence', 'en', words, 50));
+  expect(below.goal.valueText).toBe(below.goal.progressText);
+  await input.fill(String(words));
+  await commit.click();
+  await frames(page);
+  const met = await call(page, 'read', opened.id);
+  expect(met.goal.state).toBe('met');
+  expect(Number(met.goal.words)).toBe(met.stats.word_count);
+  expect(Number(met.goal.goal)).toBe(words);
+  expect(met.goal.progressText).toBe(await call(page, 'progressSentence', 'en', words, words));
+  expect(met.counts.text).toBe(met.label);
+  await input.fill(String(words - 1));
+  await commit.click();
+  await frames(page);
+  const over = await call(page, 'read', opened.id);
+  expect(over.goal.state).toBe('over');
+  expect(Number(over.goal.words)).toBe(over.stats.word_count);
+  expect(Number(over.goal.goal)).toBe(words - 1);
+  expect(over.goal.progressText).toBe(await call(page, 'progressSentence', 'en', words, words - 1));
+  expect(over.goal.valueNow).toBe(String(words - 1));
+  expect(over.goal.valueMax).toBe(String(words - 1));
+  expect(over.canonical).toBe(opened.before.canonical);
+});
+
+test('OSR-332 reaching the goal is announced once and not again on the next keystroke', async ({ page }) => {
+  const opened = await mount(page, documents.english, { locale: 'en', paste: true, wordGoal: { editable: true, words: 10000 } });
+  const input = page.locator(`#${opened.id} [data-editor-ui-word-goal-input]`);
+  const commit = page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`);
+  const below = await call(page, 'read', opened.id);
+  expect(below.goal.state).toBe('below');
+  expect(below.goal.announced).toBe('0');
+  expect(below.goal.live).toBe('');
+  const words = below.stats.word_count;
+  await input.fill(String(words));
+  await commit.click();
+  await frames(page);
+  const met = await call(page, 'read', opened.id);
+  expect(met.goal.state).toBe('met');
+  expect(met.goal.announced).toBe('1');
+  expect(met.goal.live).toBe(`Goal reached: ${words} of ${words}`);
+  expect(met.goal.progressText).toContain('Goal reached');
+  expect(await call(page, 'focus', opened.id)).toBe(true);
+  await page.keyboard.type(' more');
+  await frames(page);
+  const typed = await call(page, 'read', opened.id);
+  expect(typed.stats.word_count).toBeGreaterThan(words);
+  expect(typed.goal.state).toBe('over');
+  expect(typed.goal.announced).toBe('1');
+  expect(typed.goal.live).toBe(met.goal.live);
+  expect(await page.locator(`#${opened.id}-editor`).evaluate((node) => document.activeElement === node)).toBe(true);
+  await input.fill(String(typed.stats.word_count + 20));
+  await commit.click();
+  await frames(page);
+  const dropped = await call(page, 'read', opened.id);
+  expect(dropped.goal.state).toBe('below');
+  expect(dropped.goal.live).toBe('');
+  expect(dropped.goal.announced).toBe('1');
+  await input.fill(String(typed.stats.word_count));
+  await page.keyboard.press('Enter');
+  await frames(page);
+  const again = await call(page, 'read', opened.id);
+  expect(again.goal.state).toBe('met');
+  expect(again.goal.announced).toBe('2');
+  expect(again.goal.live).toBe(`Goal reached: ${typed.stats.word_count} of ${typed.stats.word_count}`);
+});
+
+test('OSR-332 an invalid goal is refused, the reason is shown, and the previous goal stays', async ({ page }) => {
+  const opened = await mount(page, documents.russian, { locale: 'ru', wordGoal: { editable: true, words: 40 } });
+  const input = page.locator(`#${opened.id} [data-editor-ui-word-goal-input]`);
+  const commit = page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`);
+  const before = await call(page, 'read', opened.id);
+  expect(before.goal.goal).toBe('40');
+  const cases = [
+    ['0', 'zero'],
+    ['00', 'zero'],
+    ['-3', 'negative'],
+    ['-0', 'negative'],
+    ['1.5', 'fraction'],
+    ['1,5', 'fraction'],
+    ['1.0', 'fraction'],
+    ['abc', 'not_a_number'],
+    ['2a', 'not_a_number'],
+    ['', 'empty'],
+    ['   ', 'empty'],
+  ];
+  for (const [raw, reason] of cases) {
+    await input.fill(raw);
+    await commit.click();
+    await frames(page);
+    const actual = await call(page, 'read', opened.id);
+    expect(actual.goal.goal, raw).toBe('40');
+    expect(actual.goal.state, raw).toBe('below');
+    expect(actual.goal.error, raw).toBe(await call(page, 'rejection', 'ru', reason));
+    expect(actual.goal.invalid, raw).toBe('true');
+    expect(actual.goalChanges, raw).toEqual([]);
+    expect(actual.canonical, raw).toBe(before.canonical);
+    expect(actual.history.undo_entries, raw).toBe(before.history.undo_entries);
+    expect(actual.counts.text, raw).toBe(actual.label);
+  }
+  await call(page, 'setLocale', opened.id, 'en');
+  await input.fill('nope');
+  await commit.click();
+  await frames(page);
+  const english = await call(page, 'read', opened.id);
+  expect(english.goal.error).toBe(await call(page, 'rejection', 'en', 'not_a_number'));
+  expect(english.goal.goal).toBe('40');
+  const host = await call(page, 'invalidGoal', documents.russian);
+  expect(host.cases).toEqual([true, true, true, true, true, true]);
+  expect(host.acceptedNull).toBe('ready');
+  expect(host.same).toBe(true);
+  expect(host.historySame).toBe(true);
+  expect(host.native.snapshot_handles).toBe(0);
+});
+
+test('OSR-332 the goal is keyboard reachable, labeled in Russian and English, readable in both themes, and axe-clean', async ({ page }) => {
+  const opened = await mount(page, documents.russian, { locale: 'ru', wordGoal: { editable: true, words: 20 } });
+  const input = page.locator(`#${opened.id} [data-editor-ui-word-goal-input]`);
+  const progress = page.locator(`#${opened.id} [data-editor-ui-word-goal-progress]`);
+  await expect(input).toHaveAttribute('id', /.+/);
+  await expect(page.locator(`#${opened.id} .kw-ui-word-goal-label`)).toHaveAttribute('for', await input.getAttribute('id'));
+  const russian = await call(page, 'read', opened.id);
+  expect(russian.goal.label).toBe('Цель, слов');
+  expect(russian.goal.commit).toBe('Изменить цель');
+  expect(russian.goal.name).toBe('Прогресс цели');
+  expect(russian.goal.progressText).toContain('из');
+  await expect(progress).toHaveAttribute('tabindex', '0');
+  await progress.focus();
+  await expect(progress).toBeFocused();
+  await input.focus();
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(`#${opened.id} [data-editor-ui-word-goal-clear]`)).toBeFocused();
+  for (const name of ['light', 'dark']) {
+    const theme = await call(page, 'goalTheme', opened.id, name);
+    expect(theme.progress.contrast, name).toBeGreaterThanOrEqual(4.5);
+    expect(theme.input.contrast, name).toBeGreaterThanOrEqual(4.5);
+  }
+  await call(page, 'setLocale', opened.id, 'en');
+  const english = await call(page, 'read', opened.id);
+  expect(english.goal.label).toBe('Word goal');
+  expect(english.goal.commit).toBe('Change goal');
+  expect(english.goal.name).toBe('Goal progress');
+  expect(english.goal.progressText).toContain('of');
+  expect(english.counts.text).toBe(english.label);
+  const axeRu = await new AxeBuilder({ page }).include(`#${opened.id}`).withTags(selectedAxe.tags).analyze();
+  expect(axeRu.violations).toEqual([]);
+  await call(page, 'setLocale', opened.id, 'ru');
+  const axe = await new AxeBuilder({ page }).include(`#${opened.id}`).withTags(selectedAxe.tags).analyze();
+  expect(axe.violations).toEqual([]);
+});
+
+test('OSR-332 without a word goal the interface matches the word count', async ({ page }) => {
+  const plain = await mount(page, documents.russian, { locale: 'ru' });
+  expect(await page.locator(`#${plain.id} [data-editor-ui-word-goal]`).count()).toBe(0);
+  const counts = await call(page, 'read', plain.id);
+  expect(counts.goal).toBeNull();
+  expect(counts.counts.text).toBe(counts.label);
+  expect(counts.counts.name).toBe(counts.label);
+  const idle = await mount(page, documents.english, { locale: 'en', wordGoal: { editable: true } });
+  const editable = await call(page, 'read', idle.id);
+  expect(editable.goal.state).toBe('none');
+  expect(editable.goal.progressHidden).toBe(true);
+  expect(editable.goal.live).toBe('');
+  expect(editable.counts.text).toBe(editable.label);
+  expect(editable.counts.name).toBe(editable.label);
+  expect(editable.canonical).toBe(idle.before.canonical);
+  const hostOnly = await mount(page, documents.english, { locale: 'en', wordGoal: { words: 2 } });
+  const fixed = await call(page, 'read', hostOnly.id);
+  expect(fixed.goal.input).toBeNull();
+  expect(fixed.goal.commit).toBeNull();
+  expect(fixed.goal.goal).toBe('2');
+  expect(Number(fixed.goal.words)).toBe(fixed.stats.word_count);
+  expect(fixed.counts.text).toBe(fixed.label);
+  expect(fixed.canonical).toBe(hostOnly.before.canonical);
+  expect(fixed.history.undo_entries).toBe(hostOnly.before.history.undo_entries);
 });
 
 test('OSR-331 vanilla mount shows the same count when the host opts in', async ({ page }) => {
