@@ -54,6 +54,22 @@ pub enum HistoryHint {
 /// hard member cap; only this explicit batch may keep one undo past that cap.
 const GROUP_MEMBER_CAP: usize = 1024;
 
+/// A typing-insert token with this bit is a replace batch. The public hint
+/// vocabulary stays the three typing classes; the bit is not a fourth class.
+const GROUP_TOKEN_BIT: u64 = 1 << 63;
+
+fn promote_group(hint: HistoryHint) -> HistoryHint {
+    match hint {
+        HistoryHint::Typing {
+            token,
+            class: TypingClass::Insert,
+        } if token & GROUP_TOKEN_BIT != 0 => HistoryHint::Group {
+            token: token ^ GROUP_TOKEN_BIT,
+        },
+        other => other,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HistoryLimits {
     pub actions: usize,
@@ -265,6 +281,7 @@ impl HistoryStore {
         limits: HistoryLimits,
         work: &mut WorkMeter,
     ) -> Result<HistoryPlan, HistoryError> {
+        let hint = promote_group(hint);
         let limits = limits.effective();
         validate_projection(maps, limits)?;
         if !Arc::ptr_eq(maps.last().unwrap().material, &change.material) {

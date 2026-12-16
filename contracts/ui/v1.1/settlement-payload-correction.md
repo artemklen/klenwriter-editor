@@ -57,6 +57,6 @@ refer to these pinned bytes. These pins are source evidence, not execution proof
 | `examples/notes-extension/dom.mjs:38–48` | 3650 | `0d4aebb834b03f068e21fc74f7888f60cdfe794ac3d78d1dd7a5967471815205` |
 | `crates/notes-sdk/src/adapter.rs:12–15,49–56` | 2122 | `36977eff0a37f307d6b617e371fd50228ab439a20d8a2a13ec8de31889e51ed4` |
 | `crates/notes/src/commands.rs:15–21,265–267,306–310` | 15308 | `7035e6b3f98c3b2d11f4d5f1c411cecca081b33467e7eb69f42d40b7f03e9095` |
-| `contracts/composition/v1/native-oracles.json:18805,18882–18899,19872,19950–19966` | 847545 | `fc35129cbb6f7997bcad4b3264a9c3a20ffda67e31e4338226c589c9004b8125` |
+| `contracts/composition/v1/native-oracles.json:18805,18882–18899,19872,19950–19966` | 847545 | `8f1258efb9cc8cfd4a2b90b2226be8404f52769447029daf680b8a4b18d3d9ed` |
 | `scripts/ui-native/settlement-literals.mjs:13,22,25` | 3176 | `aacc2e34cdbffbfce36af725769e86261a90d545d157ca7f65783eb900ec878e` |
 | `scripts/ui-native-acceptance.mjs:46–48,66` | 38671 | `8b9492e38a730a0fc449ac9bad8e4ba1f34a88813e342e93904ffdd5ebcc7577` |

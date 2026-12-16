@@ -45,7 +45,7 @@ export type ListKindDto = { "kind": "bullet", } | { "kind": "ordered", start: st
 
 export type KwdjIntentDto = { "kind": "enter", } | { "kind": "shift_enter", } | { "kind": "toggle_mark", mark: MarkDto, } | { "kind": "set_link", href: string, title: string | null, } | { "kind": "unset_link", } | { "kind": "insert_text", text: string, } | { "kind": "transform_block", target: BlockTargetDto, } | { "kind": "toggle_quote", } | { "kind": "toggle_list", list: ListKindDto, } | { "kind": "insert_block", target: BlockTargetDto, } | { "kind": "move", node: string, parent: string, before_index: number, } | { "kind": "duplicate", node: string, parent: string, index: number, } | { "kind": "remove", node: string, } | { "kind": "accept_slash", target: BlockTargetDto, range: SelectionDto, literal: string, } | { "kind": "dismiss_slash", } | { "kind": "delete_backward", } | { "kind": "delete_selection", };
 
-export type HistoryHintDto = { "kind": "isolated", } | { "kind": "typing", token: string, class: TypingClassDto, } | { "kind": "group", token: string, };
+export type HistoryHintDto = { "kind": "isolated", } | { "kind": "typing", token: string, class: TypingClassDto, };
 
 export type TypingClassDto = "insert" | "delete_backward" | "delete_forward";
 

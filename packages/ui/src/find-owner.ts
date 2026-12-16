@@ -489,8 +489,10 @@ export class FindOwner {
     }
     this.#applying = true;
     this.#renderStatus();
+    // Bit 63 of a typing-insert token asks the engine to keep one undo unit
+    // across the selections between matches. Ordinary typing tokens stay small.
     const hint: HistoryHintDto = editable.length > 1
-      ? { kind: 'group', token: String(++this.#groupToken) }
+      ? { kind: 'typing', class: 'insert', token: (9223372036854775808n + BigInt(++this.#groupToken)).toString() }
       : { kind: 'isolated' };
     let replaced = 0;
     let failed = false;

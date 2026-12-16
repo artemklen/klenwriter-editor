@@ -138,8 +138,8 @@
     },
     {
       "path": "crates/engine/src/history.rs",
-      "bytes": 58152,
-      "sha256": "eda54938efac60c5a3f87b9614dd75e4fe3bd36bd2c9a9813b956d9e181c42d7",
+      "bytes": 58698,
+      "sha256": "a5ffb95604873cd45fbd8d2fdc8ae36567313e4bd2749851178aac3aeb950d9d",
       "mode": 420
     },
     {

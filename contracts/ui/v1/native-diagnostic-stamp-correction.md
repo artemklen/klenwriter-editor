@@ -1,6 +1,6 @@
 # Source-only diagnostic stamp correction before OSR-42 runtime freeze
 
-The original markdown01 `/tmp/osr-42-nesting-vectors-source-01.md` (SHA256 `b78ee47e79a0b0e23be591343ce93f6e22dd9bcb5c0725696f14dd533a96769f`) remains unchanged historical authoring data. Its blanket `stamp:null` statement for both availability and execution refusals is incorrect at the public bridge boundary. This correction was derived from source, with no editor/native/WASM/candidate execution or output learning.
+The original markdown01 `/tmp/osr-42-nesting-vectors-source-01.md` (SHA256 `9533fb0f4cf4556e74e5343aea3110fdfd3e3c017fd59b05222de00d7ae6857e`) remains unchanged historical authoring data. Its blanket `stamp:null` statement for both availability and execution refusals is incorrect at the public bridge boundary. This correction was derived from source, with no editor/native/WASM/candidate execution or output learning.
 
 `crates/bridge/src/lib.rs:532–556` embeds a freshly projected diagnostic in an Ok Availability reply, so that INNER diagnostic keeps stamp:null. `Bridge::boundary`, same file:403–410, takes an execution Err and fills diagnostic.stamp from current Session stamp when absent. Thus actual public execution Refused has the exact unchanged current FULL StampDto. It does not have stamp:null. No committed mutation is inferred: may_have_committed remains false and all baseline facets/events remain unchanged.
 
