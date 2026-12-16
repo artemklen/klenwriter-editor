@@ -1,0 +1,601 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { selectedAxe } from '../scripts/accessibility/oracles.mjs';
+
+const prose = (content) => ({ schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content });
+const text = (value, marks) => ({ type: 'text', text: value, ...(marks ? { marks } : {}) });
+const paragraph = (content) => ({
+  type: 'paragraph',
+  content: typeof content === 'string' ? [text(content)] : content,
+});
+const documents = {
+  plain: prose([paragraph('Клён стоит у дома. Второй клён дальше.')]),
+  marked: prose([paragraph([text('Кл'), text('ён', [{ type: 'strong' }])])]),
+  broken: prose([paragraph([text('кл'), { type: 'hard_break' }, text('ён')])]),
+  cats: prose([paragraph('кот кот')]),
+  long: prose([
+    ...Array.from({ length: 24 }, (_, index) => paragraph(`Абзац ${index + 1}. Обычный текст главы без искомого слова.`)),
+    paragraph('В самом конце главы стоит уникальноеслово.'),
+  ]),
+};
+
+const records = new WeakMap();
+const call = (page, method, ...args) => page.evaluate(({ method, args }) => window.findHost[method](...args), { method, args });
+const frames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+test.beforeEach(async ({ page }) => {
+  const errors = [];
+  records.set(page, errors);
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/ui');
+  await page.waitForFunction(() => !!window.ui42, undefined, { timeout: 20000 });
+  await page.evaluate(async () => {
+    const [wasm, dom, kwdj, ui, renderMod, packet] = await Promise.all([
+      import('@klenwriter/editor-wasm'),
+      import('@klenwriter/editor-dom'),
+      import('@klenwriter/editor-kwdj'),
+      import('@klenwriter/editor-ui'),
+      import('@klenwriter/editor-kwdj/dom'),
+      fetch('/extensions-packet.json').then((response) => response.json()),
+    ]);
+    const loaded = await wasm.loadSdkV2WithKwdjTools();
+    const mounts = new Map();
+    let serial = 0;
+    const settle = async (submission) => {
+      if (submission?.status === 'queued') return submission.completion;
+      return submission?.status === 'completed' ? submission.response : submission;
+    };
+    const stateOf = (editor) => {
+      const response = editor.read({ kind: 'state' });
+      if (response.status !== 'ok' || response.value.kind !== 'state') throw Error(`state ${JSON.stringify(response)}`);
+      return response.value.state;
+    };
+    const canonicalOf = async (editor) => {
+      const snap = await settle(editor.submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 2097152 }));
+      if (snap.status !== 'ok' || snap.value.kind !== 'snapshot') throw Error(`snapshot ${JSON.stringify(snap)}`);
+      const released = await settle(editor.submit({ kind: 'release_snapshot', handle: snap.value.handle }));
+      if (released.status !== 'ok' || released.value.kind !== 'released') throw Error(`release ${JSON.stringify(released)}`);
+      return snap.value.canonical_json;
+    };
+    const findOf = (wrapper) => {
+      const root = wrapper.querySelector('[data-editor-ui-find]');
+      if (!root) return null;
+      const bar = root.querySelector('[data-editor-ui-find-bar]');
+      const input = root.querySelector('[data-editor-ui-find-input]');
+      const count = root.querySelector('[data-editor-ui-find-count]');
+      const caseButton = root.querySelector('[data-editor-ui-find-case]');
+      const style = getComputedStyle(root);
+      return {
+        open: root.dataset.open === 'true',
+        state: root.dataset.state ?? null,
+        count: root.dataset.count ?? null,
+        index: root.dataset.index ?? null,
+        caseState: root.dataset.case ?? null,
+        countText: count?.textContent ?? '',
+        live: count?.getAttribute('aria-live') ?? null,
+        describedBy: input?.getAttribute('aria-describedby') ?? null,
+        countId: count?.id ?? null,
+        inputName: input?.labels?.[0]?.textContent ?? input?.getAttribute('aria-label'),
+        input: input?.value ?? '',
+        openLabel: root.querySelector('[data-editor-ui-find-open]')?.textContent ?? '',
+        closeLabel: root.querySelector('[data-editor-ui-find-close]')?.textContent ?? '',
+        previousLabel: root.querySelector('[data-editor-ui-find-previous]')?.textContent ?? '',
+        nextLabel: root.querySelector('[data-editor-ui-find-next]')?.textContent ?? '',
+        caseLabel: caseButton?.textContent ?? '',
+        pressed: caseButton?.getAttribute('aria-pressed') ?? null,
+        barHidden: bar ? bar.hidden : null,
+        position: style.position,
+        color: style.color,
+        background: style.backgroundColor,
+      };
+    };
+    const profile = () => ({
+      toolbar: [], insertions: [], blockActions: [],
+      moves: () => [{
+        id: 'up', direction: 'up', label: { ru: 'Выше', en: 'Up' },
+        command: { id: 'org.example/not-a-move', payload_json: '{}' },
+      }],
+    });
+    window.findHost = {
+      async mount(config = {}) {
+        const id = `find-${++serial}`;
+        const wrapper = document.createElement('section');
+        wrapper.id = id;
+        wrapper.className = 'ui-fixture';
+        const toolbar = document.createElement('div');
+        const gutter = document.createElement('div');
+        const entry = document.createElement('div');
+        const element = document.createElement('div');
+        element.id = `${id}-editor`;
+        element.className = 'ui-fixture-editor';
+        element.setAttribute('aria-label', config.locale === 'en' ? 'Document' : 'Документ');
+        if (config.scroll) {
+          element.style.height = '160px';
+          element.style.overflow = 'auto';
+        }
+        wrapper.append(toolbar, element, gutter, entry);
+        if (config.width) {
+          document.body.style.margin = '0';
+          wrapper.style.boxSizing = 'border-box';
+          wrapper.style.width = `${config.width}px`;
+          wrapper.style.maxWidth = `${config.width}px`;
+          wrapper.style.margin = '0';
+          wrapper.style.padding = '8px';
+        }
+        document.querySelector('#ui-mounts').append(wrapper);
+        const options = {
+          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
+          admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        };
+        const editor = dom.mountEditor({
+          element,
+          renderers: renderMod.kwdjBasicRenderers,
+          editor: { input: new TextEncoder().encode(JSON.stringify(config.source)), options, loader: async () => loaded.sdk },
+        });
+        const opened = await editor.ready;
+        if (opened.status !== 'ready') throw Error(`mount ${JSON.stringify(opened)}`);
+        const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru' };
+        if (config.find !== false) {
+          const created = ui.createEditorUi({
+            editor, editorElement: element, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
+            find: true,
+          });
+          if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
+          const uiReady = await created.ready;
+          if (uiReady.status !== 'ready') throw Error(`ui ready ${JSON.stringify(uiReady)}`);
+          record.ui = created;
+        }
+        mounts.set(id, record);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { id, selection: stateOf(editor).selection, canonical: await canonicalOf(editor), history: { ...stateOf(editor).history } };
+      },
+      async read(id) {
+        const record = mounts.get(id);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const state = stateOf(record.editor);
+        return {
+          find: findOf(record.wrapper),
+          canonical: await canonicalOf(record.editor),
+          history: state.history,
+          selection: state.selection,
+          activeId: document.activeElement?.id ?? null,
+          activeTag: document.activeElement?.tagName ?? null,
+          insideFind: !!record.wrapper.querySelector('[data-editor-ui-find]')?.contains(document.activeElement),
+        };
+      },
+      async focusEditor(id) {
+        const record = mounts.get(id);
+        record.element.focus();
+        return document.activeElement === record.element;
+      },
+      async placeCaret(id) {
+        const record = mounts.get(id);
+        const current = stateOf(record.editor);
+        const read = (node) => {
+          const response = record.editor.read({ kind: 'node', stamp: current.stamp, node });
+          if (response.status !== 'ok' || response.value.kind !== 'node') throw Error('node');
+          return response.value.node;
+        };
+        const walk = (node) => {
+          const view = read(node);
+          if (typeof view.text === 'string' && view.text.length) return view;
+          for (const child of view.children) {
+            const found = walk(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        const leaf = walk(current.root);
+        if (!leaf) throw Error('no text');
+        const point = { kind: 'text', node: leaf.id, offset: leaf.text.length, affinity: 'after' };
+        const selected = await settle(record.editor.submit({
+          kind: 'set_selection', stamp: record.editor.capture(),
+          selection: { anchor: point, focus: point },
+        }));
+        if (selected.status !== 'ok') throw Error(`selection ${JSON.stringify(selected)}`);
+        record.element.focus();
+      },
+      chord(id, key) {
+        const record = mounts.get(id);
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ctrlKey: true });
+        record.element.dispatchEvent(event);
+        return event.defaultPrevented;
+      },
+      outsideChord() {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Вне';
+        document.body.append(button);
+        button.focus();
+        const event = new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true, ctrlKey: true });
+        button.dispatchEvent(event);
+        button.remove();
+        return event.defaultPrevented;
+      },
+      async command(id, intent) {
+        const record = mounts.get(id);
+        const response = await settle(record.editor.submit({
+          kind: 'command', stamp: record.editor.capture(), command: kwdj.kwdjCommand(intent), history_hint: { kind: 'isolated' },
+        }));
+        if (response.status !== 'ok') throw Error(`command ${JSON.stringify(response)}`);
+      },
+      async history(id, direction) {
+        const record = mounts.get(id);
+        const response = await settle(record.editor.submit({ kind: 'history', stamp: record.editor.capture(), direction }));
+        if (response.status !== 'ok') throw Error(`history ${JSON.stringify(response)}`);
+      },
+      async replace(id, source) {
+        const record = mounts.get(id);
+        const result = await record.editor.replace(new TextEncoder().encode(JSON.stringify(source)));
+        const response = result.status === 'queued' ? await result.completion : result.status === 'completed' ? result.response : result;
+        if (response.status !== 'ok') throw Error(`replace ${JSON.stringify(response)}`);
+      },
+      setLocale(id, locale) {
+        const record = mounts.get(id);
+        record.locale = locale;
+        record.ui.setLocale(locale);
+      },
+      highlight(id) {
+        const record = mounts.get(id);
+        const root = record.wrapper.querySelector('[data-editor-ui-find]');
+        const texts = (name) => {
+          const set = CSS.highlights?.get(name);
+          if (!set || typeof set[Symbol.iterator] !== 'function') return [];
+          const out = [];
+          for (const range of set) out.push(range.toString());
+          return out;
+        };
+        return {
+          current: texts(root?.dataset.highlightCurrent),
+          others: texts(root?.dataset.highlightMatch),
+          overlays: [...document.querySelectorAll('[data-editor-ui-find-mark]')].map((node) => node.dataset.editorUiFindMark),
+          matchColor: root?.style.getPropertyValue('--kw-find-match') ?? '',
+          currentColor: root?.style.getPropertyValue('--kw-find-current') ?? '',
+          matchInk: root?.style.getPropertyValue('--kw-find-match-ink') ?? '',
+          currentInk: root?.style.getPropertyValue('--kw-find-current-ink') ?? '',
+        };
+      },
+      wordRect(id, word) {
+        const editor = mounts.get(id).element;
+        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const at = node.data.indexOf(word);
+          if (at >= 0) {
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + word.length);
+            const rect = range.getBoundingClientRect();
+            const box = editor.getBoundingClientRect();
+            return {
+              height: rect.height,
+              inside: rect.height > 0 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1,
+              below: rect.top > box.bottom + 1,
+              scrollTop: editor.scrollTop,
+            };
+          }
+          node = walker.nextNode();
+        }
+        return null;
+      },
+      overlap(id) {
+        const record = mounts.get(id);
+        const find = record.wrapper.querySelector('[data-editor-ui-find]').getBoundingClientRect();
+        const hits = (rect) => {
+          const dx = Math.min(find.right, rect.right) - Math.max(find.left, rect.left);
+          const dy = Math.min(find.bottom, rect.bottom) - Math.max(find.top, rect.top);
+          return dx > 0.5 && dy > 0.5;
+        };
+        const editor = record.element.getBoundingClientRect();
+        const gutter = record.wrapper.querySelector('.kw-ui-gutter').getBoundingClientRect();
+        const menu = record.wrapper.querySelector('.kw-ui-gutter .kw-ui-popup');
+        const menuBox = menu && !menu.hidden ? menu.getBoundingClientRect() : null;
+        const word = window.findHost.wordRect(id, 'Клён');
+        return {
+          position: getComputedStyle(record.wrapper.querySelector('[data-editor-ui-find]')).position,
+          gutterHit: hits(gutter),
+          editorHit: hits(editor),
+          menuHit: menuBox ? hits(menuBox) : false,
+          menuOpen: !!menuBox && menuBox.height > 0,
+          wordInside: word?.inside ?? false,
+          wrapperWidth: record.wrapper.getBoundingClientRect().width,
+        };
+      },
+      theme(id, name) {
+        const record = mounts.get(id);
+        const dark = name === 'dark';
+        const paper = dark ? 'rgb(40, 39, 42)' : 'rgb(255, 249, 236)';
+        const ink = dark ? 'rgb(247, 241, 232)' : 'rgb(52, 44, 35)';
+        record.wrapper.style.backgroundColor = paper;
+        record.wrapper.style.color = ink;
+        for (const node of record.wrapper.querySelectorAll('.kw-ui-entry, .kw-ui-find, .kw-ui-gutter, .kw-ui-toolbar')) {
+          node.style.backgroundColor = paper;
+          node.style.color = ink;
+        }
+        const root = record.wrapper.querySelector('[data-editor-ui-find]');
+        const input = record.wrapper.querySelector('[data-editor-ui-find-input]');
+        const style = getComputedStyle(input);
+        const rootStyle = getComputedStyle(root);
+        const parse = (color) => {
+          const hex = String(color).trim().match(/^#([0-9a-f]{6})$/i);
+          if (hex) return [0, 2, 4].map((index) => parseInt(hex[1].slice(index, index + 2), 16));
+          return color.match(/\d+/g).slice(0, 3).map(Number);
+        };
+        const linear = (channel) => {
+          const value = channel / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        };
+        const lum = (rgb) => 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+        const contrast = (left, right) => {
+          const a = lum(parse(left));
+          const b = lum(parse(right));
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        };
+        const inputBackground = style.backgroundColor === 'rgba(0, 0, 0, 0)' ? rootStyle.backgroundColor : style.backgroundColor;
+        return {
+          input: contrast(style.color, inputBackground),
+          match: contrast(root.style.getPropertyValue('--kw-find-match-ink'), root.style.getPropertyValue('--kw-find-match')),
+          current: contrast(root.style.getPropertyValue('--kw-find-current-ink'), root.style.getPropertyValue('--kw-find-current')),
+        };
+      },
+      async destroy(id) {
+        const record = mounts.get(id);
+        if (!record) return null;
+        record.ui?.destroy();
+        const receipt = record.editor.destroy();
+        await receipt.settled;
+        record.wrapper.remove();
+        mounts.delete(id);
+        return record.editor.nativeResources();
+      },
+    };
+  });
+});
+
+test.afterEach(async ({ page }) => {
+  const errors = records.get(page);
+  const native = await page.evaluate(async () => {
+    const host = window.findHost;
+    if (!host) return [];
+    return Promise.all([...document.querySelectorAll('[id^=find-]')].map((node) => host.destroy(node.id)));
+  });
+  for (const resources of native) {
+    if (resources) expect(resources.snapshot_handles).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+async function mount(page, source, config = {}) {
+  return call(page, 'mount', { source, ...config });
+}
+
+test('OSR-333 open and close from the keyboard and the button return focus to the same caret', async ({ page }) => {
+  const opened = await mount(page, documents.plain, { locale: 'ru' });
+  const open = page.locator(`#${opened.id} [data-editor-ui-find-open]`);
+  const input = page.locator(`#${opened.id} [data-editor-ui-find-input]`);
+  await expect(open).toBeVisible();
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-bar]`)).toBeHidden();
+  await call(page, 'placeCaret', opened.id);
+  const before = await call(page, 'read', opened.id);
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator(`#${opened.id}-editor`)).toBeFocused();
+  const closed = await call(page, 'read', opened.id);
+  expect(closed.find.open).toBe(false);
+  expect(closed.selection).toEqual(before.selection);
+  expect(closed.canonical).toBe(before.canonical);
+  expect(closed.history.undo_entries).toBe(before.history.undo_entries);
+  await page.keyboard.press('Control+f');
+  await expect(input).toBeFocused();
+  await page.locator(`#${opened.id} [data-editor-ui-find-close]`).click();
+  await expect(page.locator(`#${opened.id}-editor`)).toBeFocused();
+  const again = await call(page, 'read', opened.id);
+  expect(again.selection).toEqual(before.selection);
+  expect(again.canonical).toBe(before.canonical);
+  expect(again.history.undo_entries).toBe(before.history.undo_entries);
+});
+
+test('OSR-333 the author sees the match count and a clear nothing-found message', async ({ page }) => {
+  const opened = await mount(page, documents.plain, { locale: 'ru' });
+  const input = page.locator(`#${opened.id} [data-editor-ui-find-input]`);
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await input.fill('клён');
+  await frames(page);
+  const found = await call(page, 'read', opened.id);
+  expect(found.find.state).toBe('matches');
+  expect(found.find.count).toBe('2');
+  expect(found.find.index).toBe('1');
+  expect(found.find.countText).toBe('1 из 2');
+  await input.fill('нет такого слова');
+  await frames(page);
+  const missing = await call(page, 'read', opened.id);
+  expect(missing.find.state).toBe('none');
+  expect(missing.find.countText).toBe('Ничего не найдено');
+  expect(missing.find.countText.trim().length).toBeGreaterThan(0);
+  await call(page, 'setLocale', opened.id, 'en');
+  const english = await call(page, 'read', opened.id);
+  expect(english.find.countText).toBe('Nothing found');
+  expect(english.find.inputName).toBe('Find in chapter');
+});
+
+test('OSR-333 next and previous wrap and the current match is distinct', async ({ page }) => {
+  const opened = await mount(page, documents.plain, { locale: 'en' });
+  const input = page.locator(`#${opened.id} [data-editor-ui-find-input]`);
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await input.fill('клён');
+  await frames(page);
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('1 of 2');
+  await page.keyboard.press('Enter');
+  await frames(page);
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('2 of 2');
+  await page.keyboard.press('Enter');
+  await frames(page);
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('1 of 2');
+  await page.locator(`#${opened.id} [data-editor-ui-find-previous]`).click();
+  await frames(page);
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('2 of 2');
+  await page.keyboard.press('Shift+F3');
+  await frames(page);
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('1 of 2');
+  const paint = await call(page, 'highlight', opened.id);
+  const current = paint.current[0] ?? null;
+  const overlayCurrent = paint.overlays.filter((kind) => kind === 'current').length;
+  expect(current === 'Клён' || overlayCurrent === 1).toBe(true);
+  expect(paint.matchColor).not.toBe(paint.currentColor);
+  const word = await call(page, 'wordRect', opened.id, 'Клён');
+  expect(word.inside).toBe(true);
+  const after = await call(page, 'read', opened.id);
+  expect(after.canonical).toBe(opened.canonical);
+  expect(after.history.undo_entries).toBe(opened.history.undo_entries);
+  expect(after.history.redo_entries).toBe(opened.history.redo_entries);
+});
+
+test('OSR-333 long document scrolls an offscreen match into view', async ({ page }) => {
+  const opened = await mount(page, documents.long, { locale: 'ru', scroll: true });
+  const before = await call(page, 'wordRect', opened.id, 'уникальноеслово');
+  expect(before.below).toBe(true);
+  expect(before.inside).toBe(false);
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('уникальноеслово');
+  await frames(page);
+  const after = await call(page, 'wordRect', opened.id, 'уникальноеслово');
+  expect(after.inside).toBe(true);
+  expect(after.scrollTop).toBeGreaterThan(before.scrollTop);
+  const status = await call(page, 'read', opened.id);
+  expect(status.find.countText).toBe('1 из 1');
+  expect(status.canonical).toBe(opened.canonical);
+});
+
+test('OSR-333 find crosses bold, stops at a hard break, and shows the case switch', async ({ page }) => {
+  const marked = await mount(page, documents.marked, { locale: 'ru' });
+  await page.locator(`#${marked.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${marked.id} [data-editor-ui-find-input]`).fill('клён');
+  await frames(page);
+  const across = await call(page, 'read', marked.id);
+  expect(across.find.count).toBe('1');
+  expect(across.find.caseState).toBe('ignore');
+  expect(across.find.caseLabel).toBe('Регистр: не учитывать');
+  expect(across.find.pressed).toBe('false');
+  const paint = await call(page, 'highlight', marked.id);
+  const current = paint.current[0] ?? '';
+  expect(current === 'Клён' || paint.overlays.includes('current')).toBe(true);
+
+  const broken = await mount(page, documents.broken, { locale: 'ru' });
+  await page.locator(`#${broken.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${broken.id} [data-editor-ui-find-input]`).fill('клён');
+  await frames(page);
+  const split = await call(page, 'read', broken.id);
+  expect(split.find.state).toBe('none');
+  expect(split.find.countText).toBe('Ничего не найдено');
+  await page.locator(`#${broken.id} [data-editor-ui-find-input]`).fill('кл');
+  await frames(page);
+  expect((await call(page, 'read', broken.id)).find.count).toBe('1');
+
+  await page.locator(`#${marked.id} [data-editor-ui-find-case]`).click();
+  await frames(page);
+  const sensitive = await call(page, 'read', marked.id);
+  expect(sensitive.find.caseState).toBe('match');
+  expect(sensitive.find.pressed).toBe('true');
+  expect(sensitive.find.caseLabel).toBe('Регистр: учитывать');
+  expect(sensitive.find.state).toBe('none');
+  expect(sensitive.canonical).toBe(marked.canonical);
+});
+
+test('OSR-333 counts follow an edit, undo, and document replace', async ({ page }) => {
+  const opened = await mount(page, documents.cats, { locale: 'ru' });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('кот');
+  await frames(page);
+  expect((await call(page, 'read', opened.id)).find.count).toBe('2');
+  await call(page, 'placeCaret', opened.id);
+  await call(page, 'command', opened.id, { kind: 'insert_text', text: ' кот' });
+  await frames(page);
+  const edited = await call(page, 'read', opened.id);
+  expect(edited.find.count).toBe('3');
+  expect(Number(edited.history.undo_entries)).toBeGreaterThan(Number(opened.history.undo_entries));
+  await call(page, 'history', opened.id, 'undo');
+  await frames(page);
+  const undone = await call(page, 'read', opened.id);
+  expect(undone.find.count).toBe('2');
+  expect(undone.canonical).toBe(opened.canonical);
+  await call(page, 'replace', opened.id, prose([paragraph('пёс')]));
+  await frames(page);
+  const replaced = await call(page, 'read', opened.id);
+  expect(replaced.find.state).toBe('none');
+  expect(replaced.find.countText).toBe('Ничего не найдено');
+  expect(replaced.canonical).not.toBe(opened.canonical);
+});
+
+test('OSR-333 find is keyboard reachable in Russian and English, readable in both themes, and axe-clean', async ({ page }) => {
+  const opened = await mount(page, documents.plain, { locale: 'ru' });
+  const input = page.locator(`#${opened.id} [data-editor-ui-find-input]`);
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).focus();
+  await page.keyboard.press('Enter');
+  await input.fill('клён');
+  await frames(page);
+  const russian = await call(page, 'read', opened.id);
+  expect(russian.find.inputName).toBe('Поиск по главе');
+  expect(russian.find.describedBy).toBe(russian.find.countId);
+  expect(russian.find.live).toBe('polite');
+  expect(russian.find.openLabel).toBe('Найти');
+  expect(russian.find.closeLabel).toBe('Закрыть поиск');
+  expect(russian.find.previousLabel).toBe('Предыдущее');
+  expect(russian.find.nextLabel).toBe('Следующее');
+  await page.locator(`#${opened.id} [data-editor-ui-find-next]`).focus();
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-next]`)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await frames(page);
+  expect((await call(page, 'read', opened.id)).find.index).toBe('2');
+  for (const name of ['light', 'dark']) {
+    const theme = await call(page, 'theme', opened.id, name);
+    expect(theme.input, name).toBeGreaterThanOrEqual(4.5);
+    expect(theme.match, name).toBeGreaterThanOrEqual(4.5);
+    expect(theme.current, name).toBeGreaterThanOrEqual(4.5);
+  }
+  await call(page, 'setLocale', opened.id, 'en');
+  const english = await call(page, 'read', opened.id);
+  expect(english.find.inputName).toBe('Find in chapter');
+  expect(english.find.countText).toBe('2 of 2');
+  expect(english.find.caseLabel).toBe('Case: ignore');
+  const axe = await new AxeBuilder({ page }).include(`#${opened.id}`).withTags(selectedAxe.tags).analyze();
+  expect(axe.violations).toEqual([]);
+});
+
+test('OSR-333 find does not cover the match or the block panel at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const opened = await mount(page, documents.plain, { locale: 'ru', width: 390 });
+  await call(page, 'placeCaret', opened.id);
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('клён');
+  await frames(page);
+  await page.locator(`#${opened.id} .kw-ui-gutter [data-editor-ui-control=move]`).click();
+  await frames(page);
+  const boxes = await call(page, 'overlap', opened.id);
+  expect(boxes.position).toBe('static');
+  expect(boxes.wrapperWidth).toBeLessThanOrEqual(390.5);
+  expect(boxes.gutterHit).toBe(false);
+  expect(boxes.editorHit).toBe(false);
+  expect(boxes.menuOpen).toBe(true);
+  expect(boxes.menuHit).toBe(false);
+  expect(boxes.wordInside).toBe(true);
+});
+
+test('OSR-333 a host without find keeps the previous interface and the browser find shortcut', async ({ page }) => {
+  const absent = await mount(page, documents.plain, { locale: 'en', find: false });
+  expect(await page.locator(`#${absent.id} [data-editor-ui-find]`).count()).toBe(0);
+  expect(await call(page, 'chord', absent.id, 'f')).toBe(false);
+  const opened = await mount(page, documents.plain, { locale: 'en' });
+  expect(await call(page, 'outsideChord')).toBe(false);
+  await call(page, 'focusEditor', opened.id);
+  const before = await call(page, 'read', opened.id);
+  await page.keyboard.press('Control+f');
+  await expect(page.locator(`#${opened.id} [data-editor-ui-find-input]`)).toBeFocused();
+  const after = await call(page, 'read', opened.id);
+  expect(after.canonical).toBe(before.canonical);
+  expect(after.selection).toEqual(before.selection);
+  expect(after.history.undo_entries).toBe(before.history.undo_entries);
+});

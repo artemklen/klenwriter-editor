@@ -1,0 +1,503 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+import type { MountedEditor } from '@klenwriter/editor-dom';
+import type { UiLocale } from './types.js';
+import {
+  collectFindSegments, findCaseLabel, findCloseLabel, findMatches, findNextLabel, findOpenLabel,
+  findPlaceholder, findPreviousLabel, findQueryLabel, formatFindStatus,
+} from './find.js';
+import type { FindMatch, FindSegment, FindSourceNode } from './find.js';
+
+const BLOCK = new Set([
+  'ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+  'HEADER', 'HR', 'LI', 'OL', 'P', 'PRE', 'SECTION', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL',
+]);
+const MATCH_BG = '#f3d36b';
+const MATCH_INK = '#2a2416';
+const CURRENT_BG = '#e07a14';
+const CURRENT_INK = '#1c140c';
+
+interface DomPart { readonly node: Text }
+interface DomSegment { readonly text: string; readonly parts: readonly DomPart[] }
+interface PaintApi {
+  readonly registry: { set(name: string, value: unknown): void; delete(name: string): void };
+  readonly ctor: new (...ranges: Range[]) => unknown;
+}
+
+function button(document: Document, className: string): HTMLButtonElement {
+  const result = document.createElement('button');
+  result.type = 'button';
+  result.className = className;
+  return result;
+}
+
+function chord(event: KeyboardEvent): boolean {
+  return (event.key === 'f' || event.key === 'F') && event.ctrlKey !== event.metaKey
+    && !event.altKey && !event.shiftKey && !event.repeat && !event.isComposing;
+}
+
+function domSegments(root: HTMLElement): DomSegment[] {
+  const segments: DomSegment[] = [];
+  let parts: DomPart[] = [];
+  const flush = () => {
+    if (!parts.length) return;
+    const text = parts.map(part => part.node.data).join('');
+    if (text.length) segments.push({ text, parts });
+    parts = [];
+  };
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node as Text;
+      if (text.data.length) parts.push({ node: text });
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const element = node as HTMLElement;
+    const tag = element.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE') return;
+    if (tag === 'BR' || tag === 'HR') { flush(); return; }
+    const block = BLOCK.has(tag);
+    if (block) flush();
+    for (const child of element.childNodes) walk(child);
+    if (block) flush();
+  };
+  walk(root);
+  flush();
+  return segments;
+}
+
+function pointAt(segment: DomSegment, offset: number, end: boolean): { node: Text; offset: number } | null {
+  let cursor = 0;
+  for (let index = 0; index < segment.parts.length; index++) {
+    const part = segment.parts[index]!;
+    const next = cursor + part.node.length;
+    const last = index === segment.parts.length - 1;
+    if (offset < next || (offset === next && (end || last))) return { node: part.node, offset: offset - cursor };
+    cursor = next;
+  }
+  return null;
+}
+
+function rangeFor(segment: DomSegment, from: number, to: number): Range | null {
+  const start = pointAt(segment, from, false);
+  const end = pointAt(segment, to, true);
+  if (!start || !end) return null;
+  const range = start.node.ownerDocument.createRange();
+  try {
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+  } catch { return null; }
+  return range;
+}
+
+function scrollerOf(host: HTMLElement): HTMLElement | null {
+  const view = host.ownerDocument.defaultView;
+  if (!view) return null;
+  let node: HTMLElement | null = host;
+  for (let depth = 0; node && depth < 32; depth++, node = node.parentElement) {
+    const overflow = view.getComputedStyle(node).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return node;
+  }
+  return null;
+}
+
+function reveal(range: Range, host: HTMLElement): void {
+  const target = range.startContainer instanceof host.ownerDocument.defaultView!.Element
+    ? range.startContainer
+    : range.startContainer.parentElement;
+  target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const scroller = scrollerOf(host);
+  const rect = range.getBoundingClientRect();
+  if (!scroller || rect.height <= 0) return;
+  const box = scroller.getBoundingClientRect();
+  const pad = 8;
+  if (rect.top < box.top + pad) scroller.scrollTop -= box.top + pad - rect.top;
+  else if (rect.bottom > box.bottom - pad) scroller.scrollTop += rect.bottom - (box.bottom - pad);
+}
+
+function paintApi(view: Window): PaintApi | null {
+  const css = (view as unknown as { CSS?: { highlights?: PaintApi['registry'] } }).CSS;
+  const ctor = (view as unknown as { Highlight?: PaintApi['ctor'] }).Highlight;
+  if (!css?.highlights || typeof ctor !== 'function') return null;
+  return { registry: css.highlights, ctor };
+}
+
+export interface FindOwnerOptions {
+  readonly editor: MountedEditor;
+  readonly editorElement: HTMLElement;
+  readonly entry: HTMLElement;
+  readonly locale: UiLocale;
+  readonly prefix: string;
+}
+
+/** Host opt-in find chrome. It reads the document and never submits a change. */
+export class FindOwner {
+  #editor: MountedEditor;
+  #editorElement: HTMLElement;
+  #document: Document;
+  #locale: UiLocale;
+  #root: HTMLDivElement;
+  #openButton: HTMLButtonElement;
+  #bar: HTMLDivElement;
+  #input: HTMLInputElement;
+  #count: HTMLParagraphElement;
+  #previous: HTMLButtonElement;
+  #next: HTMLButtonElement;
+  #case: HTMLButtonElement;
+  #close: HTMLButtonElement;
+  #label: HTMLSpanElement;
+  #open = false;
+  #query = '';
+  #caseSensitive = false;
+  #revision = '';
+  #segments: readonly FindSegment[] = [];
+  #matches: readonly FindMatch[] = [];
+  #index = 0;
+  #unavailable = false;
+  #removals: (() => void)[] = [];
+  #sheet: CSSStyleSheet | null = null;
+  #matchName: string;
+  #currentName: string;
+  #overlays: HTMLElement | null = null;
+  #destroyed = false;
+
+  constructor(options: FindOwnerOptions) {
+    this.#editor = options.editor;
+    this.#editorElement = options.editorElement;
+    this.#document = options.editorElement.ownerDocument;
+    this.#locale = options.locale;
+    this.#matchName = `${options.prefix}-find-match`;
+    this.#currentName = `${options.prefix}-find-current`;
+    this.#root = this.#document.createElement('div');
+    this.#root.className = 'kw-ui-find';
+    this.#root.dataset.editorUiFind = '';
+    this.#root.dataset.highlightMatch = this.#matchName;
+    this.#root.dataset.highlightCurrent = this.#currentName;
+    this.#root.style.setProperty('--kw-find-match', MATCH_BG);
+    this.#root.style.setProperty('--kw-find-match-ink', MATCH_INK);
+    this.#root.style.setProperty('--kw-find-current', CURRENT_BG);
+    this.#root.style.setProperty('--kw-find-current-ink', CURRENT_INK);
+    this.#openButton = button(this.#document, 'kw-ui-find-button');
+    this.#openButton.dataset.editorUiFindOpen = '';
+    this.#bar = this.#document.createElement('div');
+    this.#bar.className = 'kw-ui-find-bar';
+    this.#bar.dataset.editorUiFindBar = '';
+    this.#bar.hidden = true;
+    const field = this.#document.createElement('label');
+    field.className = 'kw-ui-find-field';
+    this.#label = this.#document.createElement('span');
+    this.#label.className = 'kw-ui-find-label';
+    this.#input = this.#document.createElement('input');
+    this.#input.type = 'search';
+    this.#input.autocomplete = 'off';
+    this.#input.spellcheck = false;
+    this.#input.dataset.editorUiFindInput = '';
+    this.#count = this.#document.createElement('p');
+    this.#count.className = 'kw-ui-find-count';
+    this.#count.dataset.editorUiFindCount = '';
+    this.#count.id = `${options.prefix}-find-count`;
+    this.#count.setAttribute('role', 'status');
+    this.#count.setAttribute('aria-live', 'polite');
+    this.#count.setAttribute('aria-atomic', 'true');
+    this.#input.setAttribute('aria-describedby', this.#count.id);
+    this.#previous = button(this.#document, 'kw-ui-find-button');
+    this.#previous.dataset.editorUiFindPrevious = '';
+    this.#next = button(this.#document, 'kw-ui-find-button');
+    this.#next.dataset.editorUiFindNext = '';
+    this.#case = button(this.#document, 'kw-ui-find-button');
+    this.#case.dataset.editorUiFindCase = '';
+    this.#close = button(this.#document, 'kw-ui-find-button');
+    this.#close.dataset.editorUiFindClose = '';
+    field.append(this.#label, this.#input);
+    this.#bar.append(field, this.#count, this.#previous, this.#next, this.#case, this.#close);
+    this.#root.append(this.#openButton, this.#bar);
+    options.entry.append(this.#root);
+    this.#listen(this.#openButton, 'click', () => this.open());
+    this.#listen(this.#close, 'click', () => this.close());
+    this.#listen(this.#previous, 'click', () => this.#step(-1));
+    this.#listen(this.#next, 'click', () => this.#step(1));
+    this.#listen(this.#case, 'click', () => {
+      this.#caseSensitive = !this.#caseSensitive;
+      this.#rematch(true);
+    });
+    this.#listen(this.#input, 'input', () => {
+      this.#query = this.#input.value;
+      this.#rematch(true);
+    });
+    this.#listen(this.#root, 'keydown', event => this.#barKey(event as KeyboardEvent));
+    this.#listen(this.#editorElement, 'keydown', event => this.#editorKey(event as KeyboardEvent));
+    this.#labels();
+    this.#installSheet();
+  }
+
+  listeners(): number { return this.#removals.length; }
+
+  setLocale(locale: UiLocale): void {
+    if (this.#destroyed || locale === this.#locale) return;
+    this.#locale = locale;
+    this.#labels();
+    this.#renderStatus();
+  }
+
+  /** Re-read after a publication. An unchanged revision does not repaint or scroll. */
+  sync(): void {
+    if (this.#destroyed) return;
+    try {
+      const stamp = this.#editor.capture();
+      if (!stamp) { this.#fail(); return; }
+      if (stamp.revision === this.#revision) return;
+      const segments = this.#read(stamp.revision);
+      if (!segments) { this.#fail(); return; }
+      this.#unavailable = false;
+      this.#segments = segments;
+      this.#revision = stamp.revision;
+      this.#rematch(false);
+    } catch { this.#fail(); }
+  }
+
+  open(): void {
+    if (this.#destroyed) return;
+    this.#open = true;
+    this.#bar.hidden = false;
+    this.#openButton.hidden = true;
+    this.#root.dataset.open = 'true';
+    this.sync();
+    this.#paint(true);
+    this.#input.focus();
+    this.#input.select();
+  }
+
+  close(): void {
+    if (this.#destroyed || !this.#open) return;
+    this.#open = false;
+    this.#bar.hidden = true;
+    this.#openButton.hidden = false;
+    delete this.#root.dataset.open;
+    this.#clearPaint();
+    this.#revealCaret();
+    this.#editorElement.focus({ preventScroll: true });
+  }
+
+  destroy(): void {
+    if (this.#destroyed) return;
+    this.#destroyed = true;
+    this.#clearPaint();
+    const view = this.#document.defaultView;
+    if (view && this.#sheet) {
+      view.document.adoptedStyleSheets = view.document.adoptedStyleSheets.filter(sheet => sheet !== this.#sheet);
+    }
+    this.#sheet = null;
+    for (const remove of this.#removals.splice(0)) remove();
+    this.#root.remove();
+    this.#overlays?.remove();
+    this.#overlays = null;
+  }
+
+  #listen(target: EventTarget, name: string, callback: EventListener): void {
+    target.addEventListener(name, callback);
+    this.#removals.push(() => target.removeEventListener(name, callback));
+  }
+
+  #labels(): void {
+    const locale = this.#locale;
+    this.#root.lang = locale;
+    this.#openButton.textContent = findOpenLabel(locale);
+    this.#label.textContent = findQueryLabel(locale);
+    this.#input.placeholder = findPlaceholder(locale);
+    this.#previous.textContent = findPreviousLabel(locale);
+    this.#next.textContent = findNextLabel(locale);
+    this.#close.textContent = findCloseLabel(locale);
+    this.#case.textContent = findCaseLabel(locale, this.#caseSensitive);
+    this.#case.setAttribute('aria-pressed', String(this.#caseSensitive));
+    this.#root.dataset.case = this.#caseSensitive ? 'match' : 'ignore';
+  }
+
+  #read(revision: string): readonly FindSegment[] | null {
+    const reply = this.#editor.read({ kind: 'state' });
+    if (reply.status !== 'ok' || reply.value.kind !== 'state') return null;
+    const state = reply.value.state;
+    if (state.stamp.revision !== revision) return null;
+    const nodes = new Map<string, FindSourceNode>();
+    const pending = [state.root];
+    while (pending.length) {
+      if (nodes.size > 20000) return null;
+      const id = pending.pop();
+      if (!id || nodes.has(id)) return null;
+      const response = this.#editor.read({ kind: 'node', stamp: state.stamp, node: id });
+      if (response.status !== 'ok' || response.value.kind !== 'node') return null;
+      const node = response.value.node;
+      nodes.set(id, { id, primitive: node.primitive, text: node.text, children: node.children });
+      for (let index = node.children.length - 1; index >= 0; index--) pending.push(node.children[index]!);
+    }
+    if (this.#editor.capture()?.revision !== revision) return null;
+    return collectFindSegments(state.root, nodes);
+  }
+
+  #fail(): void {
+    this.#unavailable = true;
+    this.#segments = [];
+    this.#matches = [];
+    this.#index = 0;
+    this.#revision = '';
+    this.#renderStatus();
+    this.#clearPaint();
+  }
+
+  #rematch(reset: boolean): void {
+    if (this.#unavailable) { this.#renderStatus(); return; }
+    const previous = this.#index;
+    this.#matches = findMatches(this.#segments, this.#query, this.#caseSensitive);
+    this.#index = !this.#matches.length ? 0 : reset ? 0 : Math.min(previous, this.#matches.length - 1);
+    this.#labels();
+    this.#renderStatus();
+    this.#paint(true);
+  }
+
+  #renderStatus(): void {
+    const count = this.#matches.length;
+    const text = !this.#query || this.#unavailable ? '' : formatFindStatus(this.#locale, count, this.#index);
+    if (this.#count.textContent !== text) this.#count.textContent = text;
+    this.#root.dataset.count = String(count);
+    this.#root.dataset.index = count ? String(this.#index + 1) : '0';
+    this.#root.dataset.state = this.#unavailable ? 'unavailable' : !this.#query ? 'idle' : count ? 'matches' : 'none';
+    const enabled = this.#open && count > 0;
+    this.#previous.disabled = !enabled;
+    this.#next.disabled = !enabled;
+  }
+
+  #step(delta: number): void {
+    if (!this.#matches.length) return;
+    this.#index = (this.#index + delta + this.#matches.length) % this.#matches.length;
+    this.#renderStatus();
+    this.#paint(true);
+  }
+
+  #barKey(event: KeyboardEvent): void {
+    if (this.#destroyed) return;
+    if (chord(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.open();
+      return;
+    }
+    if (!this.#open || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.key === 'Escape' && !event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.close();
+      return;
+    }
+    if (event.key === 'F3' || (event.key === 'Enter' && event.target === this.#input)) {
+      event.preventDefault();
+      this.#step(event.shiftKey ? -1 : 1);
+    }
+  }
+
+  #editorKey(event: KeyboardEvent): void {
+    if (this.#destroyed || event.defaultPrevented) return;
+    if (chord(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.open();
+      return;
+    }
+    if (!this.#open || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.key === 'F3') {
+      event.preventDefault();
+      this.#step(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (event.key === 'Escape' && !event.shiftKey) {
+      event.preventDefault();
+      this.close();
+    }
+  }
+
+  #installSheet(): void {
+    const view = this.#document.defaultView;
+    if (!view || typeof CSSStyleSheet !== 'function') return;
+    try {
+      const sheet = new view.CSSStyleSheet();
+      const rule = (name: string, background: string, color: string) =>
+        `::highlight(${name}){background-color:${background};color:${color}}`;
+      sheet.replaceSync([
+        rule(this.#matchName, MATCH_BG, MATCH_INK),
+        rule(this.#currentName, CURRENT_BG, CURRENT_INK),
+        `@media (forced-colors: active){${rule(this.#matchName, 'Mark', 'MarkText')}${rule(this.#currentName, 'Highlight', 'HighlightText')}}`,
+      ].join(''));
+      view.document.adoptedStyleSheets = [...view.document.adoptedStyleSheets, sheet];
+      this.#sheet = sheet;
+    } catch { this.#sheet = null; }
+  }
+
+  #ranges(): Range[] {
+    if (!this.#open || !this.#query || !this.#matches.length) return [];
+    const dom = domSegments(this.#editorElement);
+    const same = dom.length === this.#segments.length && dom.every((segment, index) => segment.text === this.#segments[index]?.text);
+    const source = same ? this.#matches : (() => {
+      const domMatches = findMatches(dom.map(segment => ({ text: segment.text, pieces: [] })), this.#query, this.#caseSensitive);
+      return domMatches.length === this.#matches.length ? domMatches : [];
+    })();
+    if (!same && !source.length) return [];
+    const ranges: Range[] = [];
+    for (const match of source) {
+      const segment = dom[match.segment];
+      const range = segment ? rangeFor(segment, match.from, match.to) : null;
+      if (range) ranges.push(range);
+    }
+    return ranges.length === this.#matches.length ? ranges : [];
+  }
+
+  #paint(revealMatch: boolean): void {
+    this.#clearPaint();
+    const ranges = this.#ranges();
+    const current = ranges[this.#index];
+    if (!current) return;
+    const others = ranges.filter((_, index) => index !== this.#index);
+    const api = paintApi(this.#document.defaultView!);
+    if (api && this.#sheet) {
+      if (others.length) api.registry.set(this.#matchName, new api.ctor(...others));
+      api.registry.set(this.#currentName, new api.ctor(current));
+    } else this.#overlay(others, current);
+    if (revealMatch) reveal(current, this.#editorElement);
+  }
+
+  #overlay(others: readonly Range[], current: Range): void {
+    const layer = this.#document.createElement('div');
+    layer.className = 'kw-ui-find-layer';
+    layer.dataset.editorUiFindLayer = '';
+    const paint = (range: Range, kind: 'match' | 'current') => {
+      const rects = range.getClientRects();
+      for (const rect of rects) {
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const mark = this.#document.createElement('div');
+        mark.className = 'kw-ui-find-mark';
+        mark.dataset.editorUiFindMark = kind;
+        mark.style.left = `${rect.left}px`;
+        mark.style.top = `${rect.top}px`;
+        mark.style.width = `${rect.width}px`;
+        mark.style.height = `${rect.height}px`;
+        layer.append(mark);
+      }
+    };
+    for (const range of others) paint(range, 'match');
+    paint(current, 'current');
+    this.#document.body.append(layer);
+    this.#overlays = layer;
+  }
+
+  #clearPaint(): void {
+    const api = this.#document.defaultView ? paintApi(this.#document.defaultView) : null;
+    api?.registry.delete(this.#matchName);
+    api?.registry.delete(this.#currentName);
+    this.#overlays?.remove();
+    this.#overlays = null;
+  }
+
+  #revealCaret(): void {
+    const selection = this.#document.getSelection();
+    if (!selection || selection.rangeCount < 1) return;
+    const range = selection.getRangeAt(0);
+    if (!this.#editorElement.contains(range.startContainer)) return;
+    reveal(range, this.#editorElement);
+  }
+}
