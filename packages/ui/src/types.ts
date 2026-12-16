@@ -3,6 +3,13 @@
 import type { CommandDto, DeepReadonly, NodeViewDto, SelectionDto, SessionContextV2, StampDto, StateDto, Submission } from "@klenwriter/editor-sdk";
 import type { BookmarkRestore, DomRefusal, DragDestination, DragNodeHeader, HostFocus, InteractionMode, MountedEditor, SelectionReadFailure } from "@klenwriter/editor-dom";
 export type UiLocale='ru'|'en';
+/** Host-owned projection. `projectTextStats` is the authoritative implementation. */
+export type UiTextStatsReply=
+ | {readonly status:'accepted';readonly word_count:number;readonly character_count:number}
+ | {readonly status:'refused'};
+export interface UiTextStats {
+ readonly project:(canonicalUtf8:Uint8Array)=>UiTextStatsReply|Promise<UiTextStatsReply>;
+}
 export type UiText=Readonly<{ru:string;en:string}>;
 export type UiJson=null|boolean|number|string|readonly UiJson[]|{readonly[k:string]:UiJson};
 export interface UiUnavailable {readonly status:'unavailable';readonly code:string;
