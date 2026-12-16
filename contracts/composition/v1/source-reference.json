@@ -39,7 +39,7 @@
     {
       "path": "contracts/selection/v1/manifest.json",
       "bytes": 4291,
-      "sha256": "2b29825b2ff02b4088ae684df1d2544a6be73e6e8848a0d358cc49ba5dc24b61",
+      "sha256": "27d3e846d1f1f89920cbbb0f70fe21cedf843b19b87cfb2c7cf418e243a4602b",
       "matchesAcceptedGitBlob": true
     },
     {

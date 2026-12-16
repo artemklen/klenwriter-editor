@@ -77,7 +77,7 @@
     {
       "path": "native-diagnostic-stamp-correction.md",
       "bytes": 1774,
-      "sha256": "1a1bac117bcd123e50f0e132a2fe4b0348d5b47945572a7c48bbcb3fa7131327",
+      "sha256": "cf0d73a30bc3246ba91d85453a6fad03b1acf79013deb79fcdb1879a68e1c4e0",
       "mode": 420
     },
     {
@@ -89,19 +89,19 @@
     {
       "path": "native-source-oracles.md",
       "bytes": 12994,
-      "sha256": "5b0aff399f2b3c48d6718d1597fae2fba40b0df20aea20a54fc3cd5179295b3e",
+      "sha256": "124b2cb3eee9f2e4b5f55ad0228bab0d04a1a6969d97aacc62baf9b1be394c2f",
       "mode": 420
     },
     {
       "path": "nesting-oracles.json",
       "bytes": 88937,
-      "sha256": "9fd6cbf6c680e45f93f7cecb40267f119d588c43817323be3211e287b4c4da78",
+      "sha256": "f367126a6b8908488f0dcf35e89032bee1e1269c905557411ebe59b5228e50ad",
       "mode": 420
     },
     {
       "path": "nesting-source-oracles.md",
       "bytes": 26450,
-      "sha256": "9533fb0f4cf4556e74e5343aea3110fdfd3e3c017fd59b05222de00d7ae6857e",
+      "sha256": "97107562124d85b4fb66b8b5dc7b056d3c9bf9817f20b0f2b7459261edcc9cb9",
       "mode": 420
     },
     {
@@ -119,7 +119,7 @@
     {
       "path": "source-pins.json",
       "bytes": 4552,
-      "sha256": "214ef6764fd4903578c2710df9a3b8f59f1478b5815ed848cada624421c08fef",
+      "sha256": "76d6eb3fe0d02fdd09c5886ba92b166d8ab6d54fa7b51ce687dafda960cc12b0",
       "mode": 420
     },
     {
@@ -517,7 +517,7 @@
     {
       "path": "contracts/selection/v1/bookmark-oracles.json",
       "bytes": 163108,
-      "sha256": "29581e091cb38d9687cca5f53cb3df31061543c28552059bc24faf6fa6272b26",
+      "sha256": "f514d888127f7874f7b4c3109a81301aa530d0d46fc60cf3d9c02c73aca23b2f",
       "mode": 420
     },
     {
@@ -553,7 +553,7 @@
     {
       "path": "contracts/selection/v1/manifest.json",
       "bytes": 4291,
-      "sha256": "2b29825b2ff02b4088ae684df1d2544a6be73e6e8848a0d358cc49ba5dc24b61",
+      "sha256": "27d3e846d1f1f89920cbbb0f70fe21cedf843b19b87cfb2c7cf418e243a4602b",
       "mode": 420
     },
     {
@@ -781,7 +781,7 @@
     {
       "path": "contracts/composition/v1/manifest.json",
       "bytes": 6901,
-      "sha256": "ee3dba0cf6176a469522b296e3ce7ec96f5cb216d97b3cca28fc4e700e6aee96",
+      "sha256": "ce5aace6d0eac14e448fbcf05e828ce7eec2b6aa76b92c034796f3bd9e995e55",
       "mode": 420
     },
     {
@@ -793,7 +793,7 @@
     {
       "path": "contracts/composition/v1/native-oracles.json",
       "bytes": 847545,
-      "sha256": "8f1258efb9cc8cfd4a2b90b2226be8404f52769447029daf680b8a4b18d3d9ed",
+      "sha256": "c048de09d29c3490aac6149c3c9316d38aebe1de98501c1dac44e41c8ca65a03",
       "mode": 420
     },
     {
@@ -805,7 +805,7 @@
     {
       "path": "contracts/composition/v1/source-reference.json",
       "bytes": 9793,
-      "sha256": "7159c1363b137bfcca2904dcbf786e101b35d68729ee287de63c6bc3d6015271",
+      "sha256": "e02fcbf43004a95881f6745e459bd768a9d9d3aff344f16523b36127861e0743",
       "mode": 420
     },
     {

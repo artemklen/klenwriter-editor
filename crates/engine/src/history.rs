@@ -208,6 +208,9 @@ pub(crate) struct HistoryUnit {
     pub(crate) before: HistoryBoundary,
     pub(crate) after: HistoryBoundary,
     group: Option<OpenGroup>,
+    /// A replace batch may hold more members than a typing burst. Sealing the
+    /// open group does not lower this allowance, so undo still replays it.
+    wide: bool,
 }
 
 impl HistoryUnit {
@@ -306,6 +309,7 @@ impl HistoryStore {
             before: change.before,
             after: change.after,
             group,
+            wide: matches!(hint, HistoryHint::Group { .. }),
         };
         check_unit(&new, limits, work)?;
         let append = self.redo.is_empty()
@@ -335,6 +339,7 @@ impl HistoryStore {
                 last.members = members;
                 last.after = new.after;
                 last.group = new.group;
+                last.wide = last.wide || new.wide;
             } else {
                 last.group = None;
                 store.undo.push(new);
@@ -542,6 +547,7 @@ fn combined_fits(
         before: last.before.clone(),
         after: new.after.clone(),
         group: new.group.clone(),
+        wide: last.wide || new.wide,
     };
     match check_unit(&combined, limits, work) {
         Ok(()) => Ok(true),
@@ -572,7 +578,11 @@ fn check_unit(
 ) -> Result<(), HistoryError> {
     check_bound(
         "history_members",
-        limits.members_per_unit,
+        if unit.wide {
+            GROUP_MEMBER_CAP
+        } else {
+            limits.members_per_unit
+        },
         unit.members.len(),
     )?;
     let mut maps = 0usize;
@@ -1223,6 +1233,48 @@ mod tests {
     }
 
     #[test]
+    fn replace_batch_keeps_one_undo_past_the_typing_member_cap() {
+        let mut fixture = Fixture::new();
+        let mut store = HistoryStore::default();
+        let mut maps = vec![];
+        let hint = HistoryHint::Typing {
+            token: GROUP_TOKEN_BIT | 1,
+            class: TypingClass::Insert,
+        };
+        for _ in 0..33 {
+            record(
+                &mut store,
+                &mut fixture,
+                &mut maps,
+                hint,
+                HistoryLimits::default(),
+            );
+            assert!(store.plan_barrier(&mut work()).unwrap().is_none());
+        }
+        assert_eq!(store.summary().undo_units, 1);
+        assert_eq!(store.undo[0].members.len(), 33);
+        replay(
+            &mut store,
+            &mut fixture,
+            &mut maps,
+            HistoryDirection::Undo,
+            HistoryLimits::default(),
+        );
+        assert_eq!(fixture.tree.node(fixture.leaf).unwrap().text(), Some(""));
+        replay(
+            &mut store,
+            &mut fixture,
+            &mut maps,
+            HistoryDirection::Redo,
+            HistoryLimits::default(),
+        );
+        assert_eq!(
+            fixture.tree.node(fixture.leaf).unwrap().text(),
+            Some("a".repeat(33).as_str())
+        );
+    }
+
+    #[test]
     fn exact_context_token_direction_and_barriers_separate_groups() {
         let mut fixture = Fixture::new();
         let mut store = HistoryStore::default();
@@ -1643,6 +1695,7 @@ mod tests {
                 stored_marks: None,
             },
             group: None,
+            wide: false,
         };
         // Retained payload and stage-only work fit; preparing its final sparse
         // patch would exceed the same draft copy budget without the new guard.

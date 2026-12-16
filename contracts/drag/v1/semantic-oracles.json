@@ -41,7 +41,7 @@
     {
       "path": "contracts/ui/v1/nesting-oracles.json",
       "bytes": 88937,
-      "sha256": "9fd6cbf6c680e45f93f7cecb40267f119d588c43817323be3211e287b4c4da78",
+      "sha256": "f367126a6b8908488f0dcf35e89032bee1e1269c905557411ebe59b5228e50ad",
       "case_ids": [
         "N01",
         "N02",

@@ -80,8 +80,8 @@
     },
     {
       "path": "crates/engine/src/history.rs",
-      "bytes": 58698,
-      "sha256": "a5ffb95604873cd45fbd8d2fdc8ae36567313e4bd2749851178aac3aeb950d9d"
+      "bytes": 60423,
+      "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36"
     },
     {
       "path": "crates/kwdj/src/edit_normalize.rs",

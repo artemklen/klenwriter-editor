@@ -8,7 +8,7 @@
   "authority": {
     "path": "contracts/accessibility/v1/checklist.json",
     "bytes": 70109,
-    "sha256": "697337a53ea973787e5b4dd56ddea341884193311ac3980da5cc3c5a696744dc",
+    "sha256": "7ac28b81d228f2cac74fe8c7032f5eac9f25350a162da0799a4f1938238db8cf",
     "pointer": "#/integratedKeyboardChain"
   },
   "limits": {
@@ -793,7 +793,7 @@
     "sourcePin": {
       "path": "contracts/accessibility/v1/macos-keyboard-authoring-erratum-001.json",
       "bytes": 1669,
-      "sha256": "a9f146b3448b4c156f8d8e379cc769b6002c64861c76d306cdcb5f4c05cd4ad0"
+      "sha256": "361d7174790591667d73030248a5b38f336d09e5a4096b98122174fcda1ef256"
     },
     "resolvedDarwinEditingKeys": {
       "lineStart": "Meta+ArrowLeft",

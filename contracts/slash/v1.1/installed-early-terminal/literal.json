@@ -4,7 +4,7 @@
   "sourceHead": "ff6614603e58d03afb7bbc99c1f8c49ac75866ac",
   "sources": {
     "contracts/composition/v1/native-oracles.json": {
-      "sha256": "8f1258efb9cc8cfd4a2b90b2226be8404f52769447029daf680b8a4b18d3d9ed",
+      "sha256": "c048de09d29c3490aac6149c3c9316d38aebe1de98501c1dac44e41c8ca65a03",
       "cases": [
         "P18-forward",
         "P19-forward"

@@ -3,7 +3,7 @@
 Additive source-authored expectations before floating-toolbar implementation.
 Existing UI/evidence are historical, not proof of this extension. Root freezes
 these files before code. Base: v1 manifest SHA256
-`14508e1e2b26e1fd090776233b00c0dd4d4fdcdba3042e6c9b46306db6ff3f06`;
+`7a70f5797aec17fde0bd3d8e7c9412c8f30f5a5b1962a65490501cb76586d649`;
 all v1 bytes/native literals remain unchanged. Original scope requires floating
 toolbar; v1 ui-behavior:85 permits conditional fallback, while placement-decisions:5
 puts specifically global Add below the document. No API/command/profile changes.

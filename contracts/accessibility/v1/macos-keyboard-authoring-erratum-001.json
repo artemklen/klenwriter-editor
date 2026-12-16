@@ -6,7 +6,7 @@
   "acceptedChecklist": {
     "path": "contracts/accessibility/v1/checklist.json",
     "bytes": 70109,
-    "sha256": "697337a53ea973787e5b4dd56ddea341884193311ac3980da5cc3c5a696744dc"
+    "sha256": "7ac28b81d228f2cac74fe8c7032f5eac9f25350a162da0799a4f1938238db8cf"
   },
   "basis": {
     "primarySource": "https://support.apple.com/en-us/102650",
