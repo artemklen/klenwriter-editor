@@ -91,7 +91,6 @@ projected prefix eviction без расширения allocation. Его фак�
 
 Hard ceilings: 64 transitions, 64 undo+redo units, 32 members/unit,
 4096 saved forward+reverse map steps/unit, 16 MiB/unit, 32 MiB aggregate.
-Явный hint `{ "kind": "group", "token" }` складывает следующие команды с тем же token в одну undo-единицу и не рвётся сменой выделения. Для него потолок members — 1024. Обычные правки и typing остаются на 32.
 Host только ужесточает `HistoryLimits` и обычные TransactionLimits. Один WorkMeter
 покрывает целый replay всех members, validation, typing и retention. Дополнительный
 `replay_work` ограничивает известную сумму staging work до admission/coalescing;
