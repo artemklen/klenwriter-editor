@@ -152,7 +152,7 @@
     {
       "path": "native-oracles.json",
       "bytes": 847545,
-      "sha256": "ac17ce35d4dd94f397782ce89fc0567404b3305da1c63a9277309b8c2e16df6c"
+      "sha256": "c048de09d29c3490aac6149c3c9316d38aebe1de98501c1dac44e41c8ca65a03"
     },
     {
       "path": "public-api-additions.ts",
@@ -162,7 +162,7 @@
     {
       "path": "source-reference.json",
       "bytes": 9793,
-      "sha256": "1c63c6887aaacce4e66c672c6a218c07d57ec257d55fe28d34e28b75e8c51e5e"
+      "sha256": "e02fcbf43004a95881f6745e459bd768a9d9d3aff344f16523b36127861e0743"
     },
     {
       "path": "state-machine.md",
@@ -201,7 +201,7 @@
     {
       "path": "contracts/selection/v1/manifest.json",
       "bytes": 4291,
-      "sha256": "8d8dd36a6c0b8f918a5eb0819aa6bb9d5545b170c5e90e8cd9a9dd14dd9a6d70"
+      "sha256": "27d3e846d1f1f89920cbbb0f70fe21cedf843b19b87cfb2c7cf418e243a4602b"
     }
   ],
   "publicApiAddition": "public-api-additions.ts",

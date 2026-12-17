@@ -174,9 +174,9 @@
     {
       "repositoryPath": "crates/engine/src/history.rs",
       "scope": "104-123 typed codes; 250-300 isolated record; 324-355 replay; 364-376 sealed/empty barrier",
-      "bytes": 56430,
-      "sha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d",
-      "gitBlobSha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d",
+      "bytes": 60423,
+      "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36",
+      "gitBlobSha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36",
       "matchesGit69": true
     },
     {

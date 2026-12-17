@@ -68,12 +68,12 @@
     {
       "path": "contracts/selection/v1/manifest.json",
       "bytes": 4291,
-      "sha256": "8d8dd36a6c0b8f918a5eb0819aa6bb9d5545b170c5e90e8cd9a9dd14dd9a6d70"
+      "sha256": "27d3e846d1f1f89920cbbb0f70fe21cedf843b19b87cfb2c7cf418e243a4602b"
     },
     {
       "path": "contracts/selection/v1/bookmark-oracles.json",
       "bytes": 163108,
-      "sha256": "463202fe299534573344bfe2bef2c42b5b2190bae6d9a137673e4d92162ab434"
+      "sha256": "f514d888127f7874f7b4c3109a81301aa530d0d46fc60cf3d9c02c73aca23b2f"
     },
     {
       "path": "contracts/history/v1/manifest.json",
@@ -101,8 +101,8 @@
     {
       "path": "crates/engine/src/history.rs",
       "base": "ff2bd3103eba9b47cd2a06098d1506d9a054a589",
-      "bytes": 56430,
-      "sha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d"
+      "bytes": 60423,
+      "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36"
     }
   ]
 }

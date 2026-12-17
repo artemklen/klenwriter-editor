@@ -29,7 +29,7 @@
     {
       "path": "contracts/selection/v1/manifest.json",
       "bytes": 4291,
-      "sha256": "8d8dd36a6c0b8f918a5eb0819aa6bb9d5545b170c5e90e8cd9a9dd14dd9a6d70"
+      "sha256": "27d3e846d1f1f89920cbbb0f70fe21cedf843b19b87cfb2c7cf418e243a4602b"
     },
     {
       "path": "contracts/selection/v1/unicode-oracles.json",
@@ -39,7 +39,7 @@
     {
       "path": "contracts/selection/v1/bookmark-oracles.json",
       "bytes": 163108,
-      "sha256": "463202fe299534573344bfe2bef2c42b5b2190bae6d9a137673e4d92162ab434"
+      "sha256": "f514d888127f7874f7b4c3109a81301aa530d0d46fc60cf3d9c02c73aca23b2f"
     },
     {
       "path": "contracts/selection/errata/001-empty-unicode-input.md",

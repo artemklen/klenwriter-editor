@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-import type { MountedEditor } from '@klenwriter/editor-dom';
+import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
+import { createCommand } from '@klenwriter/editor-sdk';
+import type { HistoryHintDto, SelectionDto } from '@klenwriter/editor-sdk';
 import type { UiLocale } from './types.js';
 import {
   collectFindSegments, findCaseLabel, findCloseLabel, findMatches, findNextLabel, findOpenLabel,
-  findPlaceholder, findPreviousLabel, findQueryLabel, formatFindStatus,
+  findPlaceholder, findPreviousLabel, findQueryLabel, findReplaceAllLabel, findReplaceBlockedLabel,
+  findReplaceLabel, findReplaceOneLabel, findReplacePlaceholder, findSpanProtected, formatFindStatus,
+  formatReplaceResult, replacementKeepsQuery,
 } from './find.js';
-import type { FindMatch, FindSegment, FindSourceNode } from './find.js';
+import type { FindMatch, FindSegment, FindSourceNode, FindSpan } from './find.js';
 
 const BLOCK = new Set([
   'ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
@@ -129,7 +133,7 @@ export interface FindOwnerOptions {
   readonly prefix: string;
 }
 
-/** Host opt-in find chrome. It reads the document and never submits a change. */
+/** Host opt-in find chrome. Replace writes through the existing insert-text command. */
 export class FindOwner {
   #editor: MountedEditor;
   #editorElement: HTMLElement;
@@ -145,14 +149,24 @@ export class FindOwner {
   #case: HTMLButtonElement;
   #close: HTMLButtonElement;
   #label: HTMLSpanElement;
+  #replaceLabel: HTMLSpanElement;
+  #replacement: HTMLInputElement;
+  #replaceOne: HTMLButtonElement;
+  #replaceAll: HTMLButtonElement;
+  #result: HTMLParagraphElement;
   #open = false;
   #query = '';
   #caseSensitive = false;
   #revision = '';
   #segments: readonly FindSegment[] = [];
   #matches: readonly FindMatch[] = [];
+  #marks = new Map<string, readonly string[]>();
   #index = 0;
   #unavailable = false;
+  #replacementText = '';
+  #applying = false;
+  #advance = false;
+  #groupToken = 0;
   #removals: (() => void)[] = [];
   #sheet: CSSStyleSheet | null = null;
   #matchName: string;
@@ -207,8 +221,31 @@ export class FindOwner {
     this.#case.dataset.editorUiFindCase = '';
     this.#close = button(this.#document, 'kw-ui-find-button');
     this.#close.dataset.editorUiFindClose = '';
+    const replaceField = this.#document.createElement('label');
+    replaceField.className = 'kw-ui-find-field';
+    this.#replaceLabel = this.#document.createElement('span');
+    this.#replaceLabel.className = 'kw-ui-find-label';
+    this.#replacement = this.#document.createElement('input');
+    this.#replacement.type = 'text';
+    this.#replacement.autocomplete = 'off';
+    this.#replacement.spellcheck = false;
+    this.#replacement.dataset.editorUiFindReplace = '';
+    this.#replaceOne = button(this.#document, 'kw-ui-find-button');
+    this.#replaceOne.dataset.editorUiFindReplaceOne = '';
+    this.#replaceAll = button(this.#document, 'kw-ui-find-button');
+    this.#replaceAll.dataset.editorUiFindReplaceAll = '';
+    this.#result = this.#document.createElement('p');
+    this.#result.className = 'kw-ui-find-result';
+    this.#result.dataset.editorUiFindResult = '';
+    this.#result.setAttribute('role', 'status');
+    this.#result.setAttribute('aria-live', 'polite');
+    this.#result.setAttribute('aria-atomic', 'true');
     field.append(this.#label, this.#input);
-    this.#bar.append(field, this.#count, this.#previous, this.#next, this.#case, this.#close);
+    replaceField.append(this.#replaceLabel, this.#replacement);
+    this.#bar.append(
+      field, this.#count, replaceField, this.#replaceOne, this.#replaceAll, this.#result,
+      this.#previous, this.#next, this.#case, this.#close,
+    );
     this.#root.append(this.#openButton, this.#bar);
     options.entry.append(this.#root);
     this.#listen(this.#openButton, 'click', () => this.open());
@@ -221,8 +258,24 @@ export class FindOwner {
     });
     this.#listen(this.#input, 'input', () => {
       this.#query = this.#input.value;
+      if (!this.#editBlock()) this.#result.textContent = '';
       this.#rematch(true);
     });
+    this.#listen(this.#replacement, 'input', () => {
+      this.#replacementText = this.#replacement.value;
+    });
+    this.#listen(this.#replacement, 'keydown', event => {
+      const key = event as KeyboardEvent;
+      if (key.key !== 'Enter' || key.shiftKey || key.altKey || key.ctrlKey || key.metaKey || key.isComposing) return;
+      key.preventDefault();
+      key.stopPropagation();
+      void this.#applyReplace(false);
+    });
+    this.#listen(this.#replaceOne, 'click', () => { void this.#applyReplace(false); });
+    this.#listen(this.#replaceAll, 'click', () => { void this.#applyReplace(true); });
+    const mode = new MutationObserver(() => this.#renderStatus());
+    mode.observe(this.#editorElement, { attributes: true, attributeFilter: ['contenteditable', 'aria-readonly', 'aria-disabled'] });
+    this.#removals.push(() => mode.disconnect());
     this.#listen(this.#root, 'keydown', event => this.#barKey(event as KeyboardEvent));
     this.#listen(this.#editorElement, 'keydown', event => this.#editorKey(event as KeyboardEvent));
     this.#labels();
@@ -261,6 +314,7 @@ export class FindOwner {
     this.#openButton.hidden = true;
     this.#root.dataset.open = 'true';
     this.sync();
+    this.#renderStatus();
     this.#paint(true);
     this.#input.focus();
     this.#input.select();
@@ -306,6 +360,10 @@ export class FindOwner {
     this.#previous.textContent = findPreviousLabel(locale);
     this.#next.textContent = findNextLabel(locale);
     this.#close.textContent = findCloseLabel(locale);
+    this.#replaceLabel.textContent = findReplaceLabel(locale);
+    this.#replacement.placeholder = findReplacePlaceholder(locale);
+    this.#replaceOne.textContent = findReplaceOneLabel(locale);
+    this.#replaceAll.textContent = findReplaceAllLabel(locale);
     this.#case.textContent = findCaseLabel(locale, this.#caseSensitive);
     this.#case.setAttribute('aria-pressed', String(this.#caseSensitive));
     this.#root.dataset.case = this.#caseSensitive ? 'match' : 'ignore';
@@ -317,6 +375,7 @@ export class FindOwner {
     const state = reply.value.state;
     if (state.stamp.revision !== revision) return null;
     const nodes = new Map<string, FindSourceNode>();
+    const marks = new Map<string, readonly string[]>();
     const pending = [state.root];
     while (pending.length) {
       if (nodes.size > 20000) return null;
@@ -326,9 +385,11 @@ export class FindOwner {
       if (response.status !== 'ok' || response.value.kind !== 'node') return null;
       const node = response.value.node;
       nodes.set(id, { id, primitive: node.primitive, text: node.text, children: node.children });
+      marks.set(id, node.marks.map(mark => mark.type_id));
       for (let index = node.children.length - 1; index >= 0; index--) pending.push(node.children[index]!);
     }
     if (this.#editor.capture()?.revision !== revision) return null;
+    this.#marks = marks;
     return collectFindSegments(state.root, nodes);
   }
 
@@ -336,6 +397,7 @@ export class FindOwner {
     this.#unavailable = true;
     this.#segments = [];
     this.#matches = [];
+    this.#marks = new Map();
     this.#index = 0;
     this.#revision = '';
     this.#renderStatus();
@@ -346,7 +408,12 @@ export class FindOwner {
     if (this.#unavailable) { this.#renderStatus(); return; }
     const previous = this.#index;
     this.#matches = findMatches(this.#segments, this.#query, this.#caseSensitive);
-    this.#index = !this.#matches.length ? 0 : reset ? 0 : Math.min(previous, this.#matches.length - 1);
+    if (this.#advance) {
+      this.#advance = false;
+      this.#index = !this.#matches.length ? 0 : previous >= this.#matches.length ? 0 : previous;
+    } else {
+      this.#index = !this.#matches.length ? 0 : reset ? 0 : Math.min(previous, this.#matches.length - 1);
+    }
     this.#labels();
     this.#renderStatus();
     this.#paint(true);
@@ -359,9 +426,15 @@ export class FindOwner {
     this.#root.dataset.count = String(count);
     this.#root.dataset.index = count ? String(this.#index + 1) : '0';
     this.#root.dataset.state = this.#unavailable ? 'unavailable' : !this.#query ? 'idle' : count ? 'matches' : 'none';
-    const enabled = this.#open && count > 0;
+    const block = this.#editBlock();
+    const enabled = this.#open && count > 0 && !this.#applying;
     this.#previous.disabled = !enabled;
     this.#next.disabled = !enabled;
+    this.#replaceOne.disabled = !enabled || !!block;
+    this.#replaceAll.disabled = !enabled || !!block;
+    this.#replacement.disabled = !this.#open || !!block || this.#applying;
+    if (block) this.#result.textContent = findReplaceBlockedLabel(this.#locale, block);
+    this.#root.dataset.replace = block ?? (enabled ? 'ready' : 'idle');
   }
 
   #step(delta: number): void {
@@ -371,8 +444,145 @@ export class FindOwner {
     this.#paint(true);
   }
 
+  #editBlock(): 'readonly' | 'disabled' | null {
+    if (this.#editorElement.getAttribute('aria-disabled') === 'true') return 'disabled';
+    if (this.#editorElement.getAttribute('contenteditable') !== 'true' || this.#editorElement.getAttribute('aria-readonly') === 'true') {
+      return 'readonly';
+    }
+    return null;
+  }
+
+  #historyChord(event: KeyboardEvent): boolean {
+    return (event.key === 'z' || event.key === 'Z') && (event.ctrlKey || event.metaKey) && event.ctrlKey !== event.metaKey
+      && !event.altKey && !event.isComposing;
+  }
+
+  async #history(direction: 'undo' | 'redo'): Promise<void> {
+    const stamp = this.#editor.capture();
+    if (!stamp || this.#applying) return;
+    await settle(this.#editor.submit({ kind: 'history', stamp, direction }));
+  }
+
+  #protected(match: FindMatch): boolean {
+    return findSpanProtected(match.spans.map(span => this.#marks.get(span.node) ?? []));
+  }
+
+  async #applyReplace(all: boolean): Promise<void> {
+    if (this.#destroyed || this.#applying || !this.#open || !this.#query || !this.#matches.length) return;
+    const block = this.#editBlock();
+    if (block) {
+      this.#result.textContent = findReplaceBlockedLabel(this.#locale, block);
+      this.#renderStatus();
+      return;
+    }
+    const text = this.#replacementText;
+    const initial = this.#matches.map(match => ({
+      spans: match.spans.map(span => ({ node: span.node, from: span.from, to: span.to })),
+      protected: this.#protected(match),
+    }));
+    const chosen = all ? initial : initial.filter((_, index) => index === this.#index);
+    const editable = chosen.filter(row => row.spans.length && !row.protected);
+    let skipped = chosen.length - editable.length;
+    if (!editable.length) {
+      this.#result.textContent = formatReplaceResult(this.#locale, 0, skipped);
+      return;
+    }
+    this.#applying = true;
+    this.#renderStatus();
+    // Bit 63 of a typing-insert token asks the engine to keep one undo unit
+    // across the selections between matches. Ordinary typing tokens stay small.
+    const hint: HistoryHintDto = editable.length > 1
+      ? { kind: 'typing', class: 'insert', token: (9223372036854775808n + BigInt(++this.#groupToken)).toString() }
+      : { kind: 'isolated' };
+    let replaced = 0;
+    let failed = false;
+    try {
+      if (replacementKeepsQuery(this.#query, text, this.#caseSensitive)) {
+        const outcome = await this.#replaceSnapshot(editable.map(row => row.spans), text, hint);
+        replaced = outcome.replaced;
+        skipped += outcome.skipped;
+        failed = outcome.failed;
+      } else {
+        const budget = editable.length;
+        const banned = new Set<string>();
+        for (let step = 0; step < budget && !failed; step++) {
+          const pending = this.#matches.filter(match => match.spans.length && !this.#protected(match) && !banned.has(spanKey(match.spans)));
+          const target = all ? pending[pending.length - 1] : pending.find(match => spanKey(match.spans) === spanKey(editable[0]!.spans)) ?? pending[0];
+          if (!target) break;
+          if (!all) this.#advance = true;
+          const outcome = await this.#replaceSpans(target.spans, text, hint);
+          if (outcome === 'replaced') {
+            replaced += 1;
+            this.sync();
+          } else if (outcome === 'skipped') {
+            skipped += 1;
+            banned.add(spanKey(target.spans));
+          } else failed = true;
+          if (!all) break;
+        }
+      }
+      if (!failed && all) this.#index = 0;
+      this.#result.textContent = formatReplaceResult(this.#locale, replaced, skipped);
+      this.#renderStatus();
+      this.#paint(true);
+    } finally {
+      this.#applying = false;
+      this.#renderStatus();
+    }
+  }
+
+  async #replaceSnapshot(rows: readonly (readonly FindSpan[])[], text: string, hint: HistoryHintDto): Promise<{ replaced: number; skipped: number; failed: boolean }> {
+    let replaced = 0;
+    let skipped = 0;
+    for (let index = rows.length - 1; index >= 0; index--) {
+      if (index === rows.length - 1 && rows.length === 1) this.#advance = true;
+      const outcome = await this.#replaceSpans(rows[index]!, text, hint);
+      if (outcome === 'replaced') {
+        replaced += 1;
+        this.sync();
+      }
+      else if (outcome === 'skipped') skipped += 1;
+      else return { replaced, skipped, failed: true };
+    }
+    return { replaced, skipped, failed: false };
+  }
+
+  async #replaceSpans(spans: readonly FindSpan[], text: string, hint: HistoryHintDto): Promise<'replaced' | 'skipped' | 'failed'> {
+    const selection = selectionFor(spans);
+    if (!selection) return 'failed';
+    const moved = await this.#select(selection);
+    if (moved !== 'ok') return moved === 'fatal' ? 'failed' : 'skipped';
+    const command = createCommand('org.klenwriter.kwdj/command/insert-text', { kind: 'insert_text', text });
+    const stamp = this.#editor.capture();
+    if (!stamp) return 'failed';
+    const query = this.#editor.query({ kind: 'query_command', stamp, command });
+    if (query.status !== 'ok' || query.value.kind !== 'availability' || !query.value.available) {
+      return query.status === 'fatal' ? 'failed' : 'skipped';
+    }
+    const current = this.#editor.capture();
+    if (!current) return 'failed';
+    const submitted = await settle(this.#editor.submit({ kind: 'command', stamp: current, command, history_hint: hint }));
+    if (!submitted || submitted.status === 'fatal') return 'failed';
+    if (submitted.status !== 'ok' || submitted.value.kind !== 'mutation') return 'skipped';
+    return 'replaced';
+  }
+
+  async #select(selection: SelectionDto): Promise<'ok' | 'skipped' | 'fatal'> {
+    const stamp = this.#editor.capture();
+    if (!stamp) return 'fatal';
+    const submitted = await settle(this.#editor.submit({ kind: 'set_selection', stamp, selection }));
+    if (!submitted || submitted.status === 'fatal') return 'fatal';
+    return submitted.status === 'ok' ? 'ok' : 'skipped';
+  }
+
   #barKey(event: KeyboardEvent): void {
     if (this.#destroyed) return;
+    if (this.#historyChord(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      void this.#history(event.shiftKey ? 'redo' : 'undo');
+      return;
+    }
     if (chord(event)) {
       event.preventDefault();
       event.stopPropagation();
@@ -500,4 +710,22 @@ export class FindOwner {
     if (!this.#editorElement.contains(range.startContainer)) return;
     reveal(range, this.#editorElement);
   }
+}
+
+function spanKey(spans: readonly FindSpan[]): string {
+  return spans.map(span => `${span.node}:${span.from}:${span.to}`).join('|');
+}
+
+function selectionFor(spans: readonly FindSpan[]): SelectionDto | null {
+  const first = spans[0];
+  const last = spans[spans.length - 1];
+  if (!first || !last) return null;
+  const point = (node: string, offset: number) => ({ kind: 'text' as const, node, offset, affinity: 'after' as const });
+  return { anchor: point(first.node, first.from), focus: point(last.node, last.to) };
+}
+
+async function settle(submission: MountedSubmission) {
+  if (submission.status === 'queued') return submission.completion;
+  if (submission.status === 'completed') return submission.response;
+  return null;
 }

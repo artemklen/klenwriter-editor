@@ -84,6 +84,15 @@ test.beforeEach(async ({ page }) => {
         nextLabel: root.querySelector('[data-editor-ui-find-next]')?.textContent ?? '',
         caseLabel: caseButton?.textContent ?? '',
         pressed: caseButton?.getAttribute('aria-pressed') ?? null,
+        replaceLabel: root.querySelector('[data-editor-ui-find-replace]')?.labels?.[0]?.textContent ?? '',
+        replacePlaceholder: root.querySelector('[data-editor-ui-find-replace]')?.placeholder ?? '',
+        replaceOneLabel: root.querySelector('[data-editor-ui-find-replace-one]')?.textContent ?? '',
+        replaceAllLabel: root.querySelector('[data-editor-ui-find-replace-all]')?.textContent ?? '',
+        replaceDisabled: root.querySelector('[data-editor-ui-find-replace-one]')?.disabled ?? null,
+        replaceAllDisabled: root.querySelector('[data-editor-ui-find-replace-all]')?.disabled ?? null,
+        replaceInputDisabled: root.querySelector('[data-editor-ui-find-replace]')?.disabled ?? null,
+        resultText: root.querySelector('[data-editor-ui-find-result]')?.textContent ?? '',
+        resultLive: root.querySelector('[data-editor-ui-find-result]')?.getAttribute('aria-live') ?? null,
         barHidden: bar ? bar.hidden : null,
         position: style.position,
         color: style.color,
@@ -126,8 +135,8 @@ test.beforeEach(async ({ page }) => {
         document.querySelector('#ui-mounts').append(wrapper);
         const options = {
           abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
-          admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
-          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+          admission: 'validate',           access: config.access ?? 'editable', registry_json: packet.kwdjRegistryJson,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: config.references ?? [] }, limits: null }),
         };
         const editor = dom.mountEditor({
           element,
@@ -220,6 +229,38 @@ test.beforeEach(async ({ page }) => {
           kind: 'command', stamp: record.editor.capture(), command: kwdj.kwdjCommand(intent), history_hint: { kind: 'isolated' },
         }));
         if (response.status !== 'ok') throw Error(`command ${JSON.stringify(response)}`);
+      },
+      setMode(id, mode) {
+        const record = mounts.get(id);
+        const result = record.editor.setInteractionMode(mode);
+        if (result.status !== 'updated') throw Error(`mode ${JSON.stringify(result)}`);
+        return result.mode;
+      },
+      async selectRange(id, from, to) {
+        const record = mounts.get(id);
+        const current = stateOf(record.editor);
+        const read = (node) => {
+          const response = record.editor.read({ kind: 'node', stamp: current.stamp, node });
+          if (response.status !== 'ok' || response.value.kind !== 'node') throw Error('node');
+          return response.value.node;
+        };
+        const walk = (node) => {
+          const view = read(node);
+          if (typeof view.text === 'string' && view.text.length) return view;
+          for (const child of view.children) {
+            const found = walk(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        const leaf = walk(current.root);
+        if (!leaf) throw Error('no text');
+        const point = (offset) => ({ kind: 'text', node: leaf.id, offset, affinity: 'after' });
+        const selected = await settle(record.editor.submit({
+          kind: 'set_selection', stamp: record.editor.capture(),
+          selection: { anchor: point(from), focus: point(to) },
+        }));
+        if (selected.status !== 'ok') throw Error(`selection ${JSON.stringify(selected)}`);
       },
       async history(id, direction) {
         const record = mounts.get(id);
@@ -334,8 +375,12 @@ test.beforeEach(async ({ page }) => {
           return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         };
         const inputBackground = style.backgroundColor === 'rgba(0, 0, 0, 0)' ? rootStyle.backgroundColor : style.backgroundColor;
+        const replaceInput = root.querySelector('[data-editor-ui-find-replace]');
+        const replaceStyle = replaceInput ? getComputedStyle(replaceInput) : style;
+        const replaceBackground = replaceStyle.backgroundColor === 'rgba(0, 0, 0, 0)' ? rootStyle.backgroundColor : replaceStyle.backgroundColor;
         return {
           input: contrast(style.color, inputBackground),
+          replace: contrast(replaceStyle.color, replaceBackground),
           match: contrast(root.style.getPropertyValue('--kw-find-match-ink'), root.style.getPropertyValue('--kw-find-match')),
           current: contrast(root.style.getPropertyValue('--kw-find-current-ink'), root.style.getPropertyValue('--kw-find-current')),
         };
@@ -582,6 +627,207 @@ test('OSR-333 find does not cover the match or the block panel at 390px', async 
   expect(boxes.menuOpen).toBe(true);
   expect(boxes.menuHit).toBe(false);
   expect(boxes.wordInside).toBe(true);
+});
+
+function leaves(canonical) {
+  const doc = JSON.parse(canonical);
+  const out = [];
+  const walk = (node) => {
+    if (typeof node.text === 'string') {
+      out.push({
+        text: node.text,
+        marks: (node.marks ?? []).map((mark) => ({
+          type: mark.type,
+          href: mark.attrs?.href ?? null,
+          entity: mark.attrs?.reference_entity_id ?? null,
+        })),
+      });
+    }
+    for (const child of node.content ?? []) walk(child);
+  };
+  for (const child of doc.content ?? []) walk(child);
+  return out;
+}
+
+test('OSR-334 replace the current match and leave the others', async ({ page }) => {
+  const opened = await mount(page, prose([paragraph('кот кот кот')]), { locale: 'ru' });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('кот');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).fill('пёс');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).press('Enter');
+  await frames(page);
+  const replaced = await call(page, 'read', opened.id);
+  expect(leaves(replaced.canonical).map((leaf) => leaf.text).join('')).toBe('пёс кот кот');
+  expect(replaced.find.count).toBe('2');
+  expect(replaced.find.index).toBe('1');
+  expect(replaced.find.resultText).toBe('Заменено 1');
+  expect(Number(replaced.history.undo_entries)).toBe(Number(opened.history.undo_entries) + 1);
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).press('Control+z');
+  await frames(page);
+  const undone = await call(page, 'read', opened.id);
+  expect(undone.canonical).toBe(opened.canonical);
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).press('Control+Shift+z');
+  await frames(page);
+  const redone = await call(page, 'read', opened.id);
+  expect(leaves(redone.canonical).map((leaf) => leaf.text).join('')).toBe('пёс кот кот');
+});
+
+test('OSR-334 replace all matches in one undo and redo', async ({ page }) => {
+  const source = prose([paragraph('кот один'), paragraph('кот два кот три')]);
+  const opened = await mount(page, source, { locale: 'ru' });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('кот');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).fill('пёс');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace-all]`).click();
+  await frames(page);
+  const replaced = await call(page, 'read', opened.id);
+  expect(leaves(replaced.canonical).map((leaf) => leaf.text)).toEqual(['пёс один', 'пёс два пёс три']);
+  expect(replaced.find.state).toBe('none');
+  expect(replaced.find.resultText).toBe('Заменено 3');
+  expect(Number(replaced.history.undo_entries)).toBe(Number(opened.history.undo_entries) + 1);
+  await call(page, 'history', opened.id, 'undo');
+  await frames(page);
+  const undone = await call(page, 'read', opened.id);
+  expect(undone.canonical).toBe(opened.canonical);
+  await call(page, 'history', opened.id, 'redo');
+  await frames(page);
+  const redone = await call(page, 'read', opened.id);
+  expect(redone.canonical).toBe(replaced.canonical);
+  const reopened = await mount(page, JSON.parse(replaced.canonical), { locale: 'ru' });
+  const again = await call(page, 'read', reopened.id);
+  expect(again.canonical).toBe(replaced.canonical);
+});
+
+test('OSR-334 replace keeps bold and link marks the way typing does', async ({ page }) => {
+  const bold = prose([paragraph([text('жирный', [{ type: 'strong' }])])]);
+  const opened = await mount(page, bold, { locale: 'ru' });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('жир');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).fill('тол');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace-one]`).click();
+  await frames(page);
+  const replaced = await call(page, 'read', opened.id);
+  expect(leaves(replaced.canonical)).toEqual([{ text: 'толный', marks: [{ type: 'strong', href: null, entity: null }] }]);
+  const typed = await mount(page, bold, { locale: 'ru' });
+  await call(page, 'selectRange', typed.id, 0, 3);
+  await call(page, 'command', typed.id, { kind: 'insert_text', text: 'тол' });
+  const byTyping = await call(page, 'read', typed.id);
+  expect(byTyping.canonical).toBe(replaced.canonical);
+
+  const linked = prose([paragraph([text('сайт', [{ type: 'link', attrs: { href: '/chapter' } }])])]);
+  const link = await mount(page, linked, { locale: 'en' });
+  await page.locator(`#${link.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${link.id} [data-editor-ui-find-input]`).fill('сайт');
+  await page.locator(`#${link.id} [data-editor-ui-find-replace]`).fill('дом');
+  await page.locator(`#${link.id} [data-editor-ui-find-replace-one]`).click();
+  await frames(page);
+  const linkResult = await call(page, 'read', link.id);
+  expect(leaves(linkResult.canonical)).toEqual([{ text: 'дом', marks: [{ type: 'link', href: '/chapter', entity: null }] }]);
+
+  const mixed = prose([paragraph([text('Кл'), text('ён', [{ type: 'strong' }])])]);
+  const across = await mount(page, mixed, { locale: 'ru' });
+  await page.locator(`#${across.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${across.id} [data-editor-ui-find-input]`).fill('клён');
+  await page.locator(`#${across.id} [data-editor-ui-find-replace]`).fill('дуб');
+  await page.locator(`#${across.id} [data-editor-ui-find-replace-one]`).click();
+  await frames(page);
+  const mixedResult = await call(page, 'read', across.id);
+  expect(leaves(mixedResult.canonical).map((leaf) => leaf.text).join('')).toBe('дуб');
+  expect(leaves(mixedResult.canonical).some((leaf) => leaf.marks.some((mark) => mark.type === 'strong'))).toBe(false);
+});
+
+test('OSR-334 an empty replacement deletes the match', async ({ page }) => {
+  const opened = await mount(page, prose([paragraph('кот кот')]), { locale: 'ru' });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('кот');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).fill('');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace-one]`).click();
+  await frames(page);
+  const replaced = await call(page, 'read', opened.id);
+  expect(leaves(replaced.canonical).map((leaf) => leaf.text).join('')).toBe(' кот');
+  expect(replaced.find.resultText).toBe('Заменено 1');
+  expect(replaced.find.count).toBe('1');
+});
+
+test('OSR-334 a reference link match is skipped and the document stays valid', async ({ page }) => {
+  const id = '550e8400-e29b-41d4-a716-446655440006';
+  const source = prose([
+    paragraph('кот рядом'),
+    paragraph([text('кот', [{ type: 'reference_link', attrs: { reference_entity_id: id } }])]),
+    paragraph('ещё кот'),
+  ]);
+  const opened = await mount(page, source, {
+    locale: 'ru',
+    references: [{ id, status: 'exists' }],
+  });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${opened.id} [data-editor-ui-find-input]`).fill('кот');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).fill('пёс');
+  await page.locator(`#${opened.id} [data-editor-ui-find-replace-all]`).click();
+  await frames(page);
+  const replaced = await call(page, 'read', opened.id);
+  expect(leaves(replaced.canonical)).toEqual([
+    { text: 'пёс рядом', marks: [] },
+    { text: 'кот', marks: [{ type: 'reference_link', href: null, entity: id }] },
+    { text: 'ещё пёс', marks: [] },
+  ]);
+  expect(replaced.find.resultText).toBe('Заменено 2. Пропущено 1');
+  expect(Number(replaced.history.undo_entries)).toBe(Number(opened.history.undo_entries) + 1);
+  const reopened = await mount(page, JSON.parse(replaced.canonical), {
+    locale: 'ru',
+    references: [{ id, status: 'exists' }],
+  });
+  expect((await call(page, 'read', reopened.id)).canonical).toBe(replaced.canonical);
+});
+
+test('OSR-334 read-only and disabled replace stay unavailable', async ({ page }) => {
+  const source = prose([paragraph('кот')]);
+  const readonly = await mount(page, source, { locale: 'ru', access: 'read_only' });
+  await page.locator(`#${readonly.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${readonly.id} [data-editor-ui-find-input]`).fill('кот');
+  await frames(page);
+  const locked = await call(page, 'read', readonly.id);
+  expect(locked.find.replaceDisabled).toBe(true);
+  expect(locked.find.replaceAllDisabled).toBe(true);
+  expect(locked.find.replaceInputDisabled).toBe(true);
+  expect(locked.find.resultText).toBe('Замена недоступна: только чтение');
+  expect(locked.canonical).toBe(readonly.canonical);
+
+  const disabled = await mount(page, source, { locale: 'en' });
+  await call(page, 'setMode', disabled.id, 'disabled');
+  await page.locator(`#${disabled.id} [data-editor-ui-find-open]`).click();
+  await page.locator(`#${disabled.id} [data-editor-ui-find-input]`).fill('кот');
+  await frames(page);
+  const off = await call(page, 'read', disabled.id);
+  expect(off.find.replaceDisabled).toBe(true);
+  expect(off.find.resultText).toBe('Replace is unavailable: editor is off');
+  expect(off.canonical).toBe(disabled.canonical);
+});
+
+test('OSR-334 replace controls are named in Russian and English, readable in both themes, and axe-clean', async ({ page }) => {
+  const opened = await mount(page, prose([paragraph('кот кот')]), { locale: 'ru' });
+  await page.locator(`#${opened.id} [data-editor-ui-find-open]`).click();
+  const replace = page.locator(`#${opened.id} [data-editor-ui-find-replace]`);
+  await replace.focus();
+  await expect(replace).toBeFocused();
+  const russian = await call(page, 'read', opened.id);
+  expect(russian.find.replaceLabel).toBe('Заменить на');
+  expect(russian.find.replacePlaceholder).toBe('Новый текст');
+  expect(russian.find.replaceOneLabel).toBe('Заменить');
+  expect(russian.find.replaceAllLabel).toBe('Заменить все');
+  expect(russian.find.resultLive).toBe('polite');
+  for (const name of ['light', 'dark']) {
+    const theme = await call(page, 'theme', opened.id, name);
+    expect(theme.replace, name).toBeGreaterThanOrEqual(4.5);
+  }
+  await call(page, 'setLocale', opened.id, 'en');
+  const english = await call(page, 'read', opened.id);
+  expect(english.find.replaceLabel).toBe('Replace with');
+  expect(english.find.replacePlaceholder).toBe('New text');
+  expect(english.find.replaceOneLabel).toBe('Replace');
+  expect(english.find.replaceAllLabel).toBe('Replace all');
+  const axe = await new AxeBuilder({ page }).include(`#${opened.id}`).withTags(selectedAxe.tags).analyze();
+  expect(axe.violations).toEqual([]);
 });
 
 test('OSR-333 a host without find keeps the previous interface and the browser find shortcut', async ({ page }) => {

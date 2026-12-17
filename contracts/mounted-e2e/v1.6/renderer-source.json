@@ -212,8 +212,8 @@
     },
     {
       "path": "packages/ui/dist/index.js",
-      "bytes": 742,
-      "sha256": "fc2f4ecaeff95479c7d35e8582222db5b5e0a6975c30ae7f24378263c148a1ac"
+      "bytes": 914,
+      "sha256": "af7f3e71e1897c84c9f61ec09fde7caa9cba92110655035e040dcc15071d1a80"
     },
     {
       "path": "packages/ui/dist/slash-list.js",
@@ -247,8 +247,8 @@
     },
     {
       "path": "packages/ui/dist/style.css",
-      "bytes": 9557,
-      "sha256": "3af11b83e623c643fbfd0d2cf2e8c9bf7790da69923bf047f99317686d454bbd"
+      "bytes": 9615,
+      "sha256": "f886651c22f73941bee8c8cc1a067c355a0dc7910270d379025b9dccc7220a7f"
     },
     {
       "path": "packages/ui/dist/types.js",

@@ -64,7 +64,7 @@
       "id": "nesting",
       "path": "contracts/ui/v1/nesting-oracles.json",
       "bytes": 88937,
-      "sha256": "a36060d26da183934206bdb49b20129a6c40c41da1bf2a255452014bdd921b84",
+      "sha256": "f367126a6b8908488f0dcf35e89032bee1e1269c905557411ebe59b5228e50ad",
       "revision": "bd92d9469e05a4ba1d43a71700b41fb9d1a50c8a",
       "role": "accepted independent authority, unchanged by66; not execution"
     },
@@ -205,8 +205,8 @@
         318,
         361
       ],
-      "bytes": 56430,
-      "sha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d",
+      "bytes": 60423,
+      "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36",
       "role": "pre-candidate source proof; not future runtime-source pin"
     },
     {

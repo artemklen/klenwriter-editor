@@ -15,7 +15,7 @@
     {
       "repositoryPath": "contracts/composition/v1/native-oracles.json",
       "bytes": 847545,
-      "sha256": "ac17ce35d4dd94f397782ce89fc0567404b3305da1c63a9277309b8c2e16df6c"
+      "sha256": "c048de09d29c3490aac6149c3c9316d38aebe1de98501c1dac44e41c8ca65a03"
     },
     {
       "repositoryPath": "contracts/composition/v1/inputs/D.json",
@@ -30,7 +30,7 @@
     {
       "repositoryPath": "contracts/composition/v1/manifest.json",
       "bytes": 6901,
-      "sha256": "6f2dd52af470b05c1b1fc263fe4349c421b1e6e3b30c0bfc3a0b67f79c8a747b"
+      "sha256": "ce5aace6d0eac14e448fbcf05e828ce7eec2b6aa76b92c034796f3bd9e995e55"
     }
   ],
   "originalSourcePins": {
@@ -157,9 +157,9 @@
       {
         "repositoryPath": "crates/engine/src/history.rs",
         "scope": "104-123 typed codes; 250-300 isolated record; 324-355 replay; 364-376 sealed/empty barrier",
-        "bytes": 56430,
-        "sha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d",
-        "gitBlobSha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d",
+        "bytes": 60423,
+        "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36",
+        "gitBlobSha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36",
         "matchesGit69": true
       },
       {

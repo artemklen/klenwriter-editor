@@ -4,7 +4,7 @@
   "base": "a21a7f8030afaeb4879fcbbd4953a7c76e098184",
   "scope": "Finite actual browser gestures; no installed/physical or CMS proof. Canonical/roles/Move expectations authored from accepted source literals before candidate execution.",
   "source_pins": {
-    "semantic-oracles.json": "7438d61ff84c6ffd62b9e036035cda7a6dec620dae8b34b09c6c8133c6ff3677",
+    "semantic-oracles.json": "0483e8cf10872d97a4984e3e2d6a3b6ae625109d9f5e8836d50ce8c19d842cf5",
     "geometry-F-file": "0e5c03c8b57802ad940e3c1e1c3b3ae3f3c972865879050ef6a394e33f1a017c"
   },
   "cases": [

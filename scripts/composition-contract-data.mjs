@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const base = 'contracts/composition/v1';
 const erratumPath = 'contracts/composition/errata/001-d11-outside-heading.json';
-const erratumHash = '290a66d8001f18355aeb286f7138be50f7606b9f9699d716c2742f2e6457dd76';
+const erratumHash = '0bf1c74b1958e2a53217df75a2de931fb72d9bee71dd7cc37e1747ff36feeeaa';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 // Python sort_keys/ensure_ascii=false/compact UTF8 data digest. These pinned
 // replacement records contain only well-formed strings and safe integer numbers.
@@ -80,7 +80,7 @@ export function loadCompositionContract() {
     else { verified.set(path, actual); pins.push(actual); }
     return actual;
   };
-  verify(`${base}/manifest.json`, { bytes: 6901, sha256: '6f2dd52af470b05c1b1fc263fe4349c421b1e6e3b30c0bfc3a0b67f79c8a747b' });
+  verify(`${base}/manifest.json`, { bytes: 6901, sha256: 'ce5aace6d0eac14e448fbcf05e828ce7eec2b6aa76b92c034796f3bd9e995e55' });
   const manifest = parse(`${base}/manifest.json`);
   assert.equal(manifest.format, 'editor-composition-contract/1'); assert.equal(manifest.status, 'FROZEN_BEFORE_IMPLEMENTATION');
   assert.equal(manifest.files.length, 32); assert.equal(new Set(manifest.files.map(f => f.path)).size, 32);

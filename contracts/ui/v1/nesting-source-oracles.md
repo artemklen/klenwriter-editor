@@ -188,7 +188,7 @@ Read inputs: `/tmp/osr-42-api-alignment-source-notes-01.md` and `/tmp/osr-42-nat
 - `crates/engine/src/tree.rs` — 197736 B; SHA256 `d1bc2205af12063d4b3b6386f0198830d321ba35b8f2a1d4ae4962d075caedda`; bytes equal Git857.
 - `crates/engine/src/commands.rs` — 10689 B; SHA256 `21940c788ad28d4555d698feefc5a8021c1b784335c90cbecde53eb7a5ae529d`; bytes equal Git857.
 - `crates/engine/src/dispatch.rs` — 37299 B; SHA256 `b85613e1f86b5ae0221834b2557656fde63233ae2399f0fe0cacc2f393b799a3`; bytes equal Git857.
-- `crates/engine/src/history.rs` — 56430 B; SHA256 `43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d`; bytes equal Git857.
+- `crates/engine/src/history.rs` — 60423 B; SHA256 `caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36`; bytes equal Git857.
 - `crates/engine/src/mapping.rs` — 46845 B; SHA256 `1a4fa095075d31407d6f042d1374320b2e30102d7b89a67652daf55b32924e54`; bytes equal Git857.
 - `crates/engine/src/session.rs` — 35352 B; SHA256 `156f018cf9927ec8ea0648b2ffac873a3807886019020cda6445efd7a294a7b5`; bytes equal Git857.
 - `crates/engine/src/transaction.rs` — 15508 B; SHA256 `34e628108dff27be15ab8ba1787ecf0132125ecf91d40d6ef38b438f7ac5260d`; bytes equal Git857.
@@ -202,4 +202,4 @@ Read inputs: `/tmp/osr-42-api-alignment-source-notes-01.md` and `/tmp/osr-42-nat
 - `packages/sdk/src/controller.ts` — 25035 B; SHA256 `4bbfc4e4221c91c6a4aaeb6db6ac6ab18267363662f0dc6c8b53a1c516b0b509`; bytes equal Git857.
 
 - Input note `/tmp/osr-42-api-alignment-source-notes-01.md` — 8177 B; SHA256 `65496a031a9511d523669879df1475527aabca7de0e1577f81144f3ff63e8b69`.
-- Input note `/tmp/osr-42-native-vector-source-draft-01.md` — 12994 B; SHA256 `f98d01fce6dde908ce7d5d929c09f4d0647f7e7f69cd7d1f1bbfd5f77828f000`.
+- Input note `/tmp/osr-42-native-vector-source-draft-01.md` — 12994 B; SHA256 `124b2cb3eee9f2e4b5f55ad0228bab0d04a1a6969d97aacc62baf9b1be394c2f`.

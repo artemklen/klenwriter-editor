@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  collectFindSegments, findCaseLabel, findFold, findMatches, findQueryLabel, formatFindStatus,
+  collectFindSegments, findCaseLabel, findFold, findMatches, findQueryLabel, findReplaceAllLabel,
+  findReplaceBlockedLabel, findReplaceLabel, findReplaceOneLabel, findSpanProtected, formatFindStatus,
+  formatReplaceResult, replacementKeepsQuery,
 } from '../packages/ui/dist/index.js';
 
 const node = (id, primitive, text, children = []) => [id, { id, primitive, text, children }];
@@ -98,4 +100,28 @@ test('OSR-333 find steps wrap in document order', () => {
   assert.equal(step(2, 1), 0);
   assert.equal(step(0, -1), 2);
   assert.deepEqual(matches.map(match => match.from), [0, 3, 6]);
+});
+
+test('OSR-334 replace labels, protected spans, and the announced result', () => {
+  assert.equal(findReplaceLabel('ru'), 'Заменить на');
+  assert.equal(findReplaceLabel('en'), 'Replace with');
+  assert.equal(findReplaceOneLabel('ru'), 'Заменить');
+  assert.equal(findReplaceOneLabel('en'), 'Replace');
+  assert.equal(findReplaceAllLabel('ru'), 'Заменить все');
+  assert.equal(findReplaceAllLabel('en'), 'Replace all');
+  assert.equal(findReplaceBlockedLabel('ru', 'readonly'), 'Замена недоступна: только чтение');
+  assert.equal(findReplaceBlockedLabel('en', 'readonly'), 'Replace is unavailable: read-only');
+  assert.equal(findReplaceBlockedLabel('ru', 'disabled'), 'Замена недоступна: редактор выключен');
+  assert.equal(findReplaceBlockedLabel('en', 'disabled'), 'Replace is unavailable: editor is off');
+  assert.equal(findSpanProtected([['org.klenwriter.kwdj/strong']]), false);
+  assert.equal(findSpanProtected([['org.klenwriter.kwdj/link'], ['org.klenwriter.kwdj/reference_link']]), true);
+  assert.equal(replacementKeepsQuery('кот', 'пёс', false), false);
+  assert.equal(replacementKeepsQuery('кот', '', false), false);
+  assert.equal(replacementKeepsQuery('кот', 'котёнок', false), true);
+  assert.equal(replacementKeepsQuery('кот', 'КОТёнок', false), true);
+  assert.equal(replacementKeepsQuery('кот', 'КОТёнок', true), false);
+  assert.equal(formatReplaceResult('ru', 2, 1), 'Заменено 2. Пропущено 1');
+  assert.equal(formatReplaceResult('en', 1, 0), 'Replaced 1');
+  assert.equal(formatReplaceResult('en', 0, 1), 'Skipped 1');
+  assert.equal(formatReplaceResult('ru', 0, 0), 'Нечего заменять');
 });

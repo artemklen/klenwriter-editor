@@ -11,7 +11,7 @@
   "replacementSource": {
     "path": "contracts/composition/v1/native-oracles.json",
     "case": "P18-forward",
-    "sha256": "ac17ce35d4dd94f397782ce89fc0567404b3305da1c63a9277309b8c2e16df6c",
+    "sha256": "c048de09d29c3490aac6149c3c9316d38aebe1de98501c1dac44e41c8ca65a03",
     "qualification": "Only literal U+00B4 input spelling/one UTF16 unit; no cross-profile native evidence transfer."
   },
   "inputCanonical": "{\"root\":{\"attrs\":{\"tags\":[],\"title\":\"\"},\"children\":[{\"attrs\":{},\"children\":[{\"attrs\":{},\"children\":[],\"marks\":[],\"text\":\"ab\",\"type\":\"org.example.notes/text\"}],\"marks\":[],\"text\":null,\"type\":\"org.example.notes/paragraph\"}],\"marks\":[],\"text\":null,\"type\":\"org.example.notes/document\"},\"schema_version\":1}",
