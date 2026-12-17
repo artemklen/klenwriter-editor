@@ -21,4 +21,9 @@ export {
   rgbCss, sameRgb,
 } from './focus.js';
 export type { CssColor, FocusModeOption, Rgb } from './focus.js';
+export {
+  TYPEWRITER_ANCHOR, caretLineRect, typewriterChord, typewriterLabel, typewriterScroll, typewriterScrollport,
+  typewriterStateLabel,
+} from './typewriter.js';
+export type { TypewriterChord, TypewriterOption, TypewriterPort, TypewriterScrollInput, TypewriterScrollResult } from './typewriter.js';
 export { createEditorUi } from './ui.js';
