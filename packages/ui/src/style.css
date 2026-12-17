@@ -56,6 +56,17 @@
 .kw-ui-typewriter-button[aria-pressed=true]{text-decoration:underline}
 .kw-ui-typewriter-button:focus-visible{outline:3px solid #1e5bca;outline-offset:2px}
 .kw-ui-typewriter-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* Outline stays in the entry flow. It never covers the text, and the toggle stays reachable. */
+.kw-ui-outline{box-sizing:border-box;flex-basis:100%;display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;max-width:100%;margin:0;padding:4px 0;position:relative;color:inherit;background:transparent;font:inherit}
+.kw-ui-outline-button,.kw-ui-outline-item{box-sizing:border-box;min-height:32px;min-width:32px;max-width:100%;padding:5px 8px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;cursor:pointer;text-align:start}
+.kw-ui-outline-button:focus-visible,.kw-ui-outline-item:focus-visible{outline:3px solid #1e5bca;outline-offset:2px}
+.kw-ui-outline-panel{box-sizing:border-box;width:100%;max-width:100%;margin:0;position:static;color:inherit;background:transparent}
+.kw-ui-outline-panel[hidden],.kw-ui-outline-empty[hidden],.kw-ui-outline-list[hidden]{display:none}
+.kw-ui-outline-empty{margin:0;font-weight:600;color:inherit}
+.kw-ui-outline-list{display:flex;flex-direction:column;gap:4px;width:100%;max-width:100%;max-height:min(40vh,16rem);margin:0;padding:0;overflow:auto;list-style:none;position:static}
+.kw-ui-outline-item{display:block;width:100%;white-space:normal;overflow-wrap:anywhere}
+.kw-ui-outline-item[aria-current=location]{font-weight:700;border-inline-start:3px solid currentColor}
+.kw-ui-outline-level,.kw-ui-outline-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .kw-ui-find-layer{position:fixed;inset:0;pointer-events:none;z-index:1}
 .kw-ui-find-mark{position:fixed;pointer-events:none;background:#f3d36b}
 .kw-ui-find-mark[data-editor-ui-find-mark=current]{background:#e07a14}
@@ -72,7 +83,7 @@
 .kw-ui-floating{position:fixed;max-width:min(24rem,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;z-index:3}
 .kw-ui-gutter.kw-ui-floating{max-width:min(18rem,calc(100vw - 16px))}
 @media(prefers-reduced-motion:reduce){.kw-ui-toolbar,.kw-ui-gutter,.kw-ui-popup{scroll-behavior:auto;transition:none;animation:none}}
-@media(forced-colors:active){.kw-ui-button:focus-visible,.kw-ui-popup:focus-visible,.kw-ui-slash-list:focus-visible,.kw-ui-counts:focus-visible,.kw-ui-word-goal-progress:focus-visible,.kw-ui-word-goal input:focus-visible,.kw-ui-word-goal-button:focus-visible,.kw-ui-find input:focus-visible,.kw-ui-find-button:focus-visible,.kw-ui-focus-button:focus-visible,.kw-ui-typewriter-button:focus-visible{outline-color:Highlight}.kw-ui-button[aria-disabled=true]{color:GrayText}.kw-ui-word-goal-meter{border-color:CanvasText}.kw-ui-word-goal-meter>span{background:CanvasText}.kw-ui-find-mark{background:Mark}.kw-ui-find-mark[data-editor-ui-find-mark=current]{background:Highlight}}
+@media(forced-colors:active){.kw-ui-button:focus-visible,.kw-ui-popup:focus-visible,.kw-ui-slash-list:focus-visible,.kw-ui-counts:focus-visible,.kw-ui-word-goal-progress:focus-visible,.kw-ui-word-goal input:focus-visible,.kw-ui-word-goal-button:focus-visible,.kw-ui-find input:focus-visible,.kw-ui-find-button:focus-visible,.kw-ui-focus-button:focus-visible,.kw-ui-typewriter-button:focus-visible,.kw-ui-outline-button:focus-visible,.kw-ui-outline-item:focus-visible{outline-color:Highlight}.kw-ui-outline-item[aria-current=location]{border-inline-start-color:CanvasText}.kw-ui-button[aria-disabled=true]{color:GrayText}.kw-ui-word-goal-meter{border-color:CanvasText}.kw-ui-word-goal-meter>span{background:CanvasText}.kw-ui-find-mark{background:Mark}.kw-ui-find-mark[data-editor-ui-find-mark=current]{background:Highlight}}
 /* Existing top-level reason text never participates in the controls' flow.
  * Popup-choice reasons keep their current bounded in-flow presentation. */
 :is(.kw-ui-toolbar,.kw-ui-entry,.kw-ui-gutter)>.kw-ui-reason{
