@@ -157,35 +157,38 @@ export class TypewriterOwner {
 
   #wheel(event: WheelEvent): void {
     if (this.#destroyed || !this.#on) return;
-    const scroller = typewriterScrollport(this.#editorElement);
+    const port = typewriterScrollport(this.#editorElement);
     const target = event.target;
-    if (!scroller || !(target instanceof Node) || (target !== scroller && !scroller.contains(target))) return;
+    if (!port || !(target instanceof Node) || (target !== port.element && !port.element.contains(target) && !this.#editorElement.contains(target))) return;
     this.#pause();
   }
 
   #scrollbar(event: PointerEvent): void {
     if (this.#destroyed || !this.#on) return;
-    const scroller = typewriterScrollport(this.#editorElement);
-    if (!scroller || !overScrollbar(scroller, event)) return;
+    const port = typewriterScrollport(this.#editorElement);
+    if (!port || !overScrollbar(port.element, event)) return;
     this.#pause();
   }
 
   #place(): void {
     if (this.#destroyed || !this.#on || this.#paused) return;
-    const scroller = typewriterScrollport(this.#editorElement);
-    const rect = scroller ? caretLineRect(this.#editorElement) : null;
-    if (!scroller || !rect) return;
-    const box = scroller.getBoundingClientRect();
-    const caretTop = rect.top - (box.top + scroller.clientTop);
+    const port = typewriterScrollport(this.#editorElement);
+    const rect = port ? caretLineRect(this.#editorElement) : null;
+    const view = this.#document.defaultView;
+    if (!port || !rect || !view) return;
+    const scrollTop = port.viewport ? view.scrollY : port.element.scrollTop;
+    const clientHeight = port.viewport ? view.innerHeight : port.element.clientHeight;
+    const caretTop = port.viewport ? rect.top : rect.top - (port.element.getBoundingClientRect().top + port.element.clientTop);
     const placed = typewriterScroll({
-      scrollTop: scroller.scrollTop,
-      maxScroll: scroller.scrollHeight - scroller.clientHeight,
-      clientHeight: scroller.clientHeight,
+      scrollTop,
+      maxScroll: port.element.scrollHeight - clientHeight,
+      clientHeight,
       caretTop,
       caretHeight: rect.height,
     });
-    if (Math.abs(placed.scrollTop - scroller.scrollTop) < 0.5) return;
-    scroller.scrollTop = placed.scrollTop;
+    if (Math.abs(placed.scrollTop - scrollTop) < 0.5) return;
+    if (port.viewport) view.scrollTo(view.scrollX, placed.scrollTop);
+    else port.element.scrollTop = placed.scrollTop;
     this.#onPlaced?.();
   }
 }

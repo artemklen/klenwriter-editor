@@ -80,17 +80,27 @@ export function typewriterScroll(input: TypewriterScrollInput): TypewriterScroll
   return { scrollTop, caretTop, anchored };
 }
 
-/** Nearest vertical scrollport. The document scroller is used only when the editor itself does not scroll. */
-export function typewriterScrollport(editor: HTMLElement): HTMLElement | null {
+export interface TypewriterPort { readonly element: HTMLElement; readonly viewport: boolean }
+
+/**
+ * Nearest element that actually scrolls. The document viewport is used only
+ * when the editor and its ancestors do not. Viewport scrolling follows
+ * `window`, not `getBoundingClientRect` of the root.
+ */
+export function typewriterScrollport(editor: HTMLElement): TypewriterPort | null {
   const view = editor.ownerDocument.defaultView;
   if (!view) return null;
+  const doc = editor.ownerDocument;
   let node: HTMLElement | null = editor;
   for (let depth = 0; node && depth < 32; depth += 1, node = node.parentElement) {
+    if (node === doc.documentElement || node === doc.scrollingElement) continue;
     const port = scrollable(node, view);
-    if (port) return port;
+    if (port) return { element: port, viewport: false };
   }
-  const scrolling = editor.ownerDocument.scrollingElement;
-  return scrolling instanceof view.HTMLElement ? scrollable(scrolling, view) : null;
+  const scrolling = doc.scrollingElement;
+  if (!(scrolling instanceof view.HTMLElement)) return null;
+  if (scrolling.scrollHeight - view.innerHeight > 1) return { element: scrolling, viewport: true };
+  return null;
 }
 
 function scrollable(node: HTMLElement, view: Window): HTMLElement | null {

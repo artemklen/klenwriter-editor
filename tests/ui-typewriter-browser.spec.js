@@ -145,8 +145,13 @@ test.beforeEach(async ({ page }) => {
         element.className = 'ui-fixture-editor';
         element.style.boxSizing = 'border-box';
         element.style.width = '720px';
-        element.style.height = '240px';
-        element.style.overflowY = 'auto';
+        if (config.page) {
+          element.style.height = 'auto';
+          element.style.overflow = 'visible';
+        } else {
+          element.style.height = '240px';
+          element.style.overflowY = 'auto';
+        }
         element.setAttribute('aria-label', config.locale === 'en' ? 'Document' : 'Документ');
         wrapper.append(toolbar, element, gutter, entry);
         document.querySelector('#ui-mounts').append(wrapper);
@@ -237,6 +242,27 @@ test.beforeEach(async ({ page }) => {
         const max = Math.max(0, record.element.scrollHeight - record.element.clientHeight);
         record.element.scrollTop = top === 'end' ? max : top;
         return { scrollTop: record.element.scrollTop, scrollHeight: record.element.scrollHeight, max };
+      },
+      viewport(id) {
+        const record = mounts.get(id);
+        const line = lineOf(record.element);
+        if (!line) return null;
+        const top = line.top + record.element.getBoundingClientRect().top + record.element.clientTop;
+        const height = line.height;
+        const client = window.innerHeight;
+        return {
+          top, height, client, scrollY: window.scrollY,
+          centerDelta: Math.abs(top + height / 2 - client / 2),
+          visible: top >= -2 && top + height <= client + 2,
+        };
+      },
+      parkViewport(id) {
+        const record = mounts.get(id);
+        const line = lineOf(record.element);
+        if (!line) throw Error('no line');
+        const top = line.top + record.element.getBoundingClientRect().top + record.element.clientTop;
+        window.scrollTo(0, window.scrollY + top - 8);
+        return window.scrollY;
       },
       park(id) {
         const record = mounts.get(id);
@@ -460,6 +486,24 @@ test('OSR-336 the caret line stays at one height after typing, Enter, and keyboa
   expect(withinLine(moved.line, held.line), JSON.stringify({ held: held.line, moved: moved.line })).toBe(true);
   expect(moved.line.active).toBe(true);
   expect(moved.epoch).toBe(entered.epoch);
+});
+
+test('OSR-336 the caret line stays at one height when the page itself scrolls', async ({ page }) => {
+  const opened = await mount(page, long, { locale: 'ru', typewriter: { enabled: true }, page: true });
+  await page.locator(`#${opened.id}-editor p`).nth(24).click();
+  await frames(page);
+  await call(page, 'parkViewport', opened.id);
+  await frames(page);
+  const parked = await call(page, 'viewport', opened.id);
+  expect(parked.centerDelta, JSON.stringify(parked)).toBeGreaterThan(parked.height);
+  await page.keyboard.press('ArrowDown');
+  await frames(page);
+  const held = await call(page, 'viewport', opened.id);
+  expect(held.visible, JSON.stringify(held)).toBe(true);
+  expect(held.centerDelta, JSON.stringify(held)).toBeLessThanOrEqual(held.height + 1);
+  const read = await call(page, 'read', opened.id);
+  expect(read.canonical).toBe(opened.canonical);
+  expect(read.history.undo_entries).toBe(opened.history.undo_entries);
 });
 
 test('OSR-336 the caret stays visible at the start and end without an empty jump', async ({ page }) => {
