@@ -26,4 +26,10 @@ export {
   typewriterStateLabel,
 } from './typewriter.js';
 export type { TypewriterChord, TypewriterOption, TypewriterPort, TypewriterScrollInput, TypewriterScrollResult } from './typewriter.js';
+export {
+  collectOutline, currentOutlineId, headingLevel, outlineChord, outlineCloseLabel, outlineEmptyDocumentLabel,
+  outlineEmptyHeadingLabel, outlineFocusId, outlineIndent, outlineLevelLabel, outlineName, outlineOpenLabel,
+  outlineScrollDelta, outlineStateLabel,
+} from './outline.js';
+export type { OutlineChord, OutlineEntry, OutlineModel, OutlineScrollInput, OutlineSourceNode } from './outline.js';
 export { createEditorUi } from './ui.js';
