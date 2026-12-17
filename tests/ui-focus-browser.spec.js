@@ -400,6 +400,14 @@ test('OSR-335 the caret block stays sharp and a multi-block selection keeps ever
   expect(spanned.canonical).toBe(opened.canonical);
   expect(spanned.history.undo_entries).toBe(opened.history.undo_entries);
 
+  await call(page, 'focusEditor', opened.id);
+  await page.keyboard.press('ControlOrMeta+a');
+  await frames(page);
+  const all = await call(page, 'read', opened.id);
+  expect(all.focus.paragraphs.every((row) => row.color === all.focus.editorColor)).toBe(true);
+  expect(all.canonical).toBe(opened.canonical);
+  expect(all.history.undo_entries).toBe(opened.history.undo_entries);
+
   const quote = await mount(page, quoted, { locale: 'ru', focusMode: { enabled: true } });
   await call(page, 'placeCaret', quote.id, 0);
   await frames(page);

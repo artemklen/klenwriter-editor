@@ -212,8 +212,8 @@
     },
     {
       "path": "packages/ui/dist/index.js",
-      "bytes": 1067,
-      "sha256": "9ca8e1efce0d7bc791810aa4b959304bd9ca9f04e1c5636e957dcc1a755a86b3"
+      "bytes": 1081,
+      "sha256": "8d3817fd4b5c969266efb8f988b93e807a53ca0339a1473b9ff0826fee8acb87"
     },
     {
       "path": "packages/ui/dist/slash-list.js",

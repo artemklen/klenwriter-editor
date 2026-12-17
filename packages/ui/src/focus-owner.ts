@@ -2,7 +2,7 @@
 import type { MountedEditor } from '@klenwriter/editor-dom';
 import type { UiLocale } from './types.js';
 import {
-  FOCUS_DIM_TARGET, dimInk, focusLabel, focusStateLabel, parseCssColor, rgbCss, sameRgb,
+  FOCUS_DIM_TARGET, dimInk, focusLabel, focusPointId, focusStateLabel, parseCssColor, rgbCss, sameRgb,
 } from './focus.js';
 import type { Rgb } from './focus.js';
 
@@ -46,12 +46,7 @@ export function focusBlocks(root: HTMLElement): HTMLElement[] {
 }
 
 function intersects(range: Range, element: HTMLElement): boolean {
-  const unit = element.ownerDocument.createRange();
-  try { unit.selectNodeContents(element); } catch { return false; }
-  try {
-    return range.compareBoundaryPoints(Range.START_TO_END, unit) <= 0
-      && range.compareBoundaryPoints(Range.END_TO_START, unit) >= 0;
-  } catch { return false; }
+  try { return range.intersectsNode(element); } catch { return false; }
 }
 
 /** Blocks touched by the browser selection. Empty when the selection is outside the editor. */
@@ -243,8 +238,8 @@ export class FocusOwner {
     const selection = reply.value.state.selection;
     const anchor = this.#blockFor(selection.anchor, tree);
     const focus = this.#blockFor(selection.focus, tree);
-    if (!anchor) return null;
-    if (!focus || anchor === focus) return [anchor];
+    if (!anchor || !focus) return null;
+    if (anchor === focus) return [anchor];
     const blocks = focusBlocks(this.#editorElement);
     const start = blocks.indexOf(anchor);
     const end = blocks.indexOf(focus);
@@ -254,9 +249,7 @@ export class FocusOwner {
   }
 
   #blockFor(point: { readonly kind: string; readonly node?: string; readonly parent?: string; readonly index?: number }, tree: FocusTree): HTMLElement | null {
-    let id: string | null = point.kind === 'child'
-      ? tree.childrenById.get(point.parent ?? '')?.[point.index ?? -1] ?? point.parent ?? null
-      : point.node ?? null;
+    let id = focusPointId(point, tree.childrenById.get(point.parent ?? '') ?? (point.node ? [point.node] : []));
     for (let guard = 0; id && guard < 64; guard += 1) {
       const element = tree.elementById.get(id);
       const primitive = tree.primitiveById.get(id);

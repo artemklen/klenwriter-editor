@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOCUS_TEXT_CONTRAST, contrastRatio, dimInk, focusLabel, focusStateLabel, sameRgb,
+  FOCUS_TEXT_CONTRAST, contrastRatio, dimInk, focusLabel, focusPointId, focusStateLabel, sameRgb,
 } from '../packages/ui/dist/index.js';
 
 const rgb = (hex) => [0, 2, 4].map(index => parseInt(hex.slice(index + 1, index + 3), 16) / 255);
@@ -24,6 +24,16 @@ test('OSR-335 focus labels are Russian and English and the state is distinct', (
   assert.equal(focusStateLabel('en', false), 'Focus mode off');
   assert.notEqual(focusStateLabel('ru', true), focusStateLabel('ru', false));
   assert.notEqual(focusStateLabel('en', true), focusStateLabel('en', false));
+});
+
+test('OSR-335 a selection end after the last child names that child, not an empty block', () => {
+  const children = ['first', 'second', 'third'];
+  assert.equal(focusPointId({ kind: 'child', parent: 'root', index: 0 }, children), 'first');
+  assert.equal(focusPointId({ kind: 'child', parent: 'root', index: 2 }, children), 'third');
+  assert.equal(focusPointId({ kind: 'child', parent: 'root', index: 3 }, children), 'third');
+  assert.equal(focusPointId({ kind: 'text', node: 'leaf' }, children), 'leaf');
+  assert.equal(focusPointId({ kind: 'edge', node: 'atom' }, []), 'atom');
+  assert.equal(focusPointId({ kind: 'child', parent: 'root', index: 0 }, []), 'root');
 });
 
 test('OSR-335 dimmed ink stays at the editor text contrast floor and differs in both themes', () => {

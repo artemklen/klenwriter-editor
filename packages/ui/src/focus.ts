@@ -97,6 +97,19 @@ export function rgbCss(rgb: Rgb): string {
   return `rgb(${channel(rgb[0])}, ${channel(rgb[1])}, ${channel(rgb[2])})`;
 }
 
+/** Node a selection endpoint names. An end boundary (`index === child count`) is the last child. */
+export function focusPointId(
+  point: { readonly kind: string; readonly node?: string; readonly parent?: string; readonly index?: number },
+  children: readonly string[],
+): string | null {
+  if (point.kind === 'text' || point.kind === 'edge') return point.node ?? null;
+  if (point.kind !== 'child') return null;
+  const index = point.index ?? -1;
+  if (index < 0) return point.parent ?? null;
+  if (index >= children.length) return children[children.length - 1] ?? point.parent ?? null;
+  return children[index] ?? point.parent ?? null;
+}
+
 export function sameRgb(left: Rgb, right: Rgb): boolean {
   return left.every((channel, index) => Math.round(channel * 255) === Math.round(right[index]! * 255));
 }
