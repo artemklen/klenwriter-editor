@@ -1,6 +1,6 @@
 # Versioning KlenWriter Editor
 
-The coordinated 1.2 release candidate uses distribution SemVer `1.2.0` for
+The coordinated 1.3 release candidate uses distribution SemVer `1.3.0` for
 the publishable crates and npm packages in the [package map](../package-map.json).
 The candidate manifest identifies the exact source commit and the bytes tested
 by consumers. A local candidate, including one with final version numbers,
@@ -12,9 +12,9 @@ and hashes.
 
 | Surface | Version and identity | When to advance it |
 | --- | --- | --- |
-| Rust API | Distribution SemVer for each public `klenwriter-editor-*` crate in the package map. The candidate uses `1.2.0`. | Patch for a compatible implementation fix, minor for a compatible addition such as a new opt-in command, major for removing or changing a supported public type, trait requirement, feature contract or documented behavior incompatibly. Adding a variant to an exhaustive public enum is a breaking change. |
-| JavaScript and TypeScript API | Distribution SemVer for `@klenwriter/editor` and its public bindings, SDK and helpers. The candidate uses `1.2.0`. | Patch for a compatible fix, minor for a compatible new export or optional capability, major for removing an export or tightening a supported call, event, type or peer dependency incompatibly. Renaming an exported revision event requires a major release. |
-| Prebuilt WASM and glue | Distribution SemVer for `@klenwriter/editor-wasm` and its exact sealed runtime. The candidate uses `1.2.0`. Record the SDK build ID, ABI offers, wasm-bindgen tool/ABI and checksums for the paired WASM and glue. | Patch when distributing a compatible runtime fix or changed artifact bytes with the same public contract. Additive negotiated capability can ship in a minor. Removing an ABI offer or changing the public host contract incompatibly requires a major package release and, for a new incompatible wire contract, a distinct ABI identifier with a migration path. |
+| Rust API | Distribution SemVer for each public `klenwriter-editor-*` crate in the package map. The candidate uses `1.3.0`. | Patch for a compatible implementation fix, minor for a compatible addition such as a new opt-in command, major for removing or changing a supported public type, trait requirement, feature contract or documented behavior incompatibly. Adding a variant to an exhaustive public enum is a breaking change. |
+| JavaScript and TypeScript API | Distribution SemVer for `@klenwriter/editor` and its public bindings, SDK and helpers. The candidate uses `1.3.0`. | Patch for a compatible fix, minor for a compatible new export or optional capability, major for removing an export or tightening a supported call, event, type or peer dependency incompatibly. Renaming an exported revision event requires a major release. |
+| Prebuilt WASM and glue | Distribution SemVer for `@klenwriter/editor-wasm` and its exact sealed runtime. The candidate uses `1.3.0`. Record the SDK build ID, ABI offers, wasm-bindgen tool/ABI and checksums for the paired WASM and glue. | Patch when distributing a compatible runtime fix or changed artifact bytes with the same public contract. Additive negotiated capability can ship in a minor. Removing an ABI offer or changing the public host contract incompatibly requires a major package release and, for a new incompatible wire contract, a distinct ABI identifier with a migration path. |
 | Profile and document contract | KWDJ profile `org.klenwriter.kwdj` at `1.0.0` and `1.1.0`, codec `org.klenwriter.kwdj/json` at wire `1` and persisted schema `klenwriter.document` at `schema_version: 1`. The registry format is `editor-registry/1` and the base extension carries its own version. | Patch for a compatible correction, minor for a compatible opt-in capability, major for an incompatible normative profile change. An incompatible codec encoding requires a new wire revision. An incompatible persisted format requires a new schema revision, explicit migration and tests with existing documents. A new node in a closed vocabulary needs its own compatibility decision because an older reader may refuse it. |
 | Corpus | The `klenwriter-kwdj-contract` data package currently uses corpus version `1.1.0`. Pin the version, canonical content digest and compressed artifact checksum. | Patch for editorial or provenance corrections that preserve fixture meaning and expected outcomes, minor for additive fixtures or assertions that preserve existing IDs and expectations, major for incompatible changes to corpus format or established fixture expectations. Keep the linked schema version explicit. |
 
@@ -27,7 +27,7 @@ independently. Negotiation matches the ABI and build identity with the exact
 profile, codec, wire and extension versions. [Host API](sdk-v1.md),
 [compiled profile negotiation](extensions.md), [KWDJ contract](../contracts/kwdj/v1/README.md).
 
-The 1.2 distribution advertises both KWDJ profile versions. Profile `1.1.0`
+The 1.3 distribution advertises both KWDJ profile versions. Profile `1.1.0`
 and its base extension `1.1.0` add the optional table caption. A host
 selects this exact tuple before saving a caption. The `1.0.0` tuple remains
 the default for existing session and renderer integrations. Both profiles use
