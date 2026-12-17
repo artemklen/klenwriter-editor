@@ -165,6 +165,7 @@ test.beforeEach(async ({ page }) => {
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const state = stateOf(record.editor);
         return {
+          revision: state.stamp.revision,
           find: findOf(record.wrapper),
           canonical: await canonicalOf(record.editor),
           history: state.history,
@@ -223,10 +224,10 @@ test.beforeEach(async ({ page }) => {
         button.remove();
         return event.defaultPrevented;
       },
-      async command(id, intent) {
+      async command(id, intent, hint = { kind: 'isolated' }) {
         const record = mounts.get(id);
         const response = await settle(record.editor.submit({
-          kind: 'command', stamp: record.editor.capture(), command: kwdj.kwdjCommand(intent), history_hint: { kind: 'isolated' },
+          kind: 'command', stamp: record.editor.capture(), command: kwdj.kwdjCommand(intent), history_hint: hint,
         }));
         if (response.status !== 'ok') throw Error(`command ${JSON.stringify(response)}`);
       },
@@ -661,6 +662,7 @@ test('OSR-334 replace the current match and leave the others', async ({ page }) 
   expect(replaced.find.count).toBe('2');
   expect(replaced.find.index).toBe('1');
   expect(replaced.find.resultText).toBe('Заменено 1');
+  await expect(page.locator('#' + opened.id + ' [data-editor-ui-find-replace]')).toBeFocused();
   expect(Number(replaced.history.undo_entries)).toBe(Number(opened.history.undo_entries) + 1);
   await page.locator(`#${opened.id} [data-editor-ui-find-replace]`).press('Control+z');
   await frames(page);
@@ -844,4 +846,110 @@ test('OSR-333 a host without find keeps the previous interface and the browser f
   expect(after.canonical).toBe(before.canonical);
   expect(after.selection).toEqual(before.selection);
   expect(after.history.undo_entries).toBe(before.history.undo_entries);
+});
+
+async function openReplacement(page, source, query, text) {
+  const opened = await mount(page, source, { locale: 'en' });
+  const root = page.locator('#' + opened.id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill(query);
+  await root.locator('[data-editor-ui-find-replace]').fill(text);
+  return {
+    ...opened, read: () => call(page, 'read', opened.id),
+    one: root.locator('[data-editor-ui-find-replace-one]'),
+    all: root.locator('[data-editor-ui-find-replace-all]'),
+  };
+}
+
+test('OSR-333 a new chapter with the same revision invalidates search and clears read-only feedback', async ({ page }) => {
+  const host = await openReplacement(page, documents.cats, 'кот', 'пёс');
+  await call(page, 'replace', host.id, prose([paragraph('кот и дом')]));
+  expect((await host.read()).find.count).toBe('1');
+  await call(page, 'setMode', host.id, 'readOnly');
+  expect((await host.read()).find.resultText).toContain('read-only');
+  await call(page, 'setMode', host.id, 'editable');
+  expect((await host.read()).find.resultText).toBe('');
+  await host.one.click();
+  expect(leaves((await host.read()).canonical)[0].text).toBe('пёс и дом');
+});
+
+test('OSR-334 replace all uses original matches even when a new match forms at the join', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('ab aab')]), 'ab', 'b');
+  await host.all.click();
+  const state = await host.read();
+  expect(leaves(state.canonical)[0].text).toBe('b ab');
+  expect(state.find.resultText).toBe('Replaced 2');
+  expect(state.revision).toBe('1');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+test('OSR-334 replace once advances past occurrences inside the inserted text', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('a a')]), 'a', 'aa');
+  await host.one.click();
+  expect((await host.read()).find.index).toBe('3');
+  await host.one.click();
+  const state = await host.read();
+  expect(leaves(state.canonical)[0].text).toBe('aa aa');
+  expect(state.find.index).toBe('1');
+});
+
+test('OSR-334 ordinary high-bit typing tokens still respect a selection barrier', async ({ page }) => {
+  const host = await mount(page, prose([paragraph('ab')]), { find: false });
+  const hint = { kind: 'typing', token: '18446744073709551615', class: 'insert' };
+  await call(page, 'selectRange', host.id, 0, 0);
+  await call(page, 'command', host.id, { kind: 'insert_text', text: 'X' }, hint);
+  await call(page, 'selectRange', host.id, 3, 3);
+  await call(page, 'command', host.id, { kind: 'insert_text', text: 'Y' }, hint);
+  await call(page, 'history', host.id, 'undo');
+  expect(leaves((await call(page, 'read', host.id)).canonical)[0].text).toBe('Xab');
+});
+
+test('OSR-334 1500 matches in one chapter publish once and undo and redo together', async ({ page }) => {
+  const original = Array(1500).fill('кот').join(' ');
+  const host = await openReplacement(page, prose([paragraph(original)]), 'кот', 'пёс');
+  await host.all.click();
+  const state = await host.read();
+  expect(leaves(state.canonical)[0].text).toBe(original.replaceAll('кот', 'пёс'));
+  expect(state.find.resultText).toBe('Replaced 1500');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical === host.canonical).toBe(true);
+  await call(page, 'history', host.id, 'redo');
+  expect((await host.read()).canonical).toBe(state.canonical);
+  expect(state.revision).toBe('1');
+  expect(state.history.undo_entries).toBe('1');
+});
+
+test('OSR-334 an over-budget batch leaves every block and history intact', async ({ page }) => {
+  const host = await openReplacement(page, prose(Array.from({ length: 257 }, () => paragraph('cat'))), 'cat', 'dog');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toContain('Could not apply');
+  expect(state.canonical).toBe(host.canonical);
+  expect(state.history).toEqual(host.history);
+  expect(state.selection).toEqual(host.selection);
+});
+
+test('OSR-334 coalescing cannot split a grapheme between two valid matches', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('x x\u0301 x')]), 'x', 'y');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toContain('Could not apply');
+  expect(state.canonical).toBe(host.canonical);
+  expect(state.history).toEqual(host.history);
+});
+
+test('OSR-334 replace whole graphemes across changes in emphasis and undo in one step', async ({ page }) => {
+  const input = prose([paragraph([text('1e'), text('\u0301 e', [{ type: 'strong' }]), text('\u03012')])]);
+  const host = await openReplacement(page, input, 'e\u0301', 'a');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 2');
+  expect(leaves(state.canonical)).toEqual([
+    { text: '1a', marks: [] },
+    { text: ' a', marks: [{ type: 'strong', href: null, entity: null }] },
+    { text: '2', marks: [] },
+  ]);
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
 });

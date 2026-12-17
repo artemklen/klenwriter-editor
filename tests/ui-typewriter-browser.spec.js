@@ -488,6 +488,40 @@ test('OSR-336 the caret line stays at one height after typing, Enter, and keyboa
   expect(moved.epoch).toBe(entered.epoch);
 });
 
+test('OSR-336 the held arrow follows individual blank lines between hard breaks', async ({ page }) => {
+  const source = structuredClone(long);
+  source.content[15].content = [text('Первая строка'), ...Array.from({ length: 12 }, () => ({ type: 'hard_break' })), text('После')];
+  const opened = await mount(page, source, { typewriter: { enabled: true } });
+  const editor = page.locator(`#${opened.id}-editor`);
+  await editor.locator('p').nth(14).click();
+  await frames(page);
+  await page.keyboard.down('ArrowDown');
+  try {
+    await frames(page);
+    const first = await call(page, 'read', opened.id);
+    expect(first.line.centerDelta).toBeLessThanOrEqual(first.line.height + 1);
+    for (let step = 0; step < 3; step++) {
+      await page.keyboard.down('ArrowDown');
+      await frames(page);
+      const blank = await editor.evaluate((element) => {
+        const selection = getSelection();
+        const next = selection.focusNode.childNodes[selection.focusOffset];
+        if (next?.nodeName !== 'BR') throw Error('Expected a caret before a hard break');
+        const rect = next.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return { height: rect.height, delta: Math.abs(rect.top + rect.height / 2 - box.top - element.clientHeight / 2) };
+      });
+      expect(blank.height).toBeGreaterThan(0);
+      expect(blank.delta).toBeLessThanOrEqual(blank.height + 1);
+    }
+  } finally {
+    await page.keyboard.up('ArrowDown');
+  }
+  const after = await call(page, 'read', opened.id);
+  expect(after.canonical).toBe(opened.canonical);
+  expect(after.history).toEqual(opened.history);
+});
+
 test('OSR-336 the caret line stays at one height when the page itself scrolls', async ({ page }) => {
   const opened = await mount(page, long, { locale: 'ru', typewriter: { enabled: true }, page: true });
   await page.locator(`#${opened.id}-editor p`).nth(24).click();

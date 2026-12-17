@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "KlenWriter Editor generic engine boundary; pre-alpha bootstrap"
+description = "Editing sessions, transactions and undo history for KlenWriter Editor"
 
 [package.metadata.klenwriter-editor]
 role = "engine"

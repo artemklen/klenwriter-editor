@@ -21,7 +21,7 @@ The distribution name is **KlenWriter Editor**. It uses
 versions are recorded in the [package map](package-map.json).
 [Distribution identity](docs/identity.md).
 
-The coordinated `1.2.0` distribution pairs the web packages, native crates,
+The coordinated `1.3.0` distribution pairs the web packages, native crates,
 prebuilt WASM and KWDJ corpus with one manifest. Use the verified archives in
 the quickstarts below. Public releases carry the manifest and registry checksums.
 [Build a release candidate](docs/release-candidate.md),
@@ -41,6 +41,12 @@ recovery and host integration behavior.
 KWDJ consumers can explicitly enable [RU/EN typography](docs/typography-integration.md)
 with a separate renderer catalog and immutable native configuration. It is off
 by default; literal insertion and clipboard keep their existing semantics.
+
+The UI and vanilla bindings support optional author tools. Enable
+[word and character counts](docs/text-stats.md), a [word goal](docs/word-goal.md),
+[find](docs/find.md) and [replace](docs/replace.md), [focus mode](docs/focus-mode.md),
+[typewriter mode](docs/typewriter-mode.md) or the [chapter outline](docs/chapter-outline.md)
+in the host configuration. The settings stay outside the KWDJ document.
 
 ## Use the local packages
 

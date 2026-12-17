@@ -154,11 +154,17 @@ test.beforeEach(async ({ page }) => {
         const opened = await editor.ready;
         if (opened.status !== 'ready') throw Error(`mount ${JSON.stringify(opened)}`);
         const before = { canonical: await canonicalOf(editor), history: { ...stateOf(editor).history } };
-        const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru', mode: 'project', before, goalChanges: [] };
+        const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru', mode: 'project', before, goalChanges: [], projections: [] };
         const project = (bytes) => {
           if (record.mode === 'throw') throw Error('controlled count failure');
           if (record.mode === 'refuse') return { status: 'refused' };
           if (record.mode === 'partial') return { status: 'accepted', word_count: 7 };
+          if (record.mode === 'defer') {
+            const result = loaded.kwdj.projectTextStats(bytes);
+            return new Promise((resolve, reject) => {
+              record.projections.push((fail) => fail ? reject(Error('delayed refusal')) : resolve(result));
+            });
+          }
           return loaded.kwdj.projectTextStats(bytes);
         };
         if (config.textStats !== false) {
@@ -260,6 +266,22 @@ test.beforeEach(async ({ page }) => {
         if (result.status !== 'completed' || result.response.status !== 'ok') throw Error(`replace ${JSON.stringify(result)}`);
       },
       setMode(id, mode) { mounts.get(id).mode = mode; },
+      projections(id) { return mounts.get(id).projections.length; },
+      settleProjection(id, index, fail = false) { mounts.get(id).projections[index](fail); },
+      refresh(id) { mounts.get(id).ui.refresh(); },
+      async disconnectEditor(id) {
+        const { editor, ui, wrapper } = mounts.get(id);
+        const receipt = editor.destroy();
+        if (receipt.sdk.status === 'queued') await receipt.sdk.completion;
+        ui.refresh();
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { counts: countsOf(wrapper), goal: goalOf(wrapper) };
+      },
+      async destroyUi(id) {
+        const { ui } = mounts.get(id);
+        await ui.destroy().settled;
+        return ui.resources().continuations;
+      },
       setLocale(id, locale) {
         const record = mounts.get(id);
         record.locale = locale;
@@ -584,6 +606,18 @@ test('OSR-331 counts update after typing, deletion, undo, redo, paste and docume
   expect(replaced.canonical).not.toBe(pasted.canonical);
 });
 
+test('OSR-331 replacing an unedited chapter at revision zero resets counts and progress', async ({ page }) => {
+  const { id } = await mount(page, documents.english, { locale: 'en', wordGoal: { words: 2 } });
+  const initial = await call(page, 'read', id);
+  expect(initial.revision).toBe('0');
+  expect(initial.goal.state).toBe('met');
+  await call(page, 'replace', id, documents.empty);
+  const replaced = await call(page, 'read', id);
+  expect(replaced.revision).toBe('0');
+  expect(replaced.counts).toMatchObject({ state: 'ready', words: '0', characters: '0', text: replaced.label });
+  expect(replaced.goal).toMatchObject({ state: 'below', words: '0', goal: '2', live: '' });
+});
+
 test('OSR-331 an unfinished IME composition is not shown as the document count', async ({ page }) => {
   const opened = await mount(page, documents.russian, { locale: 'ru' });
   expect(await call(page, 'focus', opened.id)).toBe(true);
@@ -625,6 +659,63 @@ test('OSR-331 a refused or partial count is not shown as current', async ({ page
     expect(restored.counts.state, mode).toBe('ready');
     expect(restored.counts.text, mode).toBe(restored.label);
   }
+});
+
+test('OSR-331 asynchronous counts hide stale progress, deduplicate refreshes and ignore obsolete results', async ({ page }) => {
+  const { id } = await mount(page, documents.english, { locale: 'en', wordGoal: { words: 2 } });
+  expect((await call(page, 'read', id)).goal.state).toBe('met');
+  await call(page, 'setMode', id, 'defer');
+  await call(page, 'replace', id, documents.russian);
+  const pending = await call(page, 'read', id);
+  expect(pending.counts).toMatchObject({ state: 'pending', busy: 'true', words: null, characters: null });
+  expect(pending.counts.text).toBe('Counting…');
+  expect(pending.goal).toMatchObject({ progressHidden: true, words: null, live: '' });
+  expect(pending.native.snapshot_handles).toBe(0);
+  await call(page, 'setLocale', id, 'ru');
+  expect((await call(page, 'read', id)).counts.name).toBe('Подсчёт…');
+  await call(page, 'setLocale', id, 'en');
+  for (let i = 0; i < 3; i++) {
+    await call(page, 'refresh', id);
+    await frames(page);
+  }
+  expect(await call(page, 'projections', id)).toBe(1);
+
+  await call(page, 'replace', id, documents.empty);
+  await frames(page);
+  expect(await call(page, 'projections', id)).toBe(2);
+  await call(page, 'settleProjection', id, 1);
+  const latest = await call(page, 'read', id);
+  expect(latest.counts).toMatchObject({ state: 'ready', text: latest.label, words: '0' });
+  expect(latest.goal.state).toBe('below');
+  await call(page, 'settleProjection', id, 0);
+  expect((await call(page, 'read', id)).counts).toEqual(latest.counts);
+
+  await call(page, 'replace', id, documents.english);
+  await frames(page);
+  await call(page, 'settleProjection', id, 2, true);
+  const failed = await call(page, 'read', id);
+  expect(failed.counts).toMatchObject({ state: 'unavailable', text: 'Count unavailable', words: null });
+  expect(failed.goal.progressHidden).toBe(true);
+});
+
+test('OSR-331 unavailable document hides the cached count and word goal together', async ({ page }) => {
+  const { id } = await mount(page, documents.english, { locale: 'en', wordGoal: { words: 2 } });
+  expect((await call(page, 'read', id)).goal.state).toBe('met');
+  const disconnected = await call(page, 'disconnectEditor', id);
+  expect(disconnected.counts).toMatchObject({ state: 'unavailable', words: null, characters: null });
+  expect(disconnected.goal).toMatchObject({ progressHidden: true, words: null, live: '' });
+});
+
+test('OSR-331 an unresolved host projection does not block UI disposal', async ({ page }) => {
+  const { id } = await mount(page, documents.english);
+  await call(page, 'setMode', id, 'defer');
+  await call(page, 'replace', id, documents.empty);
+  await frames(page);
+  expect(await call(page, 'projections', id)).toBe(1);
+  expect(await call(page, 'destroyUi', id)).toBe(0);
+  await call(page, 'settleProjection', id, 0, true);
+  await frames(page);
+  expect((await call(page, 'read', id)).counts).toBeNull();
 });
 
 test('OSR-331 counts are reachable from the keyboard and do not take focus when they update', async ({ page }) => {
@@ -766,6 +857,15 @@ test('OSR-332 progress matches the displayed word count below, at, and above the
   expect(over.canonical).toBe(opened.before.canonical);
 });
 
+test('OSR-332 a chapter one word short of 2000 does not show a full progress bar', async ({ page }) => {
+  const chapter = prose([paragraph('word '.repeat(1999).trim())]);
+  const { id } = await mount(page, chapter, { locale: 'en', wordGoal: { words: 2000 } });
+  const current = await call(page, 'read', id);
+  expect(current.goal).toMatchObject({ state: 'below', words: '1999', valueNow: '1999', valueMax: '2000' });
+  const width = await page.locator(`#${id} [data-editor-ui-word-goal-fill]`).evaluate((node) => node.style.width);
+  expect(width).toBe('99.95%');
+});
+
 test('OSR-332 reaching the goal is announced once and not again on the next keystroke', async ({ page }) => {
   const opened = await mount(page, documents.english, { locale: 'en', paste: true, wordGoal: { editable: true, words: 10000 } });
   const input = page.locator(`#${opened.id} [data-editor-ui-word-goal-input]`);
@@ -842,6 +942,9 @@ test('OSR-332 an invalid goal is refused, the reason is shown, and the previous 
     expect(actual.counts.text, raw).toBe(actual.label);
   }
   await call(page, 'setLocale', opened.id, 'en');
+  const translated = await call(page, 'read', opened.id);
+  expect(translated.goal.error).toBe('Enter a whole number of words greater than zero');
+  expect(translated.goal.invalid).toBe('true');
   await input.fill('nope');
   await commit.click();
   await frames(page);
@@ -932,4 +1035,6 @@ test('OSR-331 vanilla mount shows the same count when the host opts in', async (
   expect(opened.counts.text).toBe(opened.label);
   expect(opened.counts.name).toBe(opened.label);
   expect(opened.native.snapshot_handles).toBe(0);
+  await call(page, 'replace', opened.id, documents.empty);
+  await expect(page.locator(`#${opened.id} [data-editor-ui-counts]`)).toHaveText('0 words, 0 characters');
 });

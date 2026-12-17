@@ -26,15 +26,23 @@ function selection() {
 function snapshot() {
   const s = getSelection();
   const rect = viewport.getBoundingClientRect();
-  let focusRect = null;
+  let focusRect = null, focusGeometryError = null;
   if (s?.focusNode && editor.contains(s.focusNode)) {
-    const range = document.createRange();
-    range.setStart(s.focusNode, s.focusOffset); range.collapse(true);
-    const r = range.getBoundingClientRect();
-    focusRect = { x: r.x, y: r.y, width: r.width, height: r.height };
+    const node = s.focusNode, offset = s.focusOffset;
+    const limit = node instanceof CharacterData ? node.length : node.childNodes.length;
+    // WPE may report a stale offset after native cross-block paste. Keep
+    // the observed selection intact and never invent a caret by clamping it.
+    if (offset > limit) {
+      focusGeometryError = { reason: 'offset-out-of-range', offset, limit };
+    } else {
+      const range = document.createRange();
+      range.setStart(node, offset); range.collapse(true);
+      const r = range.getBoundingClientRect();
+      focusRect = { x: r.x, y: r.y, width: r.width, height: r.height };
+    }
   }
   return { mode, sourceFingerprint, startedAt, capturedAt: new Date().toISOString(), userAgent: navigator.userAgent,
-    nativeMode, viewport: { scrollTop: viewport.scrollTop, scrollHeight: viewport.scrollHeight, clientHeight: viewport.clientHeight, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }, focusRect,
+    nativeMode, viewport: { scrollTop: viewport.scrollTop, scrollHeight: viewport.scrollHeight, clientHeight: viewport.clientHeight, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }, focusRect, ...(focusGeometryError ? { focusGeometryError } : {}),
     label: document.querySelector('#run-label').value, wasm, composing, selection: selection(),
     text: editor.innerText, html: editor.innerHTML, active: document.activeElement?.id,
     events: [...events] };

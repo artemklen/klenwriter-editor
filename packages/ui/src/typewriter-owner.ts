@@ -61,7 +61,11 @@ export class TypewriterOwner {
     options.entry.append(this.#root);
     this.#labels();
     this.#listen(this.#button, 'click', () => this.#toggle());
-    this.#listen(this.#editorElement, 'keydown', event => this.#chord(event as KeyboardEvent));
+    this.#listen(this.#editorElement, 'keydown', event => {
+      this.#chord(event as KeyboardEvent);
+      // Key repeat can move through many lines before the first keyup.
+      this.#navigation(event as KeyboardEvent);
+    });
     this.#listen(this.#root, 'keydown', event => this.#chord(event as KeyboardEvent));
     this.#listen(this.#editorElement, 'keyup', event => this.#navigation(event as KeyboardEvent));
     this.#listen(this.#editorElement, 'beforeinput', () => this.#arm());

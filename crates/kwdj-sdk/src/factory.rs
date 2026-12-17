@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The KWDJ compiled module's V2 factory; common distribution has no KWDJ policy.
+mod replace_ranges;
 use crate::convert::{diagnostic, profile_error, profile_in};
 use crate::wire::{IdentityFactsDto, ProfileLimitsDto, SdkRequest};
 use crate::{KwdjAdapter, dispatch_kwdj};
@@ -105,6 +106,8 @@ impl SessionFactory for KwdjFactory {
             .ensure_matches(&binding)
             .map_err(|error| diagnostic(error.as_str(), "profile"))?;
         let registry_digest = profile.registry().digest().to_hex();
+        // Extensions may register any valid command ID, including this prefix.
+        let allow_replace_ranges = profile.registry().command(replace_ranges::ID).is_none();
         let capability_digest = capability_digest(
             &options.build_id,
             &registry_digest,
@@ -133,7 +136,10 @@ impl SessionFactory for KwdjFactory {
             adapter,
         );
         Ok(CreatedEndpoint {
-            endpoint: Box::new(KwdjEndpoint { inner }),
+            endpoint: Box::new(KwdjEndpoint {
+                inner,
+                allow_replace_ranges,
+            }),
             registry_digest,
             capability_digest,
         })
@@ -241,6 +247,7 @@ fn typing_config(
     .ok_or_else(invalid)
 }
 struct KwdjEndpoint {
+    allow_replace_ranges: bool,
     inner: Bridge<
         Recipes<KwdjSdkProfile<'static>>,
         RecipeAdapter<crate::clipboard_v2::ClipboardAdapterV2>,
@@ -285,6 +292,13 @@ impl Endpoint for KwdjEndpoint {
                 .call_json_v2(&serde_json::to_string(&request).expect("closed read serializes"));
         }
         let response = match decode::<SdkRequest>(json) {
+            Ok(SdkRequest::Command {
+                stamp,
+                command,
+                history_hint,
+            }) if self.allow_replace_ranges && command.id == replace_ranges::ID => {
+                return self.replace_ranges(&stamp, history_hint, &command.payload_json);
+            }
             Ok(request) => dispatch_kwdj(&mut self.inner, request),
             Err(diagnostic) => SdkResponse::Refused { diagnostic },
         };
@@ -300,6 +314,7 @@ impl Endpoint for KwdjEndpoint {
 
 #[cfg(test)]
 mod tests {
+    mod replace_ranges;
     use super::*;
     use editor_bridge::{Distribution, DistributionSession};
     use serde_json::{Value, json};
@@ -852,6 +867,7 @@ mod tests {
         );
         let profile = Recipes::new(profile, &mut work).unwrap();
         let mut endpoint = KwdjEndpoint {
+            allow_replace_ranges: true,
             inner: Bridge::new(
                 INPUT,
                 BridgeOpen {

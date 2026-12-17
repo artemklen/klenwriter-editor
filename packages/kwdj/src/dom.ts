@@ -309,6 +309,14 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
       if (!closed(payload, ['kind','fragment_json']) || payload.kind !== 'insert_fragment' || typeof payload.fragment_json !== 'string' || payload.fragment_json.length > 2_097_152) return false;
       try { return coveredClipboard(JSON.parse(payload.fragment_json), tableCaptions); } catch { return false; }
     }
+    case 'replace-ranges': {
+      const { edits } = payload;
+      return closed(payload, ['kind', 'edits']) && Array.isArray(edits) && edits.length > 0 && edits.length <= 256
+        && edits.every(edit => closed(edit, ['node', 'from', 'to', 'text']) && smallString(edit.node, 128)
+          && typeof edit.from === 'number' && Number.isSafeInteger(edit.from) && edit.from >= 0
+          && typeof edit.to === 'number' && Number.isSafeInteger(edit.to) && edit.to > edit.from && edit.to <= 0xffffffff
+          && typeof edit.text === 'string');
+    }
     case 'insert-text': return closed(payload, ['kind', 'text']) && typeof payload.text === 'string';
     case 'wrap-literary-block': return closed(payload, ['kind', 'literary_kind']) && payload.literary_kind === 'author_note';
     case 'wrap-warning': return closed(payload, ['kind', 'warning_kind']) && warningKind(payload.warning_kind);
@@ -361,7 +369,11 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, 
   const command = request.command;
   // Bound before JSON.parse; only a closed shallow payload is inspected afterwards.
   const commands: readonly string[] = (tableCaptions ? kwdj11DomInventory : kwdjDomInventory).inventory.commands;
-  if (!commands.includes(command.id)
+  // The SDK2 endpoint also accepts a single isolated edit batch from Find.
+  // It does not participate in the profile command catalog or its queries.
+  const replaceRanges = request.kind === 'command' && command.id === prefix + 'command/replace-ranges'
+    && request.history_hint.kind === 'isolated';
+  if ((!replaceRanges && !commands.includes(command.id))
     || typeof command.payload_json !== 'string' || command.payload_json.length > 2_097_152) return commandRefusal(request);
   try {
     const payload: unknown = JSON.parse(command.payload_json);

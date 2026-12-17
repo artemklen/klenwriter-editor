@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0
+
+- Hosts can enable live [word and character counts](docs/text-stats.md)
+  with an optional [word goal](docs/word-goal.md) for each chapter.
+- [Find](docs/find.md) highlights matches across formatting boundaries.
+  [Replace](docs/replace.md) skips protected references and commits all
+  accepted matches in one undoable change. A batch can touch up to 256
+  text nodes. An over-limit attempt leaves the document unchanged.
+- [Focus mode](docs/focus-mode.md) keeps the selected paragraphs clear.
+  [Typewriter mode](docs/typewriter-mode.md) centers the caret line.
+  The [chapter outline](docs/chapter-outline.md) navigates to headings.
+- These controls are opt-in. Upgrade the Rust crates and web packages together
+  to `1.3.0`. Existing documents need no migration. The KWDJ profiles, schema,
+  corpus, and both SDK ABIs keep their previous versions.
+
 ## 1.2.0
 
 - Hosts using SDK2 and KWDJ 1.1.0 can now set, change or remove a table

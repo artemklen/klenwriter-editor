@@ -2,7 +2,8 @@
 import type { UiLocale } from './types.js';
 
 const MAX_DEPTH = 128;
-const MAX_NODES = 20000;
+// KWDJ admits 50,000 authored nodes in addition to the session root.
+export const MAX_OUTLINE_NODES = 50_001;
 
 const copy = {
   open: ['Оглавление', 'Outline'],
@@ -172,7 +173,7 @@ export function collectOutline(root: string, nodes: ReadonlyMap<string, OutlineS
   const visiting = new Set<string>();
   let next = 0;
   const walk = (id: string, depth: number): boolean => {
-    if (depth > MAX_DEPTH || order.size > MAX_NODES || visiting.has(id)) return false;
+    if (depth > MAX_DEPTH || order.size >= MAX_OUTLINE_NODES || visiting.has(id)) return false;
     const node = nodes.get(id);
     if (!node || node.id !== id || order.has(id)) return false;
     const at = next;

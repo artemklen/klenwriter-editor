@@ -258,7 +258,7 @@ test.beforeEach(async ({ page }) => {
         record.locale = locale;
         record.ui.setLocale(locale);
       },
-      theme(id, name) {
+      theme(id, name, refresh = true) {
         const record = mounts.get(id);
         const themes = {
           light: ['rgb(255, 249, 236)', 'rgb(52, 44, 35)'],
@@ -269,7 +269,7 @@ test.beforeEach(async ({ page }) => {
         if (!pair) throw Error(`theme ${name}`);
         record.wrapper.style.backgroundColor = pair[0];
         record.wrapper.style.color = pair[1];
-        record.ui.refresh();
+        if (refresh) record.ui.refresh();
         const paper = pair[0];
         const rows = [...record.element.querySelectorAll('p')].map((node) => {
           const color = getComputedStyle(node).color;
@@ -365,6 +365,15 @@ test('OSR-335 the author toggles focus from the button and the keyboard without 
   expect(disabled.epoch).toBe(opened.epoch);
   expect(new Set(disabled.focus.paragraphs.map((row) => row.color)).size).toBe(1);
   expect(disabled.focus.paragraphs[0].color).toBe(plain.focus.paragraphs[0].color);
+  const russianChord = await page.locator(`#${opened.id}-editor`).evaluate((editor) => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'А', code: 'KeyF', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
+    });
+    editor.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(russianChord).toBe(true);
+  expect((await call(page, 'read', opened.id)).focus.pressed).toBe('true');
   expect(await call(page, 'invalid')).toBe(true);
 });
 
@@ -421,6 +430,12 @@ test('OSR-335 dimmed text stays readable in both themes, in Russian and English,
   const opened = await mount(page, chapter, { locale: 'ru', focusMode: { enabled: true } });
   await call(page, 'placeCaret', opened.id, 0);
   await frames(page);
+  // A host theme change alone must repaint, even with a stationary caret.
+  await call(page, 'theme', opened.id, 'dark', false);
+  await frames(page);
+  const idle = await call(page, 'theme', opened.id, 'dark', false);
+  expect(new Set(idle.rows.map((row) => row.color)).size).toBeGreaterThan(1);
+  for (const row of idle.rows) expect(row.ratio, row.text).toBeGreaterThanOrEqual(4.5);
   for (const name of ['light', 'dark', 'contrast']) {
     await call(page, 'theme', opened.id, name);
     await frames(page);

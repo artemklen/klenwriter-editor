@@ -53,8 +53,8 @@
       "sha256": "156f018cf9927ec8ea0648b2ffac873a3807886019020cda6445efd7a294a7b5"
     },
     "crates/engine/src/history.rs": {
-      "bytes": 60423,
-      "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36"
+      "bytes": 56430,
+      "sha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d"
     },
     "crates/bridge/src/lib.rs": {
       "bytes": 36287,

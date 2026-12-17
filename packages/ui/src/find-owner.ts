@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import { createCommand } from '@klenwriter/editor-sdk';
-import type { HistoryHintDto, SelectionDto } from '@klenwriter/editor-sdk';
+import type { StampDto } from '@klenwriter/editor-sdk';
 import type { UiLocale } from './types.js';
 import {
   collectFindSegments, findCaseLabel, findCloseLabel, findMatches, findNextLabel, findOpenLabel,
   findPlaceholder, findPreviousLabel, findQueryLabel, findReplaceAllLabel, findReplaceBlockedLabel,
   findReplaceLabel, findReplaceOneLabel, findReplacePlaceholder, findSpanProtected, formatFindStatus,
-  formatReplaceResult, replacementKeepsQuery,
+  formatReplaceResult,
 } from './find.js';
-import type { FindMatch, FindSegment, FindSourceNode, FindSpan } from './find.js';
+import type { FindMatch, FindSegment, FindSourceNode } from './find.js';
 
 const BLOCK = new Set([
   'ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
@@ -24,7 +24,7 @@ interface DomPart { readonly node: Text }
 interface DomSegment { readonly text: string; readonly parts: readonly DomPart[] }
 interface PaintApi {
   readonly registry: { set(name: string, value: unknown): void; delete(name: string): void };
-  readonly ctor: new (...ranges: Range[]) => unknown;
+  readonly ctor: new (...ranges: Range[]) => { add(range: Range): unknown };
 }
 
 function button(document: Document, className: string): HTMLButtonElement {
@@ -35,7 +35,7 @@ function button(document: Document, className: string): HTMLButtonElement {
 }
 
 function chord(event: KeyboardEvent): boolean {
-  return (event.key === 'f' || event.key === 'F') && event.ctrlKey !== event.metaKey
+  return (event.key === 'f' || event.key === 'F' || event.code === 'KeyF') && event.ctrlKey !== event.metaKey
     && !event.altKey && !event.shiftKey && !event.repeat && !event.isComposing;
 }
 
@@ -133,7 +133,7 @@ export interface FindOwnerOptions {
   readonly prefix: string;
 }
 
-/** Host opt-in find chrome. Replace writes through the existing insert-text command. */
+/** Host opt-in find chrome. A replacement commits one stamped KWDJ transaction. */
 export class FindOwner {
   #editor: MountedEditor;
   #editorElement: HTMLElement;
@@ -157,7 +157,7 @@ export class FindOwner {
   #open = false;
   #query = '';
   #caseSensitive = false;
-  #revision = '';
+  #stamp: StampDto | null = null;
   #segments: readonly FindSegment[] = [];
   #matches: readonly FindMatch[] = [];
   #marks = new Map<string, readonly string[]>();
@@ -165,8 +165,7 @@ export class FindOwner {
   #unavailable = false;
   #replacementText = '';
   #applying = false;
-  #advance = false;
-  #groupToken = 0;
+  #feedback: { replaced: number; skipped: number } | 'failed' | null = null;
   #removals: (() => void)[] = [];
   #sheet: CSSStyleSheet | null = null;
   #matchName: string;
@@ -258,7 +257,7 @@ export class FindOwner {
     });
     this.#listen(this.#input, 'input', () => {
       this.#query = this.#input.value;
-      if (!this.#editBlock()) this.#result.textContent = '';
+      this.#feedback = null;
       this.#rematch(true);
     });
     this.#listen(this.#replacement, 'input', () => {
@@ -293,16 +292,17 @@ export class FindOwner {
 
   /** Re-read after a publication. An unchanged revision does not repaint or scroll. */
   sync(): void {
-    if (this.#destroyed) return;
+    if (this.#destroyed || !this.#open) return;
     try {
       const stamp = this.#editor.capture();
       if (!stamp) { this.#fail(); return; }
-      if (stamp.revision === this.#revision) return;
-      const segments = this.#read(stamp.revision);
+      if (sameDocument(this.#stamp, stamp)) return;
+      const segments = this.#read(stamp);
       if (!segments) { this.#fail(); return; }
       this.#unavailable = false;
       this.#segments = segments;
-      this.#revision = stamp.revision;
+      this.#stamp = stamp;
+      this.#feedback = null;
       this.#rematch(false);
     } catch { this.#fail(); }
   }
@@ -354,6 +354,7 @@ export class FindOwner {
   #labels(): void {
     const locale = this.#locale;
     this.#root.lang = locale;
+    this.#count.setAttribute('aria-label', locale === 'ru' ? 'Совпадения' : 'Matches');
     this.#openButton.textContent = findOpenLabel(locale);
     this.#label.textContent = findQueryLabel(locale);
     this.#input.placeholder = findPlaceholder(locale);
@@ -369,16 +370,16 @@ export class FindOwner {
     this.#root.dataset.case = this.#caseSensitive ? 'match' : 'ignore';
   }
 
-  #read(revision: string): readonly FindSegment[] | null {
+  #read(stamp: StampDto): readonly FindSegment[] | null {
     const reply = this.#editor.read({ kind: 'state' });
     if (reply.status !== 'ok' || reply.value.kind !== 'state') return null;
     const state = reply.value.state;
-    if (state.stamp.revision !== revision) return null;
+    if (!sameDocument(stamp, state.stamp)) return null;
     const nodes = new Map<string, FindSourceNode>();
     const marks = new Map<string, readonly string[]>();
     const pending = [state.root];
     while (pending.length) {
-      if (nodes.size > 20000) return null;
+      if (nodes.size > 50_000) return null;
       const id = pending.pop();
       if (!id || nodes.has(id)) return null;
       const response = this.#editor.read({ kind: 'node', stamp: state.stamp, node: id });
@@ -388,7 +389,7 @@ export class FindOwner {
       marks.set(id, node.marks.map(mark => mark.type_id));
       for (let index = node.children.length - 1; index >= 0; index--) pending.push(node.children[index]!);
     }
-    if (this.#editor.capture()?.revision !== revision) return null;
+    if (!sameDocument(stamp, this.#editor.capture())) return null;
     this.#marks = marks;
     return collectFindSegments(state.root, nodes);
   }
@@ -399,7 +400,8 @@ export class FindOwner {
     this.#matches = [];
     this.#marks = new Map();
     this.#index = 0;
-    this.#revision = '';
+    this.#stamp = null;
+    this.#feedback = null;
     this.#renderStatus();
     this.#clearPaint();
   }
@@ -408,12 +410,7 @@ export class FindOwner {
     if (this.#unavailable) { this.#renderStatus(); return; }
     const previous = this.#index;
     this.#matches = findMatches(this.#segments, this.#query, this.#caseSensitive);
-    if (this.#advance) {
-      this.#advance = false;
-      this.#index = !this.#matches.length ? 0 : previous >= this.#matches.length ? 0 : previous;
-    } else {
-      this.#index = !this.#matches.length ? 0 : reset ? 0 : Math.min(previous, this.#matches.length - 1);
-    }
+    this.#index = !this.#matches.length || reset ? 0 : Math.min(previous, this.#matches.length - 1);
     this.#labels();
     this.#renderStatus();
     this.#paint(true);
@@ -421,7 +418,8 @@ export class FindOwner {
 
   #renderStatus(): void {
     const count = this.#matches.length;
-    const text = !this.#query || this.#unavailable ? '' : formatFindStatus(this.#locale, count, this.#index);
+    const text = this.#unavailable ? (this.#locale === 'ru' ? 'Поиск недоступен' : 'Search unavailable')
+      : this.#query ? formatFindStatus(this.#locale, count, this.#index) : '';
     if (this.#count.textContent !== text) this.#count.textContent = text;
     this.#root.dataset.count = String(count);
     this.#root.dataset.index = count ? String(this.#index + 1) : '0';
@@ -432,8 +430,15 @@ export class FindOwner {
     this.#next.disabled = !enabled;
     this.#replaceOne.disabled = !enabled || !!block;
     this.#replaceAll.disabled = !enabled || !!block;
-    this.#replacement.disabled = !this.#open || !!block || this.#applying;
-    if (block) this.#result.textContent = findReplaceBlockedLabel(this.#locale, block);
+    // Disabling a focused field blurs it before the author can repeat Enter.
+    this.#replacement.disabled = !this.#open || !!block;
+    this.#replacement.readOnly = this.#applying;
+    const feedback = block ? findReplaceBlockedLabel(this.#locale, block)
+      : this.#feedback === 'failed' ? (this.#locale === 'ru'
+        ? 'Не удалось применить замену целиком. Проверьте текст и попробуйте заменить по одному.'
+        : 'Could not apply the replacement in full. Check the text and try one match at a time.')
+      : this.#feedback ? formatReplaceResult(this.#locale, this.#feedback.replaced, this.#feedback.skipped) : '';
+    if (this.#result.textContent !== feedback) this.#result.textContent = feedback;
     this.#root.dataset.replace = block ?? (enabled ? 'ready' : 'idle');
   }
 
@@ -453,13 +458,13 @@ export class FindOwner {
   }
 
   #historyChord(event: KeyboardEvent): boolean {
-    return (event.key === 'z' || event.key === 'Z') && (event.ctrlKey || event.metaKey) && event.ctrlKey !== event.metaKey
+    return (event.key === 'z' || event.key === 'Z' || event.code === 'KeyZ') && (event.ctrlKey || event.metaKey) && event.ctrlKey !== event.metaKey
       && !event.altKey && !event.isComposing;
   }
 
   async #history(direction: 'undo' | 'redo'): Promise<void> {
     const stamp = this.#editor.capture();
-    if (!stamp || this.#applying) return;
+    if (!stamp || this.#applying || this.#editBlock()) return;
     await settle(this.#editor.submit({ kind: 'history', stamp, direction }));
   }
 
@@ -469,110 +474,56 @@ export class FindOwner {
 
   async #applyReplace(all: boolean): Promise<void> {
     if (this.#destroyed || this.#applying || !this.#open || !this.#query || !this.#matches.length) return;
-    const block = this.#editBlock();
-    if (block) {
-      this.#result.textContent = findReplaceBlockedLabel(this.#locale, block);
+    if (this.#editBlock()) { this.#renderStatus(); return; }
+    const stamp = this.#editor.capture();
+    if (!stamp || !sameDocument(this.#stamp, stamp)) {
+      this.sync();
+      this.#feedback = 'failed';
       this.#renderStatus();
       return;
     }
+    const current = this.#matches[this.#index]!;
+    const chosen = all ? this.#matches : [current];
     const text = this.#replacementText;
-    const initial = this.#matches.map(match => ({
-      spans: match.spans.map(span => ({ node: span.node, from: span.from, to: span.to })),
-      protected: this.#protected(match),
-    }));
-    const chosen = all ? initial : initial.filter((_, index) => index === this.#index);
-    const editable = chosen.filter(row => row.spans.length && !row.protected);
-    let skipped = chosen.length - editable.length;
+    const editable = chosen.filter(match => match.spans.length && !this.#protected(match));
+    const skipped = chosen.length - editable.length;
     if (!editable.length) {
-      this.#result.textContent = formatReplaceResult(this.#locale, 0, skipped);
+      this.#feedback = { replaced: 0, skipped };
+      this.#renderStatus();
       return;
     }
+    // Text order is stable across leaf normalization, even when deleting the
+    // only text in a paragraph removes its entire searchable segment.
+    const resume = all ? 0 : this.#segments.slice(0, current.segment)
+      .reduce((total, segment) => total + segment.text.length, current.from + text.length);
     this.#applying = true;
     this.#renderStatus();
-    // Bit 63 of a typing-insert token asks the engine to keep one undo unit
-    // across the selections between matches. Ordinary typing tokens stay small.
-    const hint: HistoryHintDto = editable.length > 1
-      ? { kind: 'typing', class: 'insert', token: (9223372036854775808n + BigInt(++this.#groupToken)).toString() }
-      : { kind: 'isolated' };
-    let replaced = 0;
-    let failed = false;
     try {
-      if (replacementKeepsQuery(this.#query, text, this.#caseSensitive)) {
-        const outcome = await this.#replaceSnapshot(editable.map(row => row.spans), text, hint);
-        replaced = outcome.replaced;
-        skipped += outcome.skipped;
-        failed = outcome.failed;
-      } else {
-        const budget = editable.length;
-        const banned = new Set<string>();
-        for (let step = 0; step < budget && !failed; step++) {
-          const pending = this.#matches.filter(match => match.spans.length && !this.#protected(match) && !banned.has(spanKey(match.spans)));
-          const target = all ? pending[pending.length - 1] : pending.find(match => spanKey(match.spans) === spanKey(editable[0]!.spans)) ?? pending[0];
-          if (!target) break;
-          if (!all) this.#advance = true;
-          const outcome = await this.#replaceSpans(target.spans, text, hint);
-          if (outcome === 'replaced') {
-            replaced += 1;
-            this.sync();
-          } else if (outcome === 'skipped') {
-            skipped += 1;
-            banned.add(spanKey(target.spans));
-          } else failed = true;
-          if (!all) break;
-        }
+      const edits = replacementEdits(this.#segments, editable, text);
+      const command = createCommand('org.klenwriter.kwdj/command/replace-ranges', { kind: 'replace_ranges', edits });
+      const reply = await settle(this.#editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } }));
+      if (this.#destroyed) return;
+      this.sync();
+      if (reply?.status !== 'ok' || reply.value.kind !== 'mutation' ||
+          !sameDocument(reply.value.state.stamp, this.#stamp)) {
+        this.#feedback = 'failed';
+        return;
       }
-      if (!failed && all) this.#index = 0;
-      this.#result.textContent = formatReplaceResult(this.#locale, replaced, skipped);
-      this.#renderStatus();
+      this.#feedback = { replaced: editable.length, skipped };
+      let offset = 0;
+      let segment = 0;
+      const next = this.#matches.findIndex(match => {
+        while (segment < match.segment) offset += this.#segments[segment++]!.text.length;
+        return offset + match.from >= resume;
+      });
+      this.#index = Math.max(0, next);
       this.#paint(true);
+    } catch {
+      this.#feedback = 'failed';
     } finally {
       this.#applying = false;
-      this.#renderStatus();
+      if (!this.#destroyed) this.#renderStatus();
     }
-  }
-
-  async #replaceSnapshot(rows: readonly (readonly FindSpan[])[], text: string, hint: HistoryHintDto): Promise<{ replaced: number; skipped: number; failed: boolean }> {
-    let replaced = 0;
-    let skipped = 0;
-    for (let index = rows.length - 1; index >= 0; index--) {
-      if (index === rows.length - 1 && rows.length === 1) this.#advance = true;
-      const outcome = await this.#replaceSpans(rows[index]!, text, hint);
-      if (outcome === 'replaced') {
-        replaced += 1;
-        this.sync();
-      }
-      else if (outcome === 'skipped') skipped += 1;
-      else return { replaced, skipped, failed: true };
-    }
-    return { replaced, skipped, failed: false };
-  }
-
-  async #replaceSpans(spans: readonly FindSpan[], text: string, hint: HistoryHintDto): Promise<'replaced' | 'skipped' | 'failed'> {
-    const selection = selectionFor(spans);
-    if (!selection) return 'failed';
-    const moved = await this.#select(selection);
-    if (moved !== 'ok') return moved === 'fatal' ? 'failed' : 'skipped';
-    const command = createCommand('org.klenwriter.kwdj/command/insert-text', { kind: 'insert_text', text });
-    const stamp = this.#editor.capture();
-    if (!stamp) return 'failed';
-    const query = this.#editor.query({ kind: 'query_command', stamp, command });
-    if (query.status !== 'ok' || query.value.kind !== 'availability' || !query.value.available) {
-      return query.status === 'fatal' ? 'failed' : 'skipped';
-    }
-    const current = this.#editor.capture();
-    if (!current) return 'failed';
-    const submitted = await settle(this.#editor.submit({ kind: 'command', stamp: current, command, history_hint: hint }));
-    if (!submitted || submitted.status === 'fatal') return 'failed';
-    if (submitted.status !== 'ok' || submitted.value.kind !== 'mutation') return 'skipped';
-    return 'replaced';
-  }
-
-  async #select(selection: SelectionDto): Promise<'ok' | 'skipped' | 'fatal'> {
-    const stamp = this.#editor.capture();
-    if (!stamp) return 'fatal';
-    const submitted = await settle(this.#editor.submit({ kind: 'set_selection', stamp, selection }));
-    if (!submitted || submitted.status === 'fatal') return 'fatal';
-    return submitted.status === 'ok' ? 'ok' : 'skipped';
   }
 
   #barKey(event: KeyboardEvent): void {
@@ -665,7 +616,11 @@ export class FindOwner {
     const others = ranges.filter((_, index) => index !== this.#index);
     const api = paintApi(this.#document.defaultView!);
     if (api && this.#sheet) {
-      if (others.length) api.registry.set(this.#matchName, new api.ctor(...others));
+      if (others.length) {
+        const highlights = new api.ctor();
+        for (const range of others) highlights.add(range);
+        api.registry.set(this.#matchName, highlights);
+      }
       api.registry.set(this.#currentName, new api.ctor(current));
     } else this.#overlay(others, current);
     if (revealMatch) reveal(current, this.#editorElement);
@@ -712,16 +667,49 @@ export class FindOwner {
   }
 }
 
-function spanKey(spans: readonly FindSpan[]): string {
-  return spans.map(span => `${span.node}:${span.from}:${span.to}`).join('|');
+function sameDocument(a: StampDto | null, b: StampDto | null): boolean {
+  return !!a && !!b && a.session === b.session && a.generation === b.generation && a.revision === b.revision;
 }
 
-function selectionFor(spans: readonly FindSpan[]): SelectionDto | null {
-  const first = spans[0];
-  const last = spans[spans.length - 1];
-  if (!first || !last) return null;
-  const point = (node: string, offset: number) => ({ kind: 'text' as const, node, offset, affinity: 'after' as const });
-  return { anchor: point(first.node, first.from), focus: point(last.node, last.to) };
+interface LeafEdit { node: string; from: number; to: number; text: string }
+
+/** Coalesce the original non-overlapping hits per text leaf, retaining marks
+ * and all intervening text. Only the first span receives the replacement. */
+function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): LeafEdit[] {
+  const edits: LeafEdit[] = [];
+  const leaves = new Map<string, string>();
+  for (const segment of segments) for (const piece of segment.pieces) leaves.set(piece.node, piece.text);
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  let boundaries: Intl.Segments | undefined;
+  let lastSegment = -1;
+  let units = 0;
+  for (const match of matches) {
+    const segment = segments[match.segment]!;
+    if (!boundaries || lastSegment !== match.segment) {
+      boundaries = segmenter.segment(segment.text);
+      lastSegment = match.segment;
+    }
+    // Formatting can split a grapheme. Validate each original match in its
+    // full text run before coalescing, including any internal joins.
+    if (boundaries.containing(match.from)?.index !== match.from ||
+        (match.to < segment.text.length && boundaries.containing(match.to)?.index !== match.to)) {
+      throw new RangeError('Match splits a grapheme');
+    }
+    for (const [index, span] of match.spans.entries()) {
+      const source = leaves.get(span.node)!;
+      let edit = edits.at(-1);
+      if (!edit || edit.node !== span.node) {
+        edit = { node: span.node, from: span.from, to: span.from, text: '' };
+        edits.push(edit);
+      }
+      const inserted = index === 0 ? text : '';
+      units += span.from - edit.to + inserted.length;
+      if (units > 16 * 1024 * 1024) throw new RangeError('Replacement exceeds SDK request budget');
+      edit.text += source.slice(edit.to, span.from) + inserted;
+      edit.to = span.to;
+    }
+  }
+  return edits;
 }
 
 async function settle(submission: MountedSubmission) {

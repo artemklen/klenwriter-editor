@@ -137,6 +137,17 @@ export function caretLineRect(editor: HTMLElement): DOMRect | null {
   try { range.setStart(node, offset); range.collapse(true); } catch { return null; }
   const direct = [...range.getClientRects()].find(rect => rect.height > 0);
   if (direct) return direct;
+  if (node.nodeType === 1) {
+    // A caret between hard breaks is an element boundary. Using the whole
+    // paragraph would lose the line, which can be outside the viewport.
+    const next = node.childNodes[offset];
+    const adjacent = next ?? node.childNodes[offset - 1];
+    if (adjacent instanceof Element) {
+      const boxes = [...adjacent.getClientRects()].filter(rect => rect.height > 0);
+      const line = next ? boxes[0] : boxes.at(-1);
+      if (line) return line;
+    }
+  }
   const block = lineBlock(node, editor);
   if (block) {
     const boxes = [...block.getClientRects()].filter(rect => rect.height > 0);

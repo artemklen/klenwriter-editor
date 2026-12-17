@@ -60,6 +60,7 @@ test('OSR-333 find does not join text across blocks and treats atoms as boundari
 test('OSR-333 find ignores case unless the author asks, and keeps offsets', () => {
   assert.equal(findFold('Клён'), 'клён');
   assert.equal(findFold('ЁЖ'), 'ёж');
+  assert.equal(findFold('𐐀Ё'), '𐐨ё');
   const segments = collectFindSegments('root', new Map([
     node('root', 'root', null, ['p']),
     node('p', 'text_block', null, ['t']),
