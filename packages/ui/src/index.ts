@@ -16,4 +16,9 @@ export {
   formatReplaceResult, replacementKeepsQuery,
 } from './find.js';
 export type { FindMatch, FindPiece, FindSegment, FindSourceNode, FindSpan } from './find.js';
+export {
+  FOCUS_DIM_TARGET, FOCUS_TEXT_CONTRAST, contrastRatio, dimInk, focusLabel, focusStateLabel, parseCssColor,
+  rgbCss, sameRgb,
+} from './focus.js';
+export type { CssColor, FocusModeOption, Rgb } from './focus.js';
 export { createEditorUi } from './ui.js';

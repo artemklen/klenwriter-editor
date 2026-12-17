@@ -48,7 +48,7 @@
     "fuzz:long": "node scripts/reliability/fuzz.mjs long",
     "check:ui-contract": "node scripts/ui-contract-check.mjs",
     "test:ui:native": "node scripts/test-ui-native.mjs",
-    "test:ui:unit": "node --test tests/ui-host-request.node.mjs tests/ui-public-types.node.mjs tests/ui-native-input.node.mjs tests/ui-text-stats.node.mjs tests/ui-find.node.mjs",
+    "test:ui:unit": "node --test tests/ui-host-request.node.mjs tests/ui-public-types.node.mjs tests/ui-native-input.node.mjs tests/ui-text-stats.node.mjs tests/ui-find.node.mjs tests/ui-focus.node.mjs",
     "test:ui:browser": "playwright test --config playwright.ui.config.js",
     "test:ui": "npm run check:ui-contract && npm run test:ui:native && npm run test:ui:unit && npm run test:ui:browser",
     "check:slash-contract": "node scripts/slash-contract-check.mjs",

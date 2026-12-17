@@ -12,6 +12,7 @@ import {
 } from './word-goal.js';
 import type { UiWordGoal, WordGoalRejection } from './word-goal.js';
 import { FindOwner } from './find-owner.js';
+import { FocusOwner } from './focus-owner.js';
 import { slashProfile } from './slash-profile.js';
 import { SlashOwner } from './slash-owner.js';
 import { DragOwner } from './drag-owner.js';
@@ -24,6 +25,8 @@ interface Options {
   readonly textStats?: UiTextStats;
   /** Host opt-in. Absent: no find chrome and no find shortcut. */
   readonly find?: true;
+  /** Host opt-in. Absent: no focus control and no dimming. `enabled` starts it on. */
+  readonly focusMode?: { readonly enabled: boolean };
 }
 type ShownCounts = {
   readonly revision: string; locale: UiLocale;
@@ -114,8 +117,14 @@ function findOption(value: unknown): true {
   if (value !== true) throw new UiError('ui.invalid_options');
   return true;
 }
+function focusModeOption(value: unknown): { readonly enabled: boolean } {
+  if (value === true) return Object.freeze({ enabled: false });
+  const source = fields(value, ['enabled']);
+  if (source.enabled !== true && source.enabled !== false) throw new UiError('ui.invalid_options');
+  return Object.freeze({ enabled: source.enabled === true });
+}
 function options(value: Options): Options {
-  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find']);
+  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode']);
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
     || f.onResult !== undefined && typeof f.onResult !== 'function') throw new UiError('ui.invalid_options');
@@ -131,7 +140,8 @@ function options(value: Options): Options {
   return { editor, editorElement, slots: Object.freeze({ toolbar: roots.toolbar as HTMLElement, gutter: roots.gutter as HTMLElement, entry: roots.entry as HTMLElement }),
     locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}),
     ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}),
-    ...(f.find !== undefined ? { find: findOption(f.find) } : {}) };
+    ...(f.find !== undefined ? { find: findOption(f.find) } : {}),
+    ...(f.focusMode !== undefined ? { focusMode: focusModeOption(f.focusMode) } : {}) };
 }
 
 class Ui implements EditorUi {
@@ -161,6 +171,7 @@ class Ui implements EditorUi {
   #goalError: HTMLElement | null = null; #goalLive: HTMLElement | null = null; #goalFill: HTMLElement | null = null;
   #openSnapshot: string | null = null;
   #findOwner: FindOwner | null = null;
+  #focusOwner: FocusOwner | null = null;
 
   constructor(configuration: Options) {
     this.#options = configuration; this.#locale = configuration.locale;
@@ -198,6 +209,12 @@ class Ui implements EditorUi {
       this.#findOwner = new FindOwner({
         editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
         locale: this.#locale, prefix: this.#prefix,
+      });
+    }
+    if (configuration.focusMode) {
+      this.#focusOwner = new FocusOwner({
+        editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
+        locale: this.#locale, prefix: this.#prefix, enabled: configuration.focusMode.enabled,
       });
     }
     this.#setStatus(label('loading', this.#locale), 'loading'); this.#wire(); this.#labels();
@@ -615,6 +632,7 @@ class Ui implements EditorUi {
     for (const root of [this.#toolbar, this.#gutter, this.#entry]) root.lang = this.#locale;
     this.#paintWordGoalLabels();
     this.#findOwner?.setLocale(this.#locale);
+    this.#focusOwner?.setLocale(this.#locale);
   }
   #update(): UiFailure | null {
     if (this.#destroyed || !this.#options || !this.#initialized) return null;
@@ -688,6 +706,7 @@ class Ui implements EditorUi {
     } finally {
       this.#measureCounts();
       this.#findOwner?.sync();
+      this.#focusOwner?.sync();
       for (const control of [this.#reasonHoverControl, this.#reasonFocusControl]) if (control && !this.#reasonLive(control)) this.#forgetReason(control);
       this.#rendering = false;
       if (this.#refreshAgain) { this.#refreshAgain = false; this.refresh(); }
@@ -1375,7 +1394,7 @@ class Ui implements EditorUi {
   }
   resources(): ReturnType<EditorUi['resources']> {
     const slash = this.#slash?.resources(), drag = this.#drag?.resources();
-    return Object.freeze({ listeners: this.#removals.length + (slash?.listeners ?? 0) + (drag?.listeners ?? 0) + (this.#findOwner?.listeners() ?? 0), observers: this.#observer ? 1 : 0, animationFrames: (this.#raf === null ? 0 : 1) + (drag?.animationFrames ?? 0),
+    return Object.freeze({ listeners: this.#removals.length + (slash?.listeners ?? 0) + (drag?.listeners ?? 0) + (this.#findOwner?.listeners() ?? 0) + (this.#focusOwner?.listeners() ?? 0), observers: this.#observer ? 1 : 0, animationFrames: (this.#raf === null ? 0 : 1) + (drag?.animationFrames ?? 0),
       subscriptions: (this.#subscription ? 1 : 0) + (slash?.subscriptions ?? 0), hostRequests: (this.#pending ? 1 : 0) + (slash?.hostRequests ?? 0) + (drag?.hostRequests ?? 0), continuations: this.#tasks.size + (slash?.continuations ?? 0) + (drag?.continuations ?? 0),
       dragGestures: drag?.dragGestures ?? 0, pointerCaptures: drag?.pointerCaptures ?? 0 });
   }
@@ -1399,6 +1418,7 @@ class Ui implements EditorUi {
       this.#disposeSlash();
       this.#disposeDrag();
       this.#findOwner?.destroy(); this.#findOwner = null;
+      this.#focusOwner?.destroy(); this.#focusOwner = null;
       for (const task of this.#tasks) { task.done = null; task.dispose?.(); task.dispose = null; }
       this.#subscription?.(); this.#subscription = null; this.#observer?.disconnect(); this.#observer = null;
       for (const remove of this.#removals.splice(0)) remove();
