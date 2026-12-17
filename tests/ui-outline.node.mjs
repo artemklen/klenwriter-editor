@@ -108,6 +108,16 @@ test('OSR-337 collectOutline lists headings in order, keeps nested text, and lab
   ]);
 });
 
+test('OSR-337 an admitted chapter with more than 20,000 nodes retains its last heading', () => {
+  const body = Array.from({ length: 20_000 }, (_, index) => paragraph(String(index), []));
+  const nodes = mapOf([
+    { id: 'root', typeId: 'doc', primitive: 'root', children: [...body.map(node => node.id), 'heading'] },
+    ...body, heading('heading', 2, ['text']), text('text', 'После абзацев'),
+  ]);
+  const model = collectOutline('root', nodes);
+  assert.deepEqual(model?.entries.map(entry => entry.text), ['После абзацев']);
+});
+
 test('OSR-337 the current heading is the section that contains the caret and moves with it', () => {
   const nodes = mapOf([
     { id: 'root', typeId: 'doc', primitive: 'root', text: null, children: ['before', 'h1', 'body', 'h2', 'after'], level: null },

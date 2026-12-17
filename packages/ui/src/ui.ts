@@ -34,9 +34,22 @@ interface Options {
   /** Host opt-in. Absent: no outline control. The author opens the heading list. */
   readonly outline?: true;
 }
-type ShownCounts = {
-  readonly revision: string; locale: UiLocale;
-} & ({ readonly kind: 'ready'; readonly words: number; readonly characters: number } | { readonly kind: 'unavailable' });
+type UiOptions = Omit<Options, 'focusMode' | 'typewriter'> & {
+  readonly focusMode?: true | Options['focusMode'];
+  readonly typewriter?: true | Options['typewriter'];
+};
+type ShownCounts =
+  | { readonly kind: 'ready'; readonly documentKey: string; readonly words: number; readonly characters: number }
+  | { readonly kind: 'unavailable'; readonly documentKey: string | null };
+type CountRequest = { readonly documentKey: string; deliver: ((reply: unknown) => void) | null };
+// Remount advances the generation and starts again at revision zero.
+function countDocumentKey(stamp: DeepReadonly<StampDto>): string {
+  return JSON.stringify([stamp.session, stamp.generation, stamp.revision]);
+}
+// A host promise can outlive the editor. It must not hold the UI or block toolbar actions.
+function observeProjection(request: CountRequest, reply: Promise<unknown>): void {
+  void Promise.resolve(reply).then(value => request.deliver?.(value), () => request.deliver?.(null));
+}
 type Pending = {
   request: MountedHostRequest; context: UiActionContext; scope: HTMLElement;
   action: string | null; claimed: boolean; abort: AbortController | null;
@@ -139,7 +152,7 @@ function typewriterOption(value: unknown): { readonly enabled: boolean } {
   if (source.enabled !== true && source.enabled !== false) throw new UiError('ui.invalid_options');
   return Object.freeze({ enabled: source.enabled === true });
 }
-function options(value: Options): Options {
+function options(value: UiOptions): Options {
   const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline']);
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
@@ -176,17 +189,19 @@ class Ui implements EditorUi {
   #slash: SlashOwner | null = null;
   #drag: DragOwner | null = null;
   #pointerGesture = new WeakMap<Control, { readonly pointerId: number; admitted: boolean; request: MountedHostRequest | null }>();
+  #documentObserver: MutationObserver | null = null;
   #removals: (() => void)[] = []; #observer: ResizeObserver | null = null; #subscription: (() => void) | null = null;
   #raf: number | null = null; #followupFrames = 0; #rendering = false; #refreshAgain = false; #emitting = false; #callbackDepth = 0;
   #onResult: Options['onResult']; #settle: (() => void)[] = [];
   #prefix = `kw-ui-${nextUi++}`; #nextReason = 0;
   #textStats: UiTextStats | null = null; #counts: HTMLElement | null = null;
-  #shown: ShownCounts | null = null; #statsComposing = false; #statsTicket = 0; #measuring = false;
+  #shown: ShownCounts | null = null; #statsComposing = false; #countRequest: CountRequest | null = null;
   #wordGoal: number | null = null; #wordGoalEditable = false; #wordGoalOnChange: UiWordGoal['onChange'] | null = null;
   #goalReached = false; #goalRoot: HTMLElement | null = null; #goalProgress: HTMLElement | null = null;
   #goalLabel: HTMLLabelElement | null = null; #goalInput: HTMLInputElement | null = null;
   #goalCommit: HTMLButtonElement | null = null; #goalClear: HTMLButtonElement | null = null;
   #goalError: HTMLElement | null = null; #goalLive: HTMLElement | null = null; #goalFill: HTMLElement | null = null;
+  #goalRejection: WordGoalRejection | null = null;
   #openSnapshot: string | null = null;
   #findOwner: FindOwner | null = null;
   #focusOwner: FocusOwner | null = null;
@@ -329,6 +344,12 @@ class Ui implements EditorUi {
     this.#listen(this.#window, 'resize', () => this.refresh());
     this.#listen(this.#window, 'scroll', () => this.refresh(), true);
     if (this.#document.fonts) this.#listen(this.#document.fonts, 'loadingdone', () => this.refresh());
+    // A remount starts a fresh event queue. Equal-height chapters may also
+    // leave ResizeObserver silent, but the root always gets fresh children.
+    if (this.#textStats || this.#findOwner || this.#outlineOwner || this.#focusOwner) {
+      this.#documentObserver = new MutationObserver(() => this.refresh());
+      this.#documentObserver.observe(configuration.editorElement, { childList: true });
+    }
     const observer = (this.#window as unknown as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
     if (observer) {
       this.#observer = new observer(() => this.refresh()); this.#observer.observe(configuration.editorElement);
@@ -1080,84 +1101,76 @@ class Ui implements EditorUi {
       finally { task.done = null; task.dispose = null; this.#tasks.delete(task); this.#finishDisposal(); }
     });
   }
+  #retireCountRequest(): void {
+    if (this.#countRequest) this.#countRequest.deliver = null;
+    this.#countRequest = null;
+  }
   /** Committed document only. An open IME composition is not a finished count. */
   #measureCounts(): void {
-    if (this.#measuring || this.#destroyed || !this.#textStats || !this.#counts || !this.#options) return;
+    if (this.#destroyed || !this.#textStats || !this.#counts || !this.#options) return;
     if (this.#statsComposing) return;
     const editor = this.#options.editor;
     const stamp = editor.capture();
-    if (!stamp) { this.#paintUnavailable(null); return; }
-    if (this.#shown?.revision === stamp.revision) { this.#repaintCounts(); return; }
-    const ticket = ++this.#statsTicket;
-    const revision = stamp.revision;
-    this.#measuring = true;
+    if (!stamp) { this.#retireCountRequest(); this.#paintUnavailable(null); return; }
+    const documentKey = countDocumentKey(stamp);
+    if (this.#shown?.documentKey === documentKey || this.#countRequest?.documentKey === documentKey) return;
+    this.#retireCountRequest();
+    const request: CountRequest = { documentKey, deliver: null };
+    this.#countRequest = request;
     try {
       const submission = editor.submit({ kind: 'snapshot', stamp, max_bytes: 16_777_216 });
       if (submission.status === 'queued') {
+        this.#paintPending();
         const watched = submission.completion.then(
-          response => this.#finishSnapshot(ticket, revision, response),
-          () => { if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision); },
+          response => this.#finishSnapshot(request, response, editor),
+          () => this.#applyReply(request, null),
         );
         this.#track(watched, () => {}, () => {});
         return;
       }
-      if (submission.status !== 'completed') { this.#deferOrRefuse(ticket, revision, submission); return; }
-      this.#finishSnapshot(ticket, revision, submission.response);
+      this.#finishSnapshot(request, submission.status === 'completed' ? submission.response : submission, editor);
     } catch {
-      if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision);
-    } finally { this.#measuring = false; }
-  }
-  #deferOrRefuse(ticket: number, revision: string, failure: { readonly diagnostic?: { readonly code?: string } }): void {
-    if (ticket !== this.#statsTicket || this.#destroyed) return;
-    const code = failure.diagnostic?.code ?? '';
-    if (code === 'dom.composition_conflict' || code === 'dom.busy' || code === 'dom.not_ready') {
-      if (this.#shown?.revision !== revision) this.#paintPending();
-      return;
+      this.#applyReply(request, null);
     }
-    this.#paintUnavailable(revision);
   }
-  #finishSnapshot(ticket: number, revision: string, response: { readonly status?: string; readonly value?: { readonly kind?: string; readonly handle?: string; readonly canonical_json?: string }; readonly diagnostic?: { readonly code?: string } }): void {
+  #finishSnapshot(request: CountRequest, response: { readonly status?: string; readonly value?: { readonly kind?: string; readonly handle?: string; readonly canonical_json?: string }; readonly diagnostic?: { readonly code?: string } }, editor: MountedEditor): void {
     const value = response.value;
     if (response.status !== 'ok' || value?.kind !== 'snapshot' || typeof value.handle !== 'string' || typeof value.canonical_json !== 'string') {
-      if (typeof value?.handle === 'string') this.#releaseSnapshot(value.handle);
-      if (ticket !== this.#statsTicket || this.#destroyed) return;
+      if (typeof value?.handle === 'string') this.#releaseSnapshot(value.handle, editor);
+      if (request !== this.#countRequest) return;
       const code = response.diagnostic?.code ?? '';
       if (code.includes('composition') || code === 'dom.busy' || code === 'dom.not_ready') {
-        if (this.#shown?.revision !== revision) this.#paintPending();
+        this.#retireCountRequest();
+        this.#paintPending();
         return;
       }
-      this.#paintUnavailable(revision);
+      this.#applyReply(request, null);
       return;
     }
-    const handle = value.handle;
-    const json = value.canonical_json;
-    if (!this.#releaseSnapshot(handle)) {
-      if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision);
+    if (!this.#releaseSnapshot(value.handle, editor)) {
+      this.#applyReply(request, null);
       return;
     }
-    if (this.#destroyed || ticket !== this.#statsTicket || !this.#textStats) return;
-    const current = this.#options?.editor.capture();
-    if (!current || current.revision !== revision || this.#statsComposing) return;
-    let bytes: Uint8Array;
-    try { bytes = new TextEncoder().encode(json); }
-    catch { this.#paintUnavailable(revision); return; }
-    let reply: unknown;
-    try { reply = this.#textStats.project(bytes); }
-    catch { this.#paintUnavailable(revision); return; }
-    if (reply && typeof (reply as Promise<unknown>).then === 'function') {
-      const watched = Promise.resolve(reply as Promise<unknown>).then(
-        next => { if (ticket === this.#statsTicket && !this.#destroyed && !this.#statsComposing) this.#applyReply(revision, next); },
-        () => { if (ticket === this.#statsTicket && !this.#destroyed) this.#paintUnavailable(revision); },
-      );
-      this.#track(watched, () => {}, () => {});
+    if (request !== this.#countRequest || !this.#textStats) return;
+    const stamp = editor.capture();
+    if (!stamp || countDocumentKey(stamp) !== request.documentKey || this.#statsComposing) {
+      this.#retireCountRequest();
       return;
     }
-    if (this.#statsComposing) return;
-    this.#applyReply(revision, reply);
+    try {
+      const reply = this.#textStats.project(new TextEncoder().encode(value.canonical_json));
+      if (reply && 'then' in reply && typeof reply.then === 'function') {
+        if (request === this.#countRequest) {
+          this.#paintPending();
+          request.deliver = next => this.#applyReply(request, next);
+        }
+        observeProjection(request, reply);
+        return;
+      }
+      this.#applyReply(request, reply);
+    } catch { this.#applyReply(request, null); }
   }
-  #releaseSnapshot(handle: string): boolean {
-    const editor = this.#options?.editor;
-    if (!editor) return false;
+  #releaseSnapshot(handle: string, editor: MountedEditor): boolean {
     this.#openSnapshot = handle;
     try {
       const submission = editor.submit({ kind: 'release_snapshot', handle });
@@ -1174,37 +1187,45 @@ class Ui implements EditorUi {
     } catch { /* The handle stays recorded so destroy can release it. */ }
     return false;
   }
-  #applyReply(revision: string, reply: unknown): void {
-    if (this.#destroyed || this.#statsComposing) return;
+  #applyReply(request: CountRequest, reply: unknown): void {
+    if (request !== this.#countRequest) return;
+    this.#retireCountRequest();
+    if (this.#statsComposing) return;
+    const { documentKey } = request;
     const current = this.#options?.editor.capture();
-    if (!current || current.revision !== revision) return;
-    const counts = documentCountsFromReply(reply);
-    if (!counts) { this.#paintUnavailable(revision); return; }
-    this.#paintReady(revision, counts.wordCount, counts.characterCount);
+    if (!current) { this.#paintUnavailable(null); return; }
+    if (countDocumentKey(current) !== documentKey) return;
+    let counts;
+    try { counts = documentCountsFromReply(reply); }
+    catch { this.#paintUnavailable(documentKey); return; }
+    if (!counts) { this.#paintUnavailable(documentKey); return; }
+    this.#paintReady(documentKey, counts.wordCount, counts.characterCount);
   }
   #repaintCounts(): void {
     const shown = this.#shown;
-    if (!shown || this.#destroyed) return;
-    if (shown.kind === 'ready') this.#paintReady(shown.revision, shown.words, shown.characters);
-    else this.#paintUnavailable(shown.revision);
+    if (this.#destroyed) return;
+    if (!shown) { this.#paintPending(); return; }
+    if (shown.kind === 'ready') this.#paintReady(shown.documentKey, shown.words, shown.characters);
+    else this.#paintUnavailable(shown.documentKey);
   }
   #paintPending(): void {
     const el = this.#counts;
     if (!el || this.#destroyed) return;
     this.#shown = null;
-    if (el.textContent !== '') el.textContent = '';
-    el.removeAttribute('aria-label');
+    const text = this.#locale === 'ru' ? 'Подсчёт…' : 'Counting…';
+    if (el.textContent !== text) el.textContent = text;
+    el.setAttribute('aria-label', text);
     delete el.dataset.words;
     delete el.dataset.characters;
     el.dataset.state = 'pending';
     el.setAttribute('aria-busy', 'true');
     this.#paintWordGoal();
   }
-  #paintUnavailable(revision: string | null): void {
+  #paintUnavailable(documentKey: string | null): void {
     const el = this.#counts;
     if (!el || this.#destroyed) return;
     const text = documentCountUnavailable(this.#locale);
-    if (revision !== null) this.#shown = { revision, locale: this.#locale, kind: 'unavailable' };
+    this.#shown = { documentKey, kind: 'unavailable' };
     if (el.textContent !== text) el.textContent = text;
     el.setAttribute('aria-label', text);
     delete el.dataset.words;
@@ -1213,11 +1234,11 @@ class Ui implements EditorUi {
     el.removeAttribute('aria-busy');
     this.#paintWordGoal();
   }
-  #paintReady(revision: string, words: number, characters: number): void {
+  #paintReady(documentKey: string, words: number, characters: number): void {
     const el = this.#counts;
     if (!el || this.#destroyed) return;
     const text = formatDocumentCounts(this.#locale, { wordCount: words, characterCount: characters });
-    this.#shown = { revision, locale: this.#locale, kind: 'ready', words, characters };
+    this.#shown = { documentKey, kind: 'ready', words, characters };
     if (el.textContent !== text) el.textContent = text;
     el.setAttribute('aria-label', text);
     el.dataset.words = String(words);
@@ -1309,6 +1330,10 @@ class Ui implements EditorUi {
       const text = wordGoalClearLabel(this.#locale);
       if (this.#goalClear.textContent !== text) this.#goalClear.textContent = text;
     }
+    if (this.#goalRejection && this.#goalError) {
+      const text = formatWordGoalRejection(this.#locale, this.#goalRejection);
+      if (this.#goalError.textContent !== text) this.#goalError.textContent = text;
+    }
     this.#syncWordGoalControls();
   }
   #syncWordGoalControls(): void {
@@ -1319,12 +1344,13 @@ class Ui implements EditorUi {
     if (this.#goalClear) this.#goalClear.hidden = this.#wordGoal === null;
   }
   #showWordGoalError(reason: WordGoalRejection): void {
-    const text = formatWordGoalRejection(this.#locale, reason);
-    if (this.#goalError && this.#goalError.textContent !== text) this.#goalError.textContent = text;
+    this.#goalRejection = reason;
+    this.#paintWordGoalLabels();
     this.#goalInput?.setAttribute('aria-invalid', 'true');
     if (this.#goalInput && this.#goalError) this.#goalInput.setAttribute('aria-describedby', this.#goalError.id);
   }
   #clearWordGoalError(): void {
+    this.#goalRejection = null;
     if (this.#goalError && this.#goalError.textContent !== '') this.#goalError.textContent = '';
     this.#goalInput?.removeAttribute('aria-invalid');
     this.#goalInput?.removeAttribute('aria-describedby');
@@ -1362,10 +1388,8 @@ class Ui implements EditorUi {
     const words = this.#shown?.kind === 'ready' ? this.#shown.words : null;
     const progress = this.#goalProgress;
     if (goal === null || words === null) {
-      if (goal === null) {
-        this.#goalReached = false;
-        if (this.#goalLive && this.#goalLive.textContent !== '') this.#goalLive.textContent = '';
-      }
+      if (goal === null) this.#goalReached = false;
+      if (this.#goalLive && this.#goalLive.textContent !== '') this.#goalLive.textContent = '';
       if (progress) {
         progress.hidden = true;
         progress.tabIndex = -1;
@@ -1399,7 +1423,7 @@ class Ui implements EditorUi {
       if (text && text.textContent !== sentence) text.textContent = sentence;
     }
     if (this.#goalFill) {
-      const width = `${Math.min(100, Math.round((words / goal) * 100))}%`;
+      const width = `${Math.min(100, (words / goal) * 100)}%`;
       if (this.#goalFill.style.width !== width) this.#goalFill.style.width = width;
     }
     if (decision.text && this.#goalLive && this.#goalLive.textContent !== decision.text) {
@@ -1429,8 +1453,8 @@ class Ui implements EditorUi {
   }
   resources(): ReturnType<EditorUi['resources']> {
     const slash = this.#slash?.resources(), drag = this.#drag?.resources();
-    return Object.freeze({ listeners: this.#removals.length + (slash?.listeners ?? 0) + (drag?.listeners ?? 0) + (this.#findOwner?.listeners() ?? 0) + (this.#focusOwner?.listeners() ?? 0) + (this.#typewriterOwner?.listeners() ?? 0) + (this.#outlineOwner?.listeners() ?? 0), observers: this.#observer ? 1 : 0, animationFrames: (this.#raf === null ? 0 : 1) + (drag?.animationFrames ?? 0) + (this.#typewriterOwner?.animationFrames() ?? 0) + (this.#outlineOwner?.animationFrames() ?? 0),
-      subscriptions: (this.#subscription ? 1 : 0) + (slash?.subscriptions ?? 0), hostRequests: (this.#pending ? 1 : 0) + (slash?.hostRequests ?? 0) + (drag?.hostRequests ?? 0), continuations: this.#tasks.size + (slash?.continuations ?? 0) + (drag?.continuations ?? 0),
+    return Object.freeze({ listeners: this.#removals.length + (slash?.listeners ?? 0) + (drag?.listeners ?? 0) + (this.#findOwner?.listeners() ?? 0) + (this.#focusOwner?.listeners() ?? 0) + (this.#typewriterOwner?.listeners() ?? 0) + (this.#outlineOwner?.listeners() ?? 0), observers: (this.#observer ? 1 : 0) + (this.#documentObserver ? 1 : 0) + (this.#focusOwner?.observers() ?? 0) + (this.#findOwner ? 1 : 0), animationFrames: (this.#raf === null ? 0 : 1) + (drag?.animationFrames ?? 0) + (this.#typewriterOwner?.animationFrames() ?? 0) + (this.#outlineOwner?.animationFrames() ?? 0),
+      subscriptions: (this.#subscription ? 1 : 0) + (slash?.subscriptions ?? 0), hostRequests: (this.#pending ? 1 : 0) + (slash?.hostRequests ?? 0) + (drag?.hostRequests ?? 0), continuations: this.#tasks.size + (this.#countRequest?.deliver ? 1 : 0) + (slash?.continuations ?? 0) + (drag?.continuations ?? 0),
       dragGestures: drag?.dragGestures ?? 0, pointerCaptures: drag?.pointerCaptures ?? 0 });
   }
   #disposeDrag(): void {
@@ -1444,7 +1468,7 @@ class Ui implements EditorUi {
   #finishDisposal(): void { if (this.#destroyed && !this.#tasks.size) for (const resolve of this.#settle.splice(0)) resolve(); }
   destroy(): ReturnType<EditorUi['destroy']> {
     if (!this.#destroyed) {
-      this.#destroyed = true; this.#onResult = undefined; this.#statsTicket++; this.#textStats = null;
+      this.#destroyed = true; this.#onResult = undefined; this.#retireCountRequest(); this.#textStats = null;
       this.#wordGoalOnChange = null;
       const handle = this.#openSnapshot; this.#openSnapshot = null;
       if (handle && this.#options) { try { this.#options.editor.submit({ kind: 'release_snapshot', handle }); } catch { /* Destroy still drops the UI even if the session already refused the handle. */ } }
@@ -1457,6 +1481,7 @@ class Ui implements EditorUi {
       this.#typewriterOwner?.destroy(); this.#typewriterOwner = null;
       this.#outlineOwner?.destroy(); this.#outlineOwner = null;
       for (const task of this.#tasks) { task.done = null; task.dispose?.(); task.dispose = null; }
+      this.#documentObserver?.disconnect(); this.#documentObserver = null;
       this.#subscription?.(); this.#subscription = null; this.#observer?.disconnect(); this.#observer = null;
       for (const remove of this.#removals.splice(0)) remove();
       this.#leaveReason(true); this.#leaveReason(false);
@@ -1468,7 +1493,7 @@ class Ui implements EditorUi {
   }
 }
 
-export function createEditorUi(configuration: Options): EditorUi | UiFailure {
+export function createEditorUi(configuration: UiOptions): EditorUi | UiFailure {
   try { return new Ui(options(configuration)); }
   catch { return failure('ui.invalid_options'); }
 }

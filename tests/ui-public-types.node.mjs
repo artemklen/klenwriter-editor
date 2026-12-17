@@ -17,6 +17,9 @@ import type * as ActualDom from ${JSON.stringify(resolve('packages/dom/dist/inde
 import type * as ExpectedDom from ${JSON.stringify(resolve('contracts/ui/v1/mounted-api-additions.js'))};
 type Assert<T extends true> = T;
 type Compatible<A,B> = A extends B ? true : false;
+type AuthorTools = Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'focusMode' | 'typewriter' | 'find' | 'outline'>;
+const toggles: AuthorTools = {focusMode:true,typewriter:true,find:true,outline:true};
+const presets: AuthorTools = {focusMode:{enabled:false}, typewriter:{enabled:true}};
 type UI = Assert<Compatible<ActualUi.EditorUi,ExpectedUi.EditorUi>>;
 // Independent declarations intentionally have distinct nominal unique-symbol
 // brands. Check descriptors/signatures without equating authority identities.

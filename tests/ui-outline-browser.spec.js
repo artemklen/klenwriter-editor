@@ -132,10 +132,17 @@ test.beforeEach(async ({ page }) => {
         element.className = 'ui-fixture-editor';
         element.style.boxSizing = 'border-box';
         element.style.width = config.width ? `${config.width}px` : '720px';
-        element.style.height = config.height ? `${config.height}px` : '220px';
+        element.style.height = config.grow ? 'auto' : config.height ? `${config.height}px` : '220px';
         element.style.overflowY = 'auto';
         element.setAttribute('aria-label', config.locale === 'en' ? 'Document' : 'Документ');
         wrapper.append(toolbar, element, gutter, entry);
+        if (config.outerScroll) {
+          const outer = document.createElement('div');
+          outer.style.height = '260px';
+          outer.style.overflowY = 'auto';
+          element.before(outer);
+          outer.append(element);
+        }
         document.querySelector('#ui-mounts').append(wrapper);
         const options = {
           abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
@@ -559,6 +566,39 @@ test('OSR-337 keyboard End and Enter jumps to a heading outside the rendered par
   expect(after.canonical).toBe(opened.canonical);
   expect(after.history).toEqual(opened.history);
   expect(after.historyEpoch).toBe(opened.historyEpoch);
+});
+
+test('OSR-337 an auto-height editor reveals the heading through the page and nested scrollers', async ({ page }) => {
+  for (const outerScroll of [false, true]) {
+    const opened = await mount(page, long, { outline: true, grow: true, outerScroll });
+    const editor = page.locator(`#${opened.id}-editor`);
+    const target = editor.locator(outerScroll ? 'h2' : 'h1');
+    const label = outerScroll ? 'Конец главы' : 'Начало';
+    const items = page.locator(`#${opened.id} [data-editor-ui-outline-item]`);
+    await page.locator(`#${opened.id} [data-editor-ui-outline-toggle]`).click();
+    await expect(target).not.toBeInViewport();
+    await items.filter({ hasText: label }).click();
+    await frames(page);
+    await expect(target).toBeInViewport({ ratio: 0.95 });
+    expect(await call(page, 'headingView', opened.id, label)).toMatchObject({ inside: true, collapsed: true, offset: 0 });
+    const after = await call(page, 'read', opened.id);
+    expect(after.canonical).toBe(opened.canonical);
+    expect(after.history).toEqual(opened.history);
+    await call(page, 'destroy', opened.id);
+  }
+});
+
+test('OSR-337 opening after replacing an unedited chapter lists only the new headings', async ({ page }) => {
+  const opened = await mount(page, chapter, { outline: true });
+  const toggle = page.locator(`#${opened.id} [data-editor-ui-outline-toggle]`);
+  await toggle.click();
+  expect(texts((await call(page, 'read', opened.id)).outline)).toEqual(['Глава', 'Раздел']);
+  await toggle.click();
+  await call(page, 'replace', opened.id, prose([heading(1, 'Другая глава'), heading(3, 'Часть'), paragraph('Новый текст')]));
+  await toggle.click();
+  const next = await call(page, 'read', opened.id);
+  expect(texts(next.outline)).toEqual(['Другая глава', 'Часть']);
+  expect(levels(next.outline)).toEqual(['1', '3']);
 });
 
 test('OSR-337 the outline is named in Russian and English, readable in both themes, and axe-clean', async ({ page }) => {

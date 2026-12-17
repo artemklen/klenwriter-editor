@@ -18,6 +18,8 @@ export interface FocusOwnerOptions {
 }
 
 interface FocusTree {
+  readonly session: string;
+  readonly generation: string;
   readonly revision: string;
   readonly domCount: number;
   readonly elementById: ReadonlyMap<string, HTMLElement>;
@@ -82,7 +84,8 @@ function readPaper(element: HTMLElement, view: Window): Rgb | null {
 }
 
 function focusChord(event: KeyboardEvent): boolean {
-  return (event.key === 'f' || event.key === 'F') && event.shiftKey && event.ctrlKey !== event.metaKey
+  const letter = event.key === 'f' || event.key === 'F' || event.key === 'а' || event.key === 'А' || event.code === 'KeyF';
+  return letter && event.shiftKey && event.ctrlKey !== event.metaKey
     && !event.altKey && !event.repeat && !event.isComposing;
 }
 
@@ -102,6 +105,7 @@ export class FocusOwner {
   #button: HTMLButtonElement;
   #live: HTMLSpanElement;
   #sheet: CSSStyleSheet | null = null;
+  #theme: MutationObserver | null = null;
   #fallback: HTMLStyleElement | null = null;
   #signature = '';
   #lastSharp: HTMLElement[] = [];
@@ -137,11 +141,15 @@ export class FocusOwner {
     this.#listen(this.#editorElement, 'keydown', event => this.#key(event as KeyboardEvent));
     this.#listen(this.#root, 'keydown', event => this.#key(event as KeyboardEvent));
     this.#listen(this.#document, 'selectionchange', () => this.#paint());
+    const scheme = this.#document.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+    if (scheme) this.#listen(scheme, 'change', () => this.#paint());
+    this.#watchTheme();
     this.#installSheet();
     this.#paint();
   }
 
   listeners(): number { return this.#removals.length; }
+  observers(): number { return this.#theme ? 1 : 0; }
 
   setLocale(locale: UiLocale): void {
     if (this.#destroyed || locale === this.#locale) return;
@@ -154,6 +162,9 @@ export class FocusOwner {
   destroy(): void {
     if (this.#destroyed) return;
     this.#destroyed = true;
+    this.#theme?.disconnect();
+    this.#theme = null;
+    this.#tree = null;
     for (const remove of this.#removals.splice(0)) remove();
     const view = this.#document.defaultView;
     if (this.#sheet && view) {
@@ -177,7 +188,7 @@ export class FocusOwner {
   }
 
   #key(event: KeyboardEvent): void {
-    if (this.#destroyed || !focusChord(event)) return;
+    if (this.#destroyed || event.defaultPrevented || !focusChord(event)) return;
     event.preventDefault();
     this.#toggle();
   }
@@ -185,11 +196,27 @@ export class FocusOwner {
   #toggle(): void {
     if (this.#destroyed) return;
     this.#on = !this.#on;
+    this.#watchTheme();
     this.#button.setAttribute('aria-pressed', String(this.#on));
     this.#root.dataset.state = this.#on ? 'on' : 'off';
     this.#live.textContent = focusStateLabel(this.#locale, this.#on);
     this.#signature = '';
     this.#paint();
+  }
+
+  #watchTheme(): void {
+    this.#theme?.disconnect();
+    this.#theme = null;
+    const Observer = this.#document.defaultView?.MutationObserver;
+    if (!this.#on || !Observer) return;
+    // The host can change the palette while the caret is idle. Observe its
+    // ancestors only, so typing and our own stylesheet never trigger a repaint.
+    this.#theme = new Observer(() => this.#paint());
+    for (let node: HTMLElement | null = this.#editorElement; node; node = node.parentElement) {
+      this.#theme.observe(node, {
+        attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-color-scheme'],
+      });
+    }
   }
 
   #installSheet(): void {
@@ -265,7 +292,9 @@ export class FocusOwner {
     const state = reply.value.state;
     const dom = [...this.#editorElement.querySelectorAll('[data-editor-node]')]
       .filter((node): node is HTMLElement => node instanceof HTMLElement);
-    if (this.#tree?.revision === state.stamp.revision && this.#tree.domCount === dom.length) return this.#tree;
+    const { session, generation, revision } = state.stamp;
+    if (this.#tree?.session === session && this.#tree.generation === generation
+      && this.#tree.revision === revision && this.#tree.domCount === dom.length) return this.#tree;
     const elementById = new Map<string, HTMLElement>();
     const parentById = new Map<string, string | null>();
     const primitiveById = new Map<string, string>();
@@ -273,7 +302,8 @@ export class FocusOwner {
     const ordered: string[] = [];
     const pending = [state.root];
     while (pending.length) {
-      if (ordered.length > 20000) return null;
+      // 50,000 authored nodes plus the session root.
+      if (ordered.length > 50_000) return null;
       const id = pending.pop();
       if (!id || primitiveById.has(id)) return null;
       const response = this.#editor.read({ kind: 'node', stamp: state.stamp, node: id });
@@ -289,7 +319,7 @@ export class FocusOwner {
     if (model.length !== dom.length) return null;
     model.forEach((id, index) => elementById.set(id, dom[index]!));
     this.#tree = {
-      revision: state.stamp.revision, domCount: dom.length, elementById, parentById, primitiveById, childrenById,
+      session, generation, revision, domCount: dom.length, elementById, parentById, primitiveById, childrenById,
     };
     return this.#tree;
   }

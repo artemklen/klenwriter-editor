@@ -3,9 +3,9 @@ import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import type { SelectionDto, StampDto } from '@klenwriter/editor-sdk';
 import type { UiLocale } from './types.js';
 import {
-  collectOutline, currentOutlineId, headingLevel, outlineChord, outlineCloseLabel, outlineEmptyDocumentLabel,
+  MAX_OUTLINE_NODES, collectOutline, currentOutlineId, headingLevel, outlineChord, outlineCloseLabel, outlineEmptyDocumentLabel,
   outlineEmptyHeadingLabel, outlineFocusId, outlineIndent, outlineLevelLabel, outlineName, outlineOpenLabel,
-  outlineScrollDelta, outlineStateLabel,
+  outlineStateLabel,
 } from './outline.js';
 import type { OutlineEntry, OutlineSourceNode } from './outline.js';
 
@@ -39,7 +39,10 @@ function firstText(id: string, nodes: ReadonlyMap<string, OutlineSourceNode>, de
 }
 
 function caretFor(id: string, nodes: ReadonlyMap<string, OutlineSourceNode>): SelectionDto | null {
-  const text = firstText(id, nodes);
+  const heading = nodes.get(id);
+  if (!heading) return null;
+  const first = nodes.get(heading.children[0] ?? '');
+  const text = first?.primitive === 'hard_break' ? null : firstText(id, nodes);
   if (text) {
     const point = { kind: 'text' as const, node: text, offset: 0, affinity: 'after' as const };
     return { anchor: point, focus: point };
@@ -48,15 +51,8 @@ function caretFor(id: string, nodes: ReadonlyMap<string, OutlineSourceNode>): Se
   return { anchor: point, focus: point };
 }
 
-function scrollport(host: HTMLElement): HTMLElement | null {
-  const view = host.ownerDocument.defaultView;
-  if (!view) return null;
-  let node: HTMLElement | null = host;
-  for (let depth = 0; node && depth < 32; depth += 1, node = node.parentElement) {
-    const overflow = view.getComputedStyle(node).overflowY;
-    if (overflow === 'auto' || overflow === 'scroll') return node;
-  }
-  return null;
+function documentKey(stamp: StampDto): string {
+  return JSON.stringify([stamp.session, stamp.generation, stamp.revision]);
 }
 
 /**
@@ -147,13 +143,16 @@ export class OutlineOwner {
   }
 
   sync(): void {
-    if (this.#destroyed) return;
+    // Rebuild on open. A closed outline should cost no reads while typing.
+    if (this.#destroyed || !this.#open) return;
     try {
       const reply = this.#editor.read({ kind: 'state' });
       if (reply.status !== 'ok' || reply.value.kind !== 'state') { this.#fail(); return; }
       const state = reply.value.state;
-      const identity = `${state.stamp.revision}\0${state.root}`;
+      const identity = documentKey(state.stamp);
       if (identity !== this.#identity) {
+        this.#cancelFrame();
+        this.#jumpGeneration++;
         const read = this.#read(state);
         if (!read) { this.#fail(); return; }
         this.#entries = read.entries;
@@ -164,7 +163,7 @@ export class OutlineOwner {
       }
       const current = currentOutlineId(this.#entries, this.#order, outlineFocusId(state.selection));
       this.#current = current;
-      if (this.#open) this.#paint(current);
+      this.#paint(current);
     } catch { this.#fail(); }
   }
 
@@ -183,6 +182,8 @@ export class OutlineOwner {
   close(focusEditor: boolean): void {
     if (this.#destroyed || !this.#open) return;
     this.#open = false;
+    this.#cancelFrame();
+    this.#jumpGeneration++;
     this.#panel.hidden = true;
     this.#button.setAttribute('aria-expanded', 'false');
     this.#root.dataset.state = 'closed';
@@ -219,11 +220,10 @@ export class OutlineOwner {
     nodes: Map<string, OutlineSourceNode>;
     modelIds: readonly string[];
   } | null {
-    const revision = state.stamp.revision;
     const nodes = new Map<string, OutlineSourceNode>();
     const pending = [state.root];
     while (pending.length) {
-      if (nodes.size > 20000) return null;
+      if (nodes.size >= MAX_OUTLINE_NODES) return null;
       const id = pending.pop();
       if (!id || nodes.has(id)) return null;
       const response = this.#editor.read({ kind: 'node', stamp: state.stamp, node: id });
@@ -240,7 +240,8 @@ export class OutlineOwner {
       }));
       for (let index = node.children.length - 1; index >= 0; index -= 1) pending.push(node.children[index]!);
     }
-    if (this.#editor.capture()?.revision !== revision) return null;
+    const stamp = this.#editor.capture();
+    if (!stamp || documentKey(stamp) !== documentKey(state.stamp)) return null;
     const model = collectOutline(state.root, nodes);
     if (!model) return null;
     const modelIds = [...model.order.entries()]
@@ -355,6 +356,7 @@ export class OutlineOwner {
 
   async #jump(id: string): Promise<void> {
     if (this.#destroyed || !this.#open) return;
+    this.sync();
     const generation = ++this.#jumpGeneration;
     const selection = caretFor(id, this.#nodes);
     if (!selection) return;
@@ -379,7 +381,7 @@ export class OutlineOwner {
 
   async #select(selection: SelectionDto): Promise<'ok' | 'skipped'> {
     const stamp = this.#editor.capture();
-    if (!stamp) return 'skipped';
+    if (!stamp || documentKey(stamp) !== this.#identity) return 'skipped';
     const submitted = await settle(this.#editor.submit({ kind: 'set_selection', stamp, selection }));
     if (!submitted || submitted.status === 'fatal') return 'skipped';
     return submitted.status === 'ok' ? 'ok' : 'skipped';
@@ -396,16 +398,9 @@ export class OutlineOwner {
   #reveal(id: string): void {
     const element = this.#elementFor(id);
     if (!element) { this.#revealSelection(); return; }
-    const port = scrollport(this.#editorElement);
-    const rect = element.getBoundingClientRect();
-    if (port && port.contains(element) && rect.height > 0) {
-      const box = port.getBoundingClientRect();
-      port.scrollTop += outlineScrollDelta({
-        itemTop: rect.top, itemBottom: rect.bottom, viewTop: box.top, viewBottom: box.bottom, pad: 8,
-      });
-      return;
-    }
-    element.scrollIntoView({ block: 'start', inline: 'nearest' });
+    // A growing editor can have overflow:auto but no scroll range. Reveal
+    // the heading start through every clipping ancestor and the viewport.
+    element.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
   }
 
   #revealSelection(): void {
