@@ -506,6 +506,27 @@ test('OSR-336 the caret line stays at one height when the page itself scrolls', 
   expect(read.history.undo_entries).toBe(opened.history.undo_entries);
 });
 
+test('OSR-336 a body overflow shell still holds the caret in the window', async ({ page }) => {
+  await page.evaluate(() => {
+    document.documentElement.style.overflow = 'visible';
+    document.body.style.overflow = 'auto';
+    document.body.style.height = '100vh';
+    document.body.style.margin = '0';
+  });
+  const opened = await mount(page, long, { locale: 'ru', typewriter: { enabled: true }, page: true });
+  await page.locator(`#${opened.id}-editor p`).nth(24).click();
+  await frames(page);
+  await call(page, 'parkViewport', opened.id);
+  await frames(page);
+  await page.keyboard.press('ArrowDown');
+  await frames(page);
+  const held = await call(page, 'viewport', opened.id);
+  expect(held.visible, JSON.stringify(held)).toBe(true);
+  expect(held.centerDelta, JSON.stringify(held)).toBeLessThanOrEqual(held.height + 1);
+  const read = await call(page, 'read', opened.id);
+  expect(read.canonical).toBe(opened.canonical);
+});
+
 test('OSR-336 the caret stays visible at the start and end without an empty jump', async ({ page }) => {
   const opened = await mount(page, long, { locale: 'ru', typewriter: { enabled: true } });
   await call(page, 'placeCaret', opened.id, 0);

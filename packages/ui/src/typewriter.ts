@@ -95,12 +95,25 @@ export function typewriterScrollport(editor: HTMLElement): TypewriterPort | null
   for (let depth = 0; node && depth < 32; depth += 1, node = node.parentElement) {
     if (node === doc.documentElement || node === doc.scrollingElement) continue;
     const port = scrollable(node, view);
-    if (port) return { element: port, viewport: false };
+    // A body with overflow:auto and a fixed height can still leave scrolling to
+    // the viewport. Writing body.scrollTop then does nothing.
+    if (port && (node !== doc.body || scrollOffsetSticks(port))) return { element: port, viewport: false };
   }
   const scrolling = doc.scrollingElement;
   if (!(scrolling instanceof view.HTMLElement)) return null;
   if (scrolling.scrollHeight - view.innerHeight > 1) return { element: scrolling, viewport: true };
   return null;
+}
+
+function scrollOffsetSticks(node: HTMLElement): boolean {
+  const max = node.scrollHeight - node.clientHeight;
+  if (max <= 1) return false;
+  const before = node.scrollTop;
+  const next = before < max ? Math.min(max, before + 1) : before - 1;
+  node.scrollTop = next;
+  const stuck = Math.abs(node.scrollTop - next) < 0.5 && Math.abs(node.scrollTop - before) >= 0.5;
+  if (node.scrollTop !== before) node.scrollTop = before;
+  return stuck;
 }
 
 function scrollable(node: HTMLElement, view: Window): HTMLElement | null {
