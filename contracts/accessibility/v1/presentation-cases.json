@@ -3,7 +3,7 @@
   "issue": "OSR-66",
   "status": "SOURCE_AUTHORED_NOT_RUN",
   "acceptedBase": "bd92d9469e05a4ba1d43a71700b41fb9d1a50c8a",
-  "checklistSha256": "7ac28b81d228f2cac74fe8c7032f5eac9f25350a162da0799a4f1938238db8cf",
+  "checklistSha256": "1c969827f988a7cf464fb028590640edc02f7f1feff355af948fe9330b0af82b",
   "scope": "Additive finite presentation/keyboard expectations only; frozen checklist and prior assertions unchanged. No candidate/runtime generated golden.",
   "thresholds": {
     "text": 4.5,

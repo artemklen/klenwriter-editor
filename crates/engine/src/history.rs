@@ -33,10 +33,6 @@ pub enum TypingClass {
 
 /// A host equality token is a hint. Only an engine-verified footprint can make
 /// an edit append to the current unit; no engine clock is involved.
-///
-/// `Group` is the exception used by an explicit host batch, such as replace-all.
-/// The same token appends successful edits into one undo unit across blocks.
-/// A selection change does not split it. Any other hint seals it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HistoryHint {
     #[default]
@@ -45,29 +41,6 @@ pub enum HistoryHint {
         token: u64,
         class: TypingClass,
     },
-    Group {
-        token: u64,
-    },
-}
-
-/// Replace-all may touch every match in a chapter. Typing bursts stay at the
-/// hard member cap; only this explicit batch may keep one undo past that cap.
-const GROUP_MEMBER_CAP: usize = 1024;
-
-/// A typing-insert token with this bit is a replace batch. The public hint
-/// vocabulary stays the three typing classes; the bit is not a fourth class.
-const GROUP_TOKEN_BIT: u64 = 1 << 63;
-
-fn promote_group(hint: HistoryHint) -> HistoryHint {
-    match hint {
-        HistoryHint::Typing {
-            token,
-            class: TypingClass::Insert,
-        } if token & GROUP_TOKEN_BIT != 0 => HistoryHint::Group {
-            token: token ^ GROUP_TOKEN_BIT,
-        },
-        other => other,
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,7 +172,7 @@ pub(crate) struct ProjectedMap<'a> {
 #[derive(Debug, Clone)]
 struct OpenGroup {
     hint: HistoryHint,
-    footprint: Option<GroupingFootprint>,
+    footprint: GroupingFootprint,
 }
 
 #[derive(Debug, Clone)]
@@ -208,9 +181,6 @@ pub(crate) struct HistoryUnit {
     pub(crate) before: HistoryBoundary,
     pub(crate) after: HistoryBoundary,
     group: Option<OpenGroup>,
-    /// A replace batch may hold more members than a typing burst. Sealing the
-    /// open group does not lower this allowance, so undo still replays it.
-    wide: bool,
 }
 
 impl HistoryUnit {
@@ -284,7 +254,6 @@ impl HistoryStore {
         limits: HistoryLimits,
         work: &mut WorkMeter,
     ) -> Result<HistoryPlan, HistoryError> {
-        let hint = promote_group(hint);
         let limits = limits.effective();
         validate_projection(maps, limits)?;
         if !Arc::ptr_eq(maps.last().unwrap().material, &change.material) {
@@ -292,16 +261,9 @@ impl HistoryStore {
         }
         let mut store = self.copy_for_plan(1, 0, work)?;
         store.epoch = next_epoch(self.epoch)?;
-        let group = match hint {
-            HistoryHint::Group { .. } => Some(OpenGroup {
-                hint,
-                footprint: None,
-            }),
-            HistoryHint::Typing { .. } => change.footprint.map(|footprint| OpenGroup {
-                hint,
-                footprint: Some(footprint),
-            }),
-            HistoryHint::Isolated => None,
+        let group = match (hint, change.footprint) {
+            (HistoryHint::Typing { .. }, Some(footprint)) => Some(OpenGroup { hint, footprint }),
+            _ => None,
         };
         charge_allocation(work, size_of::<Arc<CommitMaterial>>())?;
         let mut new = HistoryUnit {
@@ -309,7 +271,6 @@ impl HistoryStore {
             before: change.before,
             after: change.after,
             group,
-            wide: matches!(hint, HistoryHint::Group { .. }),
         };
         check_unit(&new, limits, work)?;
         let append = self.redo.is_empty()
@@ -319,16 +280,9 @@ impl HistoryStore {
                 .map(|last| compatible(last, &new, work))
                 .transpose()?
                 .unwrap_or(false);
-        let merge_limits = match hint {
-            HistoryHint::Group { .. } => HistoryLimits {
-                members_per_unit: GROUP_MEMBER_CAP,
-                ..limits
-            },
-            _ => limits,
-        };
         if append {
             let last = store.undo.last_mut().unwrap();
-            if combined_fits(last, &new, merge_limits, work)? {
+            if combined_fits(last, &new, limits, work)? {
                 charge_allocation(
                     work,
                     bytes_for::<Arc<CommitMaterial>>(last.members.len() + 1)?,
@@ -339,7 +293,6 @@ impl HistoryStore {
                 last.members = members;
                 last.after = new.after;
                 last.group = new.group;
-                last.wide = last.wide || new.wide;
             } else {
                 last.group = None;
                 store.undo.push(new);
@@ -410,16 +363,6 @@ impl HistoryStore {
         work: &mut WorkMeter,
     ) -> Result<Option<HistoryPlan>, HistoryError> {
         if self.undo.last().is_none_or(|unit| unit.group.is_none()) {
-            return Ok(None);
-        }
-        // A replace batch stays one undo while the host moves between matches.
-        if matches!(
-            self.undo.last().and_then(|unit| unit.group.as_ref()),
-            Some(OpenGroup {
-                hint: HistoryHint::Group { .. },
-                ..
-            })
-        ) {
             return Ok(None);
         }
         let epoch = next_epoch(self.epoch)?;
@@ -497,27 +440,15 @@ fn compatible(
     let (Some(a), Some(b)) = (&last.group, &new.group) else {
         return Ok(false);
     };
-    if let (HistoryHint::Group { token: left }, HistoryHint::Group { token: right }) =
-        (a.hint, b.hint)
-    {
-        work.charge_units(1)?;
-        return Ok(left == right);
-    }
-    if matches!(a.hint, HistoryHint::Group { .. }) || matches!(b.hint, HistoryHint::Group { .. }) {
-        return Ok(false);
-    }
-    let (Some(left), Some(right)) = (&a.footprint, &b.footprint) else {
-        return Ok(false);
-    };
     // Charge exact-context scans before comparisons, including string payloads.
-    context_heap_bytes(&left.context, work)?;
-    context_heap_bytes(&right.context, work)?;
+    context_heap_bytes(&a.footprint.context, work)?;
+    context_heap_bytes(&b.footprint.context, work)?;
     marks_heap_bytes(last.after.stored_marks.as_deref(), work)?;
     marks_heap_bytes(new.before.stored_marks.as_deref(), work)?;
     Ok(a.hint == b.hint
-        && left.block == right.block
-        && left.after_caret == right.before_caret
-        && left.context == right.context
+        && a.footprint.block == b.footprint.block
+        && a.footprint.after_caret == b.footprint.before_caret
+        && a.footprint.context == b.footprint.context
         && last.after.stored_marks == new.before.stored_marks)
 }
 
@@ -547,7 +478,6 @@ fn combined_fits(
         before: last.before.clone(),
         after: new.after.clone(),
         group: new.group.clone(),
-        wide: last.wide || new.wide,
     };
     match check_unit(&combined, limits, work) {
         Ok(()) => Ok(true),
@@ -578,11 +508,7 @@ fn check_unit(
 ) -> Result<(), HistoryError> {
     check_bound(
         "history_members",
-        if unit.wide {
-            GROUP_MEMBER_CAP
-        } else {
-            limits.members_per_unit
-        },
+        limits.members_per_unit,
         unit.members.len(),
     )?;
     let mut maps = 0usize;
@@ -837,11 +763,7 @@ fn unit_heap_bytes(unit: &HistoryUnit, work: &mut WorkMeter) -> Result<usize, Hi
         owned_marks_bytes(unit.after.stored_marks.as_ref(), work)?,
     )?;
     if let Some(group) = &unit.group {
-        if let Some(footprint) = &group.footprint {
-            bytes = add(bytes, context_heap_bytes(&footprint.context, work)?)?;
-        } else {
-            work.charge_units(1)?;
-        }
+        bytes = add(bytes, context_heap_bytes(&group.footprint.context, work)?)?;
     }
     Ok(bytes)
 }
@@ -1229,48 +1151,6 @@ mod tests {
         assert_eq!(
             fixture.tree.node(fixture.leaf).unwrap().text(),
             Some("a".repeat(35).as_str())
-        );
-    }
-
-    #[test]
-    fn replace_batch_keeps_one_undo_past_the_typing_member_cap() {
-        let mut fixture = Fixture::new();
-        let mut store = HistoryStore::default();
-        let mut maps = vec![];
-        let hint = HistoryHint::Typing {
-            token: GROUP_TOKEN_BIT | 1,
-            class: TypingClass::Insert,
-        };
-        for _ in 0..33 {
-            record(
-                &mut store,
-                &mut fixture,
-                &mut maps,
-                hint,
-                HistoryLimits::default(),
-            );
-            assert!(store.plan_barrier(&mut work()).unwrap().is_none());
-        }
-        assert_eq!(store.summary().undo_units, 1);
-        assert_eq!(store.undo[0].members.len(), 33);
-        replay(
-            &mut store,
-            &mut fixture,
-            &mut maps,
-            HistoryDirection::Undo,
-            HistoryLimits::default(),
-        );
-        assert_eq!(fixture.tree.node(fixture.leaf).unwrap().text(), Some(""));
-        replay(
-            &mut store,
-            &mut fixture,
-            &mut maps,
-            HistoryDirection::Redo,
-            HistoryLimits::default(),
-        );
-        assert_eq!(
-            fixture.tree.node(fixture.leaf).unwrap().text(),
-            Some("a".repeat(33).as_str())
         );
     }
 
@@ -1695,7 +1575,6 @@ mod tests {
                 stored_marks: None,
             },
             group: None,
-            wide: false,
         };
         // Retained payload and stage-only work fit; preparing its final sparse
         // patch would exceed the same draft copy budget without the new guard.

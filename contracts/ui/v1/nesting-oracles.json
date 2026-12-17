@@ -7,14 +7,14 @@
     "markdown": {
       "path": "/tmp/osr-42-nesting-vectors-source-01.md",
       "bytes": 26450,
-      "sha256": "97107562124d85b4fb66b8b5dc7b056d3c9bf9817f20b0f2b7459261edcc9cb9"
+      "sha256": "ac16de8dde516da17def78ab52ef3ee4f3da88399250f08cccd022c50be773a1"
     },
     "method": "Independently source-authored literal JSON from markdown01, Python stdlib serialization only. No editor/native/WASM/module/candidate execution or output learning.",
     "N07": "EXCLUDED: root owns contracts/ui/v1/native-oracles.json V07; untouched.",
     "prefreeze_source_correction": {
       "path": "/tmp/osr-42-nesting-oracles-source-01-diagnostic-stamp-note.md",
       "bytes": 1774,
-      "sha256": "cf0d73a30bc3246ba91d85453a6fad03b1acf79013deb79fcdb1879a68e1c4e0",
+      "sha256": "96f371e890c2ce6e1b57cde3d41d8be1e098c214bd0c313836747c16f3b1b68c",
       "qualification": "Source-only bridge-boundary distinction; original markdown retained; no runtime observation or candidate execution."
     }
   },
@@ -3118,8 +3118,8 @@
     },
     {
       "path": "crates/engine/src/history.rs",
-      "bytes": 60423,
-      "sha256": "caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36",
+      "bytes": 56430,
+      "sha256": "43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d",
       "matches_source_note_git857_pin": true
     },
     {

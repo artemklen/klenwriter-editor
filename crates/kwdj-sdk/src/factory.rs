@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The KWDJ compiled module's V2 factory; common distribution has no KWDJ policy.
+mod replace_ranges;
 use crate::convert::{diagnostic, profile_error, profile_in};
 use crate::wire::{IdentityFactsDto, ProfileLimitsDto, SdkRequest};
 use crate::{KwdjAdapter, dispatch_kwdj};
@@ -285,6 +286,13 @@ impl Endpoint for KwdjEndpoint {
                 .call_json_v2(&serde_json::to_string(&request).expect("closed read serializes"));
         }
         let response = match decode::<SdkRequest>(json) {
+            Ok(SdkRequest::Command {
+                stamp,
+                command,
+                history_hint,
+            }) if command.id == replace_ranges::ID => {
+                return self.replace_ranges(&stamp, history_hint, &command.payload_json);
+            }
             Ok(request) => dispatch_kwdj(&mut self.inner, request),
             Err(diagnostic) => SdkResponse::Refused { diagnostic },
         };
@@ -300,6 +308,7 @@ impl Endpoint for KwdjEndpoint {
 
 #[cfg(test)]
 mod tests {
+    mod replace_ranges;
     use super::*;
     use editor_bridge::{Distribution, DistributionSession};
     use serde_json::{Value, json};

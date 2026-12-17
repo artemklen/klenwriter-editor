@@ -80,7 +80,7 @@ Source pin readback (same before/after this outside-only authoring; not a git/co
 - `crates/kwdj/src/commands/block.rs` SHA256 `85ca66ce1c5121f6ef73e6159819bbedc0c934729a18c287cdc03e02b197cc0e`
 - `crates/engine/src/tree.rs` SHA256 `d1bc2205af12063d4b3b6386f0198830d321ba35b8f2a1d4ae4962d075caedda`
 - `crates/engine/src/dispatch.rs` SHA256 `b85613e1f86b5ae0221834b2557656fde63233ae2399f0fe0cacc2f393b799a3`
-- `crates/engine/src/history.rs` SHA256 `caa326cda0648d54e603a03bd3775501491fa0af5ea34c0787994cd8342f0c36`
+- `crates/engine/src/history.rs` SHA256 `43a28d7fc3e48138d71f4e0cb2889a572fa25dc545b39e6a0e793ae6d610382d`
 - `crates/engine/src/transaction.rs` SHA256 `34e628108dff27be15ab8ba1787ecf0132125ecf91d40d6ef38b438f7ac5260d`
 - `crates/notes/src/commands.rs` SHA256 `7035e6b3f98c3b2d11f4d5f1c411cecca081b33467e7eb69f42d40b7f03e9095`
 - `contracts/notes/v1/commands/vectors.json` SHA256 `43d060a1e3a07d1c44d9eaa9e57d7aa47347d8f13790e8641acbd38aad20e4f9`

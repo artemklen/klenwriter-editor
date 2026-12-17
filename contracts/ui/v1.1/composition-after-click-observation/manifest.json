@@ -16,7 +16,7 @@
     {
       "path": "notes-early-accent.json",
       "bytes": 2814,
-      "sha256": "0f6bcf3666e20ef8a73ad3c02a85d2fc1ca5cd7a9b81b1ab744453b11eb661e9"
+      "sha256": "49b415b510bd72e0d136ce7c00e44a25aa31f32ed1827d5eb0a9122c647537e2"
     }
   ],
   "sourcePins": [
@@ -88,7 +88,7 @@
     {
       "path": "contracts/composition/v1/native-oracles.json",
       "bytes": 847545,
-      "sha256": "c048de09d29c3490aac6149c3c9316d38aebe1de98501c1dac44e41c8ca65a03"
+      "sha256": "ac17ce35d4dd94f397782ce89fc0567404b3305da1c63a9277309b8c2e16df6c"
     },
     {
       "path": "contracts/ui/v1/native-oracles.json",

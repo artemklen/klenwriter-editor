@@ -41,13 +41,12 @@ function boundary(primitive: string): boolean {
   return primitive === 'hard_break' || primitive.endsWith('_atom');
 }
 
-/** Lowercase one UTF-16 unit without letting a longer fold shift later offsets. */
+/** Lowercase one code point without letting a longer fold shift later offsets. */
 export function findFold(text: string): string {
   let out = '';
-  for (let index = 0; index < text.length; index++) {
-    const unit = text[index] ?? '';
+  for (const unit of text) {
     const lower = unit.toLowerCase();
-    out += lower.length === 1 ? lower : unit;
+    out += lower.length === unit.length ? lower : unit;
   }
   return out;
 }
