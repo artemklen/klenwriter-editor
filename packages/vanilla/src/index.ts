@@ -189,7 +189,7 @@ function uiRefusal(code: UiRefusal['code']): UiRefusal {
 function createChrome(editor: MountedEditor, prepared: PreparedMount): EditorUi | UiFailure {
   try {
     const descriptors = Object.getOwnPropertyDescriptors(prepared.ui);
-    if (Reflect.ownKeys(descriptors).some(key => key !== 'slots' && key !== 'profile' && key !== 'onResult' && key !== 'textStats' && key !== 'find')) {
+    if (Reflect.ownKeys(descriptors).some(key => key !== 'slots' && key !== 'profile' && key !== 'onResult' && key !== 'textStats' && key !== 'find' && key !== 'focusMode')) {
       return uiRefusal('ui.invalid_options');
     }
     return createEditorUi(Object.create(Object.getPrototypeOf(prepared.ui), {
