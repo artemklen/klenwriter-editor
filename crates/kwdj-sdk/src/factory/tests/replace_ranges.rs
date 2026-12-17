@@ -184,3 +184,36 @@ fn replace_batch_preserves_marks_and_undo_restores_a_removed_leaf_selection() {
     assert_eq!(state(&mut session)["selection"], selection);
     assert_eq!(snapshot(&mut session), original);
 }
+
+#[test]
+fn a_registered_recipe_keeps_its_command_id_and_cannot_be_bypassed() {
+    let distribution = Distribution::new(BUILD, vec![Box::new(KwdjFactory)]).unwrap();
+    let id = super::super::replace_ranges::ID;
+    let opts = options(true)
+        .to_string()
+        .replace("org.example.kwdj/command/replace-first", id);
+    let mut session = distribution.open(INPUT, &opts);
+    let before = state(&mut session);
+    let leaf = leaves(&mut session).remove(0);
+    let command = json!({
+        "id":id,
+        "payload_json":json!({"kind":"recipe","arguments":{"nodes":{"leaf":leaf},"values":{}}}).to_string()
+    });
+    let query = call(
+        &mut session,
+        json!({"kind":"query_command","stamp":before["stamp"],"command":command}),
+    );
+    assert_eq!(query["value"]["available"], true, "{query}");
+    let batch = call(&mut session, request(&before, &[edit(&leaf)]));
+    assert_eq!(batch["status"], "refused", "{batch}");
+    assert_eq!(state(&mut session), before);
+    let applied = call(
+        &mut session,
+        json!({"kind":"command","stamp":before["stamp"],"command":command,"history_hint":{"kind":"isolated"}}),
+    );
+    assert_eq!(applied["value"]["effect"], "changed", "{applied}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&snapshot(&mut session)).unwrap(),
+        serde_json::from_str::<Value>(EXPECT_X).unwrap()
+    );
+}
