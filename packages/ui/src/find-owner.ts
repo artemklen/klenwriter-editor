@@ -681,20 +681,26 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
   for (const segment of segments) for (const piece of segment.pieces) leaves.set(piece.node, piece.text);
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   let boundaries: Intl.Segments | undefined;
+  let lastSegment = -1;
   let units = 0;
   for (const match of matches) {
+    const segment = segments[match.segment]!;
+    if (!boundaries || lastSegment !== match.segment) {
+      boundaries = segmenter.segment(segment.text);
+      lastSegment = match.segment;
+    }
+    // Formatting can split a grapheme. Validate each original match in its
+    // full text run before coalescing, including any internal joins.
+    if (boundaries.containing(match.from)?.index !== match.from ||
+        (match.to < segment.text.length && boundaries.containing(match.to)?.index !== match.to)) {
+      throw new RangeError('Match splits a grapheme');
+    }
     for (const [index, span] of match.spans.entries()) {
       const source = leaves.get(span.node)!;
       let edit = edits.at(-1);
       if (!edit || edit.node !== span.node) {
         edit = { node: span.node, from: span.from, to: span.from, text: '' };
         edits.push(edit);
-        boundaries = segmenter.segment(source);
-      }
-      // The engine guards the outer endpoints. Check internal joins too.
-      if (boundaries?.containing(span.from)?.index !== span.from ||
-          (span.to < source.length && boundaries?.containing(span.to)?.index !== span.to)) {
-        throw new RangeError('Match splits a grapheme');
       }
       const inserted = index === 0 ? text : '';
       units += span.from - edit.to + inserted.length;

@@ -938,3 +938,18 @@ test('OSR-334 coalescing cannot split a grapheme between two valid matches', asy
   expect(state.canonical).toBe(host.canonical);
   expect(state.history).toEqual(host.history);
 });
+
+test('OSR-334 replace whole graphemes across changes in emphasis and undo in one step', async ({ page }) => {
+  const input = prose([paragraph([text('1e'), text('\u0301 e', [{ type: 'strong' }]), text('\u03012')])]);
+  const host = await openReplacement(page, input, 'e\u0301', 'a');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 2');
+  expect(leaves(state.canonical)).toEqual([
+    { text: '1a', marks: [] },
+    { text: ' a', marks: [{ type: 'strong', href: null, entity: null }] },
+    { text: '2', marks: [] },
+  ]);
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});

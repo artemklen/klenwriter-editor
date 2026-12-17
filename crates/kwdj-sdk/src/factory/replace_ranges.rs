@@ -8,9 +8,12 @@ use super::KwdjEndpoint;
 use crate::convert::{diagnostic, stamp_check, stamp_out};
 use editor_bridge::decode;
 use editor_core::commands::CommandProvider;
-use editor_core::positions::Utf16Offset;
+use editor_core::document::{Document, Node, Primitive};
+use editor_core::positions::{Affinity, Position, Selection, Utf16Offset};
 use editor_core::transaction::Operation;
+use editor_engine::NodeId;
 use editor_engine::transaction::error_code;
+use editor_engine::tree::TreeNode;
 use editor_engine::{DispatchOutcome, NodeRef, Transaction, TransactionLimits};
 use editor_extensions::Recipes;
 use editor_kwdj::KwdjSdkProfile;
@@ -38,6 +41,59 @@ enum Edit {
     },
 }
 
+struct CheckedEdit<'a> {
+    node: &'a TreeNode,
+    next: Option<NodeId>,
+    from: Utf16Offset,
+    to: Utf16Offset,
+    text: String,
+}
+
+impl CheckedEdit<'_> {
+    fn position(&self, utf16: Utf16Offset) -> Position<NodeRef> {
+        Position::Text {
+            leaf: NodeRef::Existing(self.node.id()),
+            utf16,
+            affinity: Affinity::After,
+        }
+    }
+}
+
+// A grapheme may span a change in marks. Splice touching sibling edits
+// together so the engine validates just the two outer endpoints. Never
+// bridge an unedited leaf (in particular an atom or a protected link).
+fn splice(run: &mut [CheckedEdit<'_>]) -> Operation<NodeRef> {
+    if let [edit] = run {
+        return Operation::ReplaceText {
+            leaf: NodeRef::Existing(edit.node.id()),
+            from: edit.from,
+            to: edit.to,
+            inserted: std::mem::take(&mut edit.text),
+        };
+    }
+    let last = &run[run.len() - 1];
+    let range = Selection {
+        anchor: run[0].position(run[0].from),
+        focus: last.position(last.to),
+    };
+    let children = run
+        .iter_mut()
+        .filter(|edit| !edit.text.is_empty())
+        .map(|edit| Node {
+            type_id: "org.klenwriter.kwdj/text".into(),
+            primitive: Primitive::Text,
+            attributes: Default::default(),
+            marks: edit.node.marks().to_vec(),
+            text: Some(std::mem::take(&mut edit.text)),
+            children: Vec::new(),
+        })
+        .collect();
+    Operation::ReplaceInlineFragment {
+        range,
+        fragment: Document { children },
+    }
+}
+
 impl KwdjEndpoint {
     fn apply_ranges(
         &mut self,
@@ -59,7 +115,7 @@ impl KwdjEndpoint {
         }
         let key = session.key();
         let mut touched = BTreeSet::new();
-        let mut operations = Vec::with_capacity(edits.len());
+        let mut checked = Vec::with_capacity(edits.len());
         for Edit::Range {
             node,
             from,
@@ -86,13 +142,29 @@ impl KwdjEndpoint {
             {
                 return Err(diagnostic("command.protected_text", "command.edits.node"));
             }
-            operations.push(Operation::ReplaceText {
-                leaf: NodeRef::Existing(leaf),
+            let next = if node
+                .text()
+                .is_some_and(|t| t.encode_utf16().count() == to as usize)
+            {
+                node.parent()
+                    .and_then(|id| session.node(key, id).ok())
+                    .and_then(|parent| parent.children().windows(2).find(|pair| pair[0] == leaf))
+                    .map(|pair| pair[1])
+            } else {
+                None
+            };
+            checked.push(CheckedEdit {
+                node,
+                next,
                 from: Utf16Offset::new(from as usize),
                 to: Utf16Offset::new(to as usize),
-                inserted: text,
+                text,
             });
         }
+        let operations = checked
+            .chunk_by_mut(|a, b| b.from.get() == 0 && a.next == Some(b.node.id()))
+            .map(splice)
+            .collect();
 
         // One dispatch enforces access, grapheme boundaries, work limits and
         // profile validation before publishing a single isolated history unit.

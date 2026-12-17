@@ -217,3 +217,41 @@ fn a_registered_recipe_keeps_its_command_id_and_cannot_be_bypassed() {
         serde_json::from_str::<Value>(EXPECT_X).unwrap()
     );
 }
+
+#[test]
+fn whole_graphemes_cross_marks_without_losing_adjacent_text_or_undo() {
+    let distribution = Distribution::new(BUILD, vec![Box::new(KwdjFactory)]).unwrap();
+    let input = json!({
+        "schema":"klenwriter.document","schema_version":1,"profile":"prose",
+        "content":[{"type":"paragraph","content":[
+            {"type":"text","text":"1e"},
+            {"type":"text","text":"\u{301} e","marks":[{"type":"strong"}]},
+            {"type":"text","text":"\u{301}2"}
+        ]}]
+    });
+    let mut session = distribution.open(input.to_string().as_bytes(), &options(false).to_string());
+    let original = snapshot(&mut session);
+    let ids = leaves(&mut session);
+    let before = state(&mut session);
+    let edits = [
+        json!({"node":ids[0],"from":1,"to":2,"text":"a"}),
+        json!({"node":ids[1],"from":0,"to":3,"text":" a"}),
+        json!({"node":ids[2],"from":0,"to":1,"text":""}),
+    ];
+    let partial = call(&mut session, request(&before, &edits[..1]));
+    assert_eq!(partial["status"], "refused", "{partial}");
+    assert_eq!(state(&mut session), before);
+    let result = call(&mut session, request(&before, &edits));
+    assert_eq!(result["value"]["effect"], "changed", "{result}");
+    let changed = serde_json::from_str::<Value>(&snapshot(&mut session)).unwrap();
+    assert_eq!(
+        changed["content"][0]["content"],
+        json!([{"type":"text","text":"1a"},{"type":"text","text":" a","marks":[{"type":"strong"}]},{"type":"text","text":"2"}])
+    );
+    let undone = call(
+        &mut session,
+        json!({"kind":"history","stamp":result["value"]["state"]["stamp"],"direction":"undo"}),
+    );
+    assert_eq!(undone["value"]["effect"], "changed", "{undone}");
+    assert_eq!(snapshot(&mut session), original);
+}
