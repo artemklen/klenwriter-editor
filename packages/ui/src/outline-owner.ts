@@ -95,6 +95,7 @@ export class OutlineOwner {
     this.#root.dataset.state = 'closed';
     this.#button = this.#document.createElement('button');
     this.#button.type = 'button';
+    this.#button.tabIndex = 0;
     this.#button.className = 'kw-ui-outline-button';
     this.#button.dataset.editorUiOutlineToggle = '';
     this.#button.setAttribute('aria-expanded', 'false');
@@ -283,6 +284,7 @@ export class OutlineOwner {
       const item = this.#document.createElement('li');
       const button = this.#document.createElement('button');
       button.type = 'button';
+      button.tabIndex = 0;
       button.className = 'kw-ui-outline-item';
       button.dataset.editorUiOutlineItem = '';
       button.dataset.node = entry.id;

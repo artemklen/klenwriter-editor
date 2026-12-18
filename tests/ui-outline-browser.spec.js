@@ -161,6 +161,8 @@ test.beforeEach(async ({ page }) => {
         const created = ui.createEditorUi({
           editor, editorElement: element, slots: { toolbar, gutter, entry }, locale: record.locale, profile: () => profile(config.slash),
           ...(config.find ? { find: true } : {}),
+          ...(config.focusMode ? { focusMode: true } : {}),
+          ...(config.typewriter ? { typewriter: true } : {}),
           ...(config.outline ? { outline: true } : {}),
         });
         if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
@@ -669,4 +671,28 @@ test('OSR-337 the outline does not cover the text at 390px and leaves find, slas
   expect(boxes.closeVisible).toBe(true);
   expect(boxes.closeHit).toBe(true);
   expect(boxes.findOpen).toBe('true');
+});
+
+test('OSR-337 Tab and Shift+Tab traverse find, focus, typewriter and outline controls', async ({ page }) => {
+  const opened = await mount(page, chapter, { find: true, focusMode: true, typewriter: true, outline: true });
+  const root = page.locator(`#${opened.id}`);
+  const buttons = ['find-open', 'focus-toggle', 'typewriter-toggle', 'outline-toggle']
+    .map(name => root.locator(`[data-editor-ui-${name}]`));
+  const add = root.locator('[data-editor-ui-control=add]');
+  await add.focus();
+  for (const button of buttons) {
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  const items = root.locator('[data-editor-ui-outline-item]');
+  await expect(items).toHaveCount(2);
+  for (const button of [items.first(), items.last()]) {
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+  }
+  for (const button of [items.first(), ...buttons.reverse(), add]) {
+    await page.keyboard.press('Shift+Tab');
+    await expect(button).toBeFocused();
+  }
 });

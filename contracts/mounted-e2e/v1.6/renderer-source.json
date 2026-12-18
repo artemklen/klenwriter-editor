@@ -257,8 +257,8 @@
     },
     {
       "path": "packages/ui/dist/ui.js",
-      "bytes": 104680,
-      "sha256": "1865effff34b8302649d3bbf95dfba8c2edbf236e55e9a58fd7e7f7b727af01c"
+      "bytes": 104745,
+      "sha256": "2448ac970baee6e29e5e9581496b0a0c382fcec4c40dfe9a13e82cd14e2570df"
     },
     {
       "path": "packages/kwdj/dist/container-label.js",
@@ -307,8 +307,8 @@
     },
     {
       "path": "packages/ui/dist/find-owner.js",
-      "bytes": 30382,
-      "sha256": "b571db971783277793ddae8be60b7614c1f8d28a884f6a3f67d306e8aa89c686"
+      "bytes": 30407,
+      "sha256": "80bb3d00987b4c7597a02e8a70825841730846b3be096bd791b4341f87981df1"
     },
     {
       "path": "packages/ui/dist/focus.js",
@@ -317,8 +317,8 @@
     },
     {
       "path": "packages/ui/dist/focus-owner.js",
-      "bytes": 13916,
-      "sha256": "e9ccdc2df101b538c17c9571ab804cc0445eb6552dc9174a9c57508ed1c09811"
+      "bytes": 13951,
+      "sha256": "48fbb54600b6b31e28d8be4fc5cc30b0eed4900f8ace67339cf04fb2523b0cb8"
     },
     {
       "path": "packages/ui/dist/outline.js",
@@ -327,8 +327,8 @@
     },
     {
       "path": "packages/ui/dist/outline-owner.js",
-      "bytes": 17177,
-      "sha256": "f632f71f94e7f44849dd15705114d7d0fabb9439c4bcae0e1cf424ed4624dd72"
+      "bytes": 17245,
+      "sha256": "9752522185e195f2c622520fc33dcc9ea08f8d2b1fc41b830eac0efb576ef4bb"
     },
     {
       "path": "packages/ui/dist/text-stats.js",
@@ -342,8 +342,8 @@
     },
     {
       "path": "packages/ui/dist/typewriter-owner.js",
-      "bytes": 8118,
-      "sha256": "470dee9271091b745de6a298b40d1c079b4a13aa4f4131f4c2ec230a301197fa"
+      "bytes": 8153,
+      "sha256": "8432ad8061bf83b573013ae4cdbdbdf7565b4880326c8caf22167bb0327144d6"
     },
     {
       "path": "packages/ui/dist/word-goal.js",

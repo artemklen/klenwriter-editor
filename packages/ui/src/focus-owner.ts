@@ -124,6 +124,7 @@ export class FocusOwner {
     this.#root.dataset.state = this.#on ? 'on' : 'off';
     this.#button = this.#document.createElement('button');
     this.#button.type = 'button';
+    this.#button.tabIndex = 0;
     this.#button.className = 'kw-ui-focus-button';
     this.#button.dataset.editorUiFocusToggle = '';
     this.#button.setAttribute('aria-pressed', String(this.#on));
