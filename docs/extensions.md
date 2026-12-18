@@ -9,7 +9,8 @@ notes alone or KWDJ alone through those same public crates.
 SDK1, its 36 generated DTOs, KWDJ JSON1 and codec1 remain available. Explicit
 `editor-sdk/2` adds frozen runtime schemas and compiled module negotiation.
 Package SemVer, registry format, codec wire version and SDK ABI are independent.
-These packages remain private/bootstrap until OSR-71.
+The [latest release](https://github.com/artemklen/klenwriter-editor/releases/latest)
+lists the matching packages on npm and crates.io.
 
 ## A descriptor without rebuilding WASM
 

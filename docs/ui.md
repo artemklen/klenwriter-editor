@@ -4,7 +4,10 @@
 toolbar, Add с выбором блока, gutter и меню перемещения. Host/profile передаёт
 factories typed commands; Rust определяет availability, изменение, normalization,
 selection и undo. Generic UI не импортирует KWDJ, CMS или frontend framework
-и не создаёт вторую Session. Пакет private, bootstrap `0.0.0`, публикация OSR-71.
+и не создаёт вторую Session.
+
+Пакет опубликован в npm. Версии UI, DOM и SDK для совместной установки указаны
+в [последнем выпуске](https://github.com/artemklen/klenwriter-editor/releases/latest).
 
 [Контракт OSR-42](../contracts/ui/v1/README.md) содержит API и независимые
 ожидания, закреплённые до реализации. Работающий host с KWDJ factories и настоящей
