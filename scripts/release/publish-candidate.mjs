@@ -87,7 +87,7 @@ function npmEnvironment() {
 function requireNpmWrites(cli, cwd) {
   let setting;
   try {
-    setting = execFileSync(process.execPath, [cli, 'config', 'get', 'dry-run', '--logs-max=0'], {
+    setting = execFileSync(process.execPath, [cli, 'config', 'get', 'dry-run', '--workspaces=false', '--logs-max=0'], {
       cwd, env: npmEnvironment(), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
   } catch {

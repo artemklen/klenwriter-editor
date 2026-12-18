@@ -191,6 +191,15 @@ for (const dryRun of ['env', 'user', 'project']) {
   }
 }
 
+test('OSR-325 workspace subdirectory permits a normal publish with dry-run off', async t => {
+  const r = registry(t);
+  process.chdir(join(process.cwd(), 'packages', 'ui'));
+  await r.run('publish');
+  assert.equal(r.receipt.status, 'published');
+  assert.equal(r.uploads, 1);
+  assert.equal(r.promotions, 1);
+});
+
 test('OSR-325 dry-run blocks promotion-only resume', async t => {
   const r = registry(t, { dryRun: 'user', present: true });
   await assert.rejects(r.run('resume'), /dry-run/);
