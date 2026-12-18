@@ -11,9 +11,20 @@
 - [Focus mode](docs/focus-mode.md) keeps the selected paragraphs clear.
   [Typewriter mode](docs/typewriter-mode.md) centers the caret line.
   The [chapter outline](docs/chapter-outline.md) navigates to headings.
-- These controls are opt-in. Upgrade the Rust crates and web packages together
+- `@klenwriter/editor-ui` adds optional `createEditorUi` settings
+  `textStats` (including `wordGoal`), `find`, `focusMode`, `typewriter`
+  and `outline`, with helper functions and types exported from the package
+  root. KWDJ SDK2 handles the internal `replace-ranges` action for the UI.
+  A registered extension with the same command ID keeps precedence.
+- Upgrade the Rust crates and web packages together
   to `1.3.0`. Existing documents need no migration. The KWDJ profiles, schema,
   corpus, and both SDK ABIs keep their previous versions.
+- Package descriptions and SDK, UI and extension guides now reflect the
+  published packages. The WebKit paste test handles invalid caret offsets.
+  Mounted corpus reports preserve missing-node gaps across a JSON round trip.
+- The [release guide](docs/release-candidate.md) covers npm confirmation
+  and recovery. The publisher checks for dry-run before writing and reads
+  the affected version again after an npm write fails.
 
 ## 1.2.0
 
