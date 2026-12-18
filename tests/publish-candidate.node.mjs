@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { promisify } from 'node:util';
+import { pinnedNpmCli } from '../scripts/vanilla-alpha/pack.mjs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import timers from 'node:timers/promises';
 
+const execFileSync = childProcess.execFileSync;
 const name = '@example/widget';
 const version = '1.2.3';
 const bytes = Buffer.from('test tarball');
@@ -23,12 +28,18 @@ const manifest = { version, source: { commit: 'main', tree: 'tree' }, artifacts:
 
 // Exercise the publisher, receipts and actual registry checks. Replace the
 // candidate fixture, external commands, network and passage of time only.
-function registry(t, { visibleAt = 1, present = false, reject, fault } = {}) {
+function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), 'publisher-'));
   const candidate = join(scratch, 'candidate');
   mkdirSync(candidate);
   writeFileSync(join(candidate, artifact.path), bytes);
-  const state = { uploads: 0, attempts: 0, elapsed: 0, pauses: [], log: [] };
+  const state = { promotions: 0, uploads: 0, attempts: 0, elapsed: 0, pauses: [], log: [] };
+  const project = join(scratch, 'project');
+  mkdirSync(project);
+  writeFileSync(join(project, 'package.json'), '{}');
+  const config = join(scratch, 'user.npmrc');
+  writeFileSync(config, dryRun === 'user' ? 'dry-run=true\n' : '');
+  if (dryRun === 'project') writeFileSync(join(project, '.npmrc'), 'dry-run=true\n');
   let accepted = present;
   let latest;
   const hook = registerHooks({
@@ -39,19 +50,32 @@ function registry(t, { visibleAt = 1, present = false, reject, fault } = {}) {
     },
   });
   const argv = process.argv;
+  const originalCwd = process.cwd();
+  if (dryRun === 'project') process.chdir(project);
   t.after(() => {
     process.argv = argv;
+    process.chdir(originalCwd);
     hook.deregister();
     t.mock.restoreAll();
     syncBuiltinESMExports();
     rmSync(scratch, { recursive: true, force: true });
   });
-  t.mock.method(childProcess, 'execFileSync', (command, args) => {
+  t.mock.method(childProcess, 'execFileSync', (command, args, options) => {
     if (command === 'git') return args[0] === 'rev-parse' ? 'tree' : '';
     if (command === 'tar') return JSON.stringify({ name, version });
     assert.equal(command, process.execPath);
+    if (args[1] === 'config') {
+      // Resolve inherited settings with the actual pinned CLI in the same
+      // directory as the caller. Never pass real credentials to this test.
+      assert.deepEqual(args.slice(2, 4), ['get', 'dry-run']);
+      const env = { HOME: scratch, PATH: process.env.PATH, npm_config_userconfig: config,
+        npm_config_offline: 'true', npm_config_update_notifier: 'false' };
+      if (dryRun === 'env') env.npm_config_dry_run = 'true';
+      return execFileSync(command, args, { ...options, env });
+    }
     if (args[1] === 'whoami') return;
     if (args[1] === 'dist-tag') {
+      state.promotions++;
       latest = version;
       return;
     }
@@ -151,3 +175,57 @@ for (const [fault, reason] of [[401, /401/], [403, /403/], ['version', /version/
     assert.equal(r.receipt.status, 'stopped');
   });
 }
+
+for (const dryRun of ['env', 'user', 'project']) {
+  for (const operation of ['publish', 'resume']) {
+    test(`OSR-325 ${operation} stops before any write with dry-run from ${dryRun}`, async t => {
+      const r = registry(t, { dryRun });
+      await assert.rejects(r.run(operation), /dry-run/);
+      assert.equal(r.receipt.status, 'stopped');
+      assert.match(r.receipt.failure, /dry-run/);
+      assert.equal(r.uploads, 0);
+      assert.equal(r.promotions, 0);
+      assert.doesNotMatch(r.log.join('\n'), /npm accepted/);
+      assert.deepEqual(r.pauses, []);
+    });
+  }
+}
+
+test('OSR-325 dry-run blocks promotion-only resume', async t => {
+  const r = registry(t, { dryRun: 'user', present: true });
+  await assert.rejects(r.run('resume'), /dry-run/);
+  assert.equal(r.receipt.registry[0].status, 'verified');
+  assert.equal(r.receipt.status, 'stopped');
+  assert.equal(r.uploads, 0);
+  assert.equal(r.promotions, 0);
+});
+
+test('OSR-325 check can still read registry states under dry-run', async t => {
+  const r = registry(t, { dryRun: 'env' });
+  await r.run('check');
+  assert.equal(r.receipt.status, 'incomplete');
+  assert.equal(r.receipt.registry[0].status, 'absent');
+  assert.equal(r.uploads + r.promotions, 0);
+});
+
+test('OSR-325 pinned npm dist-tag add can write under dry-run on loopback', async t => {
+  const writes = [];
+  const server = createServer((req, res) => {
+    if (req.method === 'PUT') writes.push(req.url);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ latest: '1.2.2' }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const cwd = mkdtempSync(join(tmpdir(), 'npm-tag-'));
+  t.after(() => { server.close(); rmSync(cwd, { recursive: true, force: true }); });
+  const host = '127.0.0.1:' + server.address().port;
+  writeFileSync(join(cwd, '.npmrc'), '//' + host + '/:_authToken=fixture-only\n');
+  const { cli } = pinnedNpmCli(process.cwd());
+  await promisify(childProcess.execFile)(process.execPath, [cli, 'dist-tag', 'add', 'widget@1.2.3', 'latest',
+    '--registry=http://' + host, '--fetch-retries=0', '--ignore-scripts'], {
+    cwd, timeout: 15_000, env: { HOME: cwd, PATH: process.env.PATH, npm_config_dry_run: 'true',
+      npm_config_update_notifier: 'false' },
+  });
+  assert.deepEqual(writes, ['/-/package/widget/dist-tags/latest']);
+});

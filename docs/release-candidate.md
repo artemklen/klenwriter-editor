@@ -114,6 +114,12 @@ node scripts/release/publish-candidate.mjs "$candidate" "$version" "$manifest_sh
 node scripts/release/publish-candidate.mjs "$candidate" "$version" "$manifest_sha256" "$publish_receipt" publish
 ```
 
+Use `check` for a read-only inspection. Both `publish` and `resume` stop before
+any registry write if npm reports `dry-run` in the calling project, the checkout
+or the publication directory. Check `npm config get dry-run`, the environment
+and your npm configuration files. The pinned npm can skip a package upload
+while still writing a distribution tag.
+
 Publication uploads the original archives in dependency order and compares
 each downloaded archive against the manifest. It promotes npm `latest` after
 the complete registry set is readable. A partial release retains its receipt.
