@@ -28,7 +28,7 @@ const manifest = { version, source: { commit: 'main', tree: 'tree' }, artifacts:
 
 // Exercise the publisher, receipts and actual registry checks. Replace the
 // candidate fixture, external commands, network and passage of time only.
-function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } = {}) {
+function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun, interruption } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), 'publisher-'));
   const candidate = join(scratch, 'candidate');
   mkdirSync(candidate);
@@ -80,15 +80,37 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
       if (dryRun === 'env') env.npm_config_dry_run = 'true';
       return execFileSync(command, args, { ...options, env });
     }
+    if (args[0].startsWith('--import=')) {
+      args = args.slice(1);
+      assert.equal(options.stdio[2], 'ignore');
+      assert.equal(options.stdio[3], 'pipe');
+      assert(args.includes('--logs-max=0'));
+      assert(args.includes('--logs-dir=' + join(options.cwd, 'logs')));
+      assert.equal(options.timeout, 180_000);
+    }
+    function interrupt() {
+      state.beforeWrite = state.log.join('\n');
+      const { markers, timeout, visible } = interruption;
+      interruption = undefined;
+      if (visible) accepted = true;
+      throw Object.assign(new Error('sensitive challenge URL'), {
+        output: [null, null, null, Buffer.from(markers)], code: timeout ? 'ETIMEDOUT' : undefined,
+        status: timeout ? null : 1, signal: timeout ? 'SIGTERM' : null,
+      });
+    }
     if (args[1] === 'whoami') return;
     if (args[1] === 'dist-tag') {
       state.promotions++;
+      if (interruption) interrupt();
       latest = version;
       return;
     }
     assert.equal(args[1], 'publish');
     state.uploads++;
-    if (reject) throw new Error('npm publish failed: HTTP ' + reject);
+    if (interruption) interrupt();
+    if (reject) throw Object.assign(new Error('npm publish failed: HTTP ' + reject), {
+      output: [null, null, null, Buffer.from('E' + reject + '\n')],
+    });
     accepted = true; // npm CLI exited successfully after the PUT.
   });
   t.mock.method(timers, 'setTimeout', async ms => {
@@ -244,4 +266,89 @@ test('OSR-325 pinned npm dist-tag add can write under dry-run on loopback', asyn
       npm_config_update_notifier: 'false' },
   });
   assert.deepEqual(writes, ['/-/package/widget/dist-tags/latest']);
+});
+
+const missed = { timeout: true, markers: 'web-start\n' };
+for (const [status, visible, fault] of [['absent', false], ['verified', true],
+  ['unavailable', true, 503], ['conflict', true, 'integrity']]) {
+  test('OSR-327 missed browser confirmation records fresh ' + status + ' state', async t => {
+    const r = registry(t, { interruption: { ...missed, visible }, fault });
+    await assert.rejects(r.run('publish'), /@example\/widget@1\.2\.3.*browser confirmation.*timed out/);
+    assert.match(r.beforeWrite, /terminal.*browser.*180s/);
+    assert.equal(r.receipt.status, 'stopped');
+    assert.equal(r.receipt.current, name);
+    assert.equal(r.receipt.registry[0].status, status);
+    assert.equal(r.receipt.npmFailure.signal, 'SIGTERM');
+    assert.equal(r.receipt.npmFailure.phase, 'publish');
+    assert.equal(r.receipt.npmFailure.timeout, true);
+    assert.doesNotMatch(JSON.stringify([r.receipt, r.log]), /sensitive/);
+    assert.equal(r.promotions, 0);
+    assert.equal(r.uploads, 1);
+    if (status === 'verified') {
+      await r.run('resume');
+      assert.equal(r.receipt.status, 'published');
+      assert.equal(r.uploads, 1);
+      assert.equal(r.promotions, 1);
+    }
+  });
+}
+
+test('OSR-327 interrupted promotion keeps a verified version without uploading', async t => {
+  const r = registry(t, { present: true, interruption: missed });
+  await assert.rejects(r.run('resume'), /dist-tag.*browser confirmation/);
+  assert.equal(r.receipt.registry[0].status, 'verified');
+  assert.equal(r.receipt.npmFailure.phase, 'dist-tag');
+  assert.equal(r.uploads, 0);
+  assert.equal(r.promotions, 1);
+});
+
+for (const [markers, timeout, expected] of [['EOTP\n', false, /confirmation required/],
+  ['otp-start\n', true, /OTP confirmation.*timed out/],
+  ['web-start\nweb-done\nE403\n', false, /confirmation completed.*HTTP 403/],
+  ['', true, /command timed out/]]) {
+  test('OSR-327 distinguishes ' + expected, async t => {
+    const r = registry(t, { interruption: { markers, timeout } });
+    await assert.rejects(r.run('publish'), expected);
+    assert.equal(r.receipt.status, 'stopped');
+    assert.equal(r.receipt.npmFailure.exitCode, timeout ? null : 1);
+    assert.doesNotMatch(r.receipt.failure, /sensitive/);
+    assert.equal(r.uploads, 1);
+  });
+}
+
+test('OSR-327 pinned npm reports a loopback OTP challenge without a terminal or private output', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'npm-confirm-'));
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push([req.method, req.url]);
+    if (req.method === 'GET') {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end('{}');
+      return;
+    }
+    res.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'OTP' });
+    res.end(JSON.stringify({ authUrl: origin + '/private-auth', doneUrl: origin + '/private-done' }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.close(); rmSync(cwd, { recursive: true, force: true }); });
+  const host = '127.0.0.1:' + server.address().port;
+  const origin = 'http://' + host;
+  writeFileSync(join(cwd, '.npmrc'), '//' + host + '/:_authToken=fixture-only\n');
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'widget', version }));
+  const { cli } = pinnedNpmCli(process.cwd());
+  const observer = new URL('../scripts/release/npm-confirmation.mjs', import.meta.url).href;
+  const child = childProcess.spawn(process.execPath, ['--import=' + observer, cli, 'publish',
+    '--registry=' + origin, '--fetch-retries=0', '--ignore-scripts', '--no-browser', '--no-update-notifier',
+    '--no-json', '--no-color', '--no-timing', '--logs-max=0', '--logs-dir=' + join(cwd, 'logs')], {
+    cwd, stdio: ['ignore', 'ignore', 'ignore', 'pipe'], timeout: 15_000, env: { HOME: cwd, PATH: process.env.PATH },
+  });
+  let events = '';
+  child.stdio[3].on('data', chunk => { events += chunk; });
+  const [exitCode, signal] = await once(child, 'close');
+  assert.equal(signal, null);
+  assert.equal(exitCode, 1);
+  assert.deepEqual(requests.filter(([method]) => method !== 'GET'), [['PUT', '/widget']]);
+  assert(!requests.some(([, path]) => path.includes('private')));
+  assert.equal(events, 'EOTP\n');
 });

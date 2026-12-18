@@ -120,6 +120,37 @@ or the publication directory. Check `npm config get dry-run`, the environment
 and your npm configuration files. The pinned npm can skip a package upload
 while still writing a distribution tag.
 
+### Be ready for npm confirmation
+
+Before starting `publish` or `resume`, check the account, organization and
+token policy. Plan for a challenge on **each package and tag change** unless
+the credential is authorized for unattended publication. Only the registry
+response to that operation determines the actual challenge. Neither `check`
+nor a successful `npm whoami` can predict it.
+
+Use a private, unrecorded terminal with stdin, stdout and stderr attached.
+Keep the authenticator and the browser configured by npm ready. Before any
+upload the publisher announces the mode, then names each npm write as it
+starts. The **180-second limit covers the entire command**, including network
+time. On the npm prompt, enter the OTP in the terminal or press Enter to open
+the browser and approve the named operation. If the browser window is missed
+or the npm `browser` setting is false, open the same active link shown in the
+private terminal while the command is still running. Check the npm origin
+and request first. Never capture, share or reuse the link or OTP. Redirecting
+any of the three streams disables interaction. An OTP challenge then stops
+the command.
+
+If an npm write fails, preserve the stopped receipt. It records the package,
+phase, elapsed time, exit status or signal, and a fresh public read. A timeout
+alone does not imply a missed challenge. A `verified` version will be skipped
+on resume. Check `distTags.latest` separately after a tag failure. An `absent`
+version could still be propagating. Treat `unavailable` as unknown and resolve
+any `conflict` before proceeding. Repeat read-only `check` with a fresh receipt
+and resolve any pending upload before requesting approval for `resume`.
+Never retry the upload on the strength of a timeout.
+
+### Verify every upload
+
 Publication uploads the original archives in dependency order and compares
 each downloaded archive against the manifest. It promotes npm `latest` after
 the complete registry set is readable. A partial release retains its receipt.
