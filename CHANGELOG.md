@@ -19,6 +19,9 @@
 - Upgrade the Rust crates and web packages together
   to `1.3.0`. Existing documents need no migration. The KWDJ profiles, schema,
   corpus, and both SDK ABIs keep their previous versions.
+- Resizing the focused editor in Firefox on macOS keeps the scroll position
+  steady when long paragraphs wrap. The Vanilla stylesheet also includes
+  the shared image sizing and alignment rules.
 - Package descriptions and SDK, UI and extension guides now reflect the
   published packages. The WebKit paste test handles invalid caret offsets.
   Mounted corpus reports preserve missing-node gaps across a JSON round trip.
