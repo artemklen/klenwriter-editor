@@ -14,6 +14,16 @@ const resolveRoles = (value, roles) => Array.isArray(value) ? value.map(item => 
     ['node', 'parent'].includes(key) && typeof item === 'string' && Object.hasOwn(roles, item) ? roles[item] : resolveRoles(item, roles)])) : value;
 const terminal = result => result?.status === 'completed' ? result.response : result?.status === 'queued' ? result.completion : result;
 
+// JSON drops undefined object fields, including unbound roles inside a selection.
+// Preserve their keys in the evidence only. Compare the original values below.
+function reportValue(value) {
+  if (Array.isArray(value)) return value.map(reportValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, reportValue(item)]));
+  }
+  return value ?? null;
+}
+
 /** Independent finite comparisons. An authentic Firefox behavior GAP stays visible. */
 export function assessInteraction({ observation, route, binding, harnessError, contract, pin, validators, resourceProfile }) {
   let resourceKeys;
@@ -37,7 +47,8 @@ export function assessInteraction({ observation, route, binding, harnessError, c
   const checks = [];
   let cleanupUnknown = false;
   const equal = (domain, name, actual, expected) => checks.push({ domain, name,
-    status: isDeepStrictEqual(actual, expected) ? 'MET' : domain === 'integrity' ? 'FAIL' : 'GAP', actual: actual ?? null, expected: expected ?? null });
+    status: isDeepStrictEqual(actual, expected) ? 'MET' : domain === 'integrity' ? 'FAIL' : 'GAP',
+    actual: reportValue(actual), expected: reportValue(expected) });
   const inspect = (domain, name, body) => {
     try { body(); } catch (error) {
       if (domain === 'cleanup') cleanupUnknown = true;
