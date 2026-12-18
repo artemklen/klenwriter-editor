@@ -75,9 +75,33 @@ async function awaitRegistry(artifact, tag) {
   throw new Error('Timed out waiting for public registry readback for ' + artifact.name);
 }
 
-function npmCommand(cli, args, cwd) {
+function npmEnvironment() {
   const env = { ...process.env };
   delete env.CARGO_REGISTRY_TOKEN;
+  return env;
+}
+
+// npm publish can exit successfully without sending a PUT under dry-run,
+// whereas dist-tag add can still write. Resolve npm's actual configuration
+// in the caller's project and in the isolated publication directory.
+function requireNpmWrites(cli, scratch) {
+  const probe = fileURLToPath(new URL('./npm-dry-run.mjs', import.meta.url));
+  for (const cwd of new Set([process.cwd(), root, scratch])) {
+    let setting;
+    try {
+      setting = execFileSync(process.execPath, [probe, cli], {
+        cwd, env: npmEnvironment(), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch {
+      throw new Error('Cannot determine npm dry-run configuration. No npm write attempted.');
+    }
+    assert(setting === 'off',
+      'npm dry-run is enabled or ambiguous. Use check for a read-only registry inspection.');
+  }
+}
+
+function npmCommand(cli, args, cwd) {
+  const env = npmEnvironment();
   execFileSync(process.execPath, [cli, ...args, '--registry', npmRegistry,
     '--@klenwriter:registry=' + npmRegistry, '--fetch-retries=0', '--ignore-scripts'], {
     cwd, env, stdio: 'inherit', timeout: 180_000,
@@ -147,6 +171,10 @@ try {
       assert(operation === 'resume' || receipt.registry.every(row => row.status === 'absent'),
         'Registry already contains part or all of this version. Review the receipt before an authorized resume.');
       receipt.registry.forEach(assertUsable);
+      const { cli } = pinnedNpmCli(root);
+      if (registryArtifacts.some(row => row.kind === 'npm')) {
+        requireNpmWrites(cli, receiptScratch);
+      }
       const pending = registryArtifacts.filter((_, index) => receipt.registry[index].status === 'absent');
       const crateArchives = new Map(pending.filter(row => row.kind === 'crate').map(row =>
         [row.name, prepareCrateUpload(candidate, row, manifest.tools.rust)]));
@@ -154,7 +182,6 @@ try {
         [row.name, npmArchive(candidate, row, receiptScratch)]));
       const token = process.env.CARGO_REGISTRY_TOKEN;
       assert(!crateArchives.size || token, 'Configure the authorized crates.io token in the publisher environment');
-      const { cli } = pinnedNpmCli(root);
       const npmNeeded = receipt.registry.some(row => row.kind === 'npm' && row.distTags?.latest !== version);
       if (npmNeeded) npmCommand(cli, ['whoami'], receiptScratch);
       receipt.status = 'publishing';
