@@ -5,6 +5,11 @@
   overflow-wrap: anywhere;
   tab-size: 4;
 }
+/* A rewrapped text fragment can pull the viewport away from the caret.
+   Keep the paragraph itself eligible as a scroll anchor. */
+.editor-surface[contenteditable="true"]:focus > p[data-editor-node] > span[data-editor-node] {
+  overflow-anchor: none;
+}
 .editor-surface:focus-visible {
   outline: 2px solid var(--editor-focus-color);
   outline-offset: 2px;
@@ -34,17 +39,25 @@
   block-size: 1lh;
   block-size: min(100vh, calc(attr(data-blank-lines type(<number>), 1) * 1lh));
 }
+.editor-surface .editor-media-image,
 .editor-surface .editor-media-placeholder::before {
-  content: '';
   display: block;
   box-sizing: border-box;
   inline-size: min(100%, 18rem);
-  block-size: 4rem;
   margin-block: 0.5em;
+}
+.editor-surface .editor-media-image { block-size: auto; }
+.editor-surface .editor-media-placeholder::before {
+  content: '';
+  block-size: 4rem;
   border: 1px dashed currentColor;
   border-radius: 0.25em;
 }
+.editor-surface .editor-media-center > .editor-media-image,
+.editor-surface .editor-media-center > .editor-media-placeholder::before,
 .editor-surface .editor-media-center::before { margin-inline: auto; }
+.editor-surface .editor-media-wide > .editor-media-image,
+.editor-surface .editor-media-wide > .editor-media-placeholder::before,
 .editor-surface .editor-media-wide::before { inline-size: 100%; }
 .editor-surface .editor-reference-placeholder { text-decoration: underline dotted; }
 .editor-surface .editor-color-muted { color: #595959; }
