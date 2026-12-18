@@ -84,26 +84,18 @@ function npmEnvironment() {
 // npm publish can exit successfully without sending a PUT under dry-run,
 // whereas dist-tag add can still write. Resolve npm's actual configuration
 // in the caller's project and in the isolated publication directory.
-function npmSetting(cli, cwd, scratch, ...args) {
-  // npm cleans the logs directory even when logs-max is zero.
-  try {
-    return execFileSync(process.execPath, [cli, ...args, '--logs-dir=' + scratch, '--logs-max=0'], {
-      cwd, env: npmEnvironment(), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
-  } catch {
-    throw new Error('Cannot determine npm dry-run configuration. No npm write attempted.');
-  }
-}
-
 function requireNpmWrites(cli, scratch) {
-  // config get rejects implicit workspaces. Resolve their project root
-  // separately for each cwd, including receipts inside another workspace.
-  // Keep each cwd for relative userconfig paths.
+  const probe = fileURLToPath(new URL('./npm-dry-run.mjs', import.meta.url));
   for (const cwd of new Set([process.cwd(), root, scratch])) {
-    const project = npmSetting(cli, cwd, scratch, 'prefix');
-    assert(project, 'Cannot determine the project root for npm dry-run checks.');
-    const setting = npmSetting(cli, cwd, scratch, 'config', 'get', 'dry-run', '--prefix=' + project);
-    assert(setting === 'false',
+    let setting;
+    try {
+      setting = execFileSync(process.execPath, [probe, cli], {
+        cwd, env: npmEnvironment(), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch {
+      throw new Error('Cannot determine npm dry-run configuration. No npm write attempted.');
+    }
+    assert(setting === 'off',
       'npm dry-run is enabled or ambiguous. Use check for a read-only registry inspection.');
   }
 }

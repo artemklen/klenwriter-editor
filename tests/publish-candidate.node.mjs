@@ -54,6 +54,9 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
   });
   const argv = process.argv;
   const originalCwd = process.cwd();
+  const prefix = join(scratch, 'prefix');
+  mkdirSync(join(prefix, 'etc'), { recursive: true });
+  if (dryRun === 'global') writeFileSync(join(prefix, 'etc', 'npmrc'), 'dry-run=true\n');
   if (dryRun === 'project') process.chdir(project);
   if (dryRun === 'workspace') process.chdir(workspace);
   t.after(() => {
@@ -68,12 +71,11 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
     if (command === 'git') return args[0] === 'rev-parse' ? 'tree' : '';
     if (command === 'tar') return JSON.stringify({ name, version });
     assert.equal(command, process.execPath);
-    if (['config', 'prefix'].includes(args[1])) {
-      // Resolve inherited settings with the actual pinned CLI in the same
-      // directory as the caller. Never pass real credentials to this test.
-      assert(args.some(arg => arg.startsWith('--logs-dir=') && arg.includes('.kwe-registry-receipt-')));
-      if (args[1] === 'config') assert.deepEqual(args.slice(2, 4), ['get', 'dry-run']);
-      const env = { HOME: scratch, PATH: process.env.PATH, npm_config_userconfig: config,
+    if (args[0].endsWith('npm-dry-run.mjs')) {
+      // Use the pinned npm configuration loader with isolated fixture files.
+      assert.equal(args[1], pinnedNpmCli(originalCwd).cli);
+      assert(!Object.hasOwn(options.env, 'CARGO_REGISTRY_TOKEN'));
+      const env = { HOME: scratch, PATH: process.env.PATH, npm_config_userconfig: config, npm_config_prefix: prefix,
         npm_config_offline: 'true', npm_config_update_notifier: 'false' };
       if (dryRun === 'env') env.npm_config_dry_run = 'true';
       return execFileSync(command, args, { ...options, env });
@@ -181,7 +183,7 @@ for (const [fault, reason] of [[401, /401/], [403, /403/], ['version', /version/
   });
 }
 
-for (const dryRun of ['env', 'user', 'project', 'workspace', 'receipt']) {
+for (const dryRun of ['env', 'user', 'project', 'workspace', 'receipt', 'global']) {
   for (const operation of ['publish', 'resume']) {
     test(`OSR-325 ${operation} stops before any write with dry-run from ${dryRun}`, async t => {
       const r = registry(t, { dryRun });
