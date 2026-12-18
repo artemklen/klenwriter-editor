@@ -20,6 +20,21 @@ async function mount(page,{locale='en',heading=false,unavailable=null}={}){
   await page.bringToFront();expect((await call(page,'editorFocus',value.id)).response.status).toBe('ok');await expect(surface(page,value.id)).toBeFocused();
   await expect.poll(()=>page.evaluate(()=>document.hasFocus())).toBe(true);return value.id;
 }
+// A visible /p menu can already have the same choices as /para. Enter on
+// that stale frame is intentionally refused. Wait for the final trusted edit
+// to be presented before testing acceptance or reentry against its lease.
+async function expectParaReady(page,id){
+  await expect.poll(async()=>(await call(page,'inspect',id,{snapshot:false})).uiResources.animationFrames).toBe(0);
+  const view=await call(page,'inspect',id,{snapshot:false});
+  expect(view.ordinaryInputs).toHaveLength(5);
+  expect(view.ordinaryInputs.at(-1).isTrusted).toBe(true);
+  expect(view.ordinaryInputs.at(-1).after).toEqual(view.state.stamp);
+  await expect(rows(page,id)).toHaveText(['Paragraph','Scene break']);
+  const active=rows(page,id).first();
+  await expect(active).toHaveAttribute('aria-selected','true');
+  await expect(active).toHaveAttribute('id',/.+/);
+  await expect(surface(page,id)).toHaveAttribute('aria-activedescendant',await active.getAttribute('id'));
+}
 async function inspect(page,id,note){const value=await call(page,'inspect',id);records.get(page).checkpoints.push({note,id,...value});return value;}
 function unchanged(after,before){expect(after.canonical).toBe(before.canonical);expect(after.state).toEqual(before.state);expect(after.events).toEqual(before.events);expect(after.results).toEqual(before.results);}
 test.beforeEach(async({page},info)=>{
@@ -50,7 +65,7 @@ test.afterEach(async({page},info)=>{
 
 test('S01 rapid ordinary /para, keyboard accept, exact native topology, one unit and undo/redo',async({page})=>{
   const id=await mount(page);await page.keyboard.type('/para');await expect(menu(page,id)).toBeVisible();await expect(rows(page,id)).toHaveCount(2);
-  await expect(rows(page,id)).toHaveText(['Paragraph','Scene break']);await expect(rows(page,id).first()).toHaveAttribute('aria-selected','true');
+  await expectParaReady(page,id);
   await expect(surface(page,id)).toBeFocused();const before=await inspect(page,id,'ordinary query is committed before acceptance');expect(before.canonical).toBe(seed('MC01').preAcceptCanonical);
   expect(before.ordinaryInputs).toHaveLength(5);expect(before.ordinaryInputs.every(value=>value.kind==='ordinary_input'&&value.beforeWindow)).toBe(true);
   await page.keyboard.press('Enter');await expect(menu(page,id)).toBeHidden();const after=await inspect(page,id,'one exact native accept');expect(after.canonical).toBe(seed('MC01').afterCanonical);
@@ -104,7 +119,10 @@ test('S08 unavailable known candidate explains refusal and cannot dispatch',asyn
   const before=await inspect(page,id,'unavailable registered target');await page.keyboard.press('Enter');unchanged(await inspect(page,id,'unavailable Enter'),before);await expect(menu(page,id)).toBeVisible();await expect(page.locator(`#${id} .kw-ui-status`)).toContainText('No suitable destination.');
 });
 test('S09 factory reentry cannot overwrite changed native selection or recapture a lease',async({page})=>{
-  const id=await mount(page);await page.keyboard.type('/para');await expect(menu(page,id)).toBeVisible();const before=await inspect(page,id,'before factory reentry');
+  const id=await mount(page);await page.keyboard.type('/para');await expect(menu(page,id)).toBeVisible();
+  await expectParaReady(page,id);
+  const before=await inspect(page,id,'before factory reentry');
+  expect(before.canonical).toBe(seed('MC01').preAcceptCanonical);
   await call(page,'slashFactoryFault',id,'org.klenwriter.kwdj/slash/paragraph');await page.keyboard.press('Enter');await expect(menu(page,id)).toBeHidden();const after=await inspect(page,id,'explicit foreign selection remains');
   expect(after.canonical).toBe(before.canonical);expect(after.results.filter(value=>value.status==='submitted')).toHaveLength(0);expect(after.slashFaultResults).toHaveLength(1);expect(after.state.selection.anchor.offset).toBe(0);expect(after.resources.hostRequests.pending).toBe(0);
   expect(after.slashFaultPending).toEqual([1]);expect(after.slashFaultResults[0].response.value.effect).toBe('state_changed');
