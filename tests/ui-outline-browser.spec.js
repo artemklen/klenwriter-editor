@@ -639,9 +639,12 @@ test('OSR-337 the outline does not cover the text at 390px and leaves find, slas
   await frames(page);
   await page.bringToFront();
   await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
-  await page.locator(`#${opened.id}-editor`).getByText('Текст', { exact: true }).click();
-  await page.keyboard.press('End');
+  const paragraph = page.locator(`#${opened.id}-editor`).getByText('Текст', { exact: true });
+  await paragraph.click();
+  // On macOS End scrolls the viewport. Command+Right moves the caret to the line end.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
   await page.keyboard.type(' /');
+  await expect(page.locator(`#${opened.id}-editor p`)).toHaveText('Текст /');
   await frames(page);
   expect(await call(page, 'slashOpen', opened.id)).toBe(true);
   await page.keyboard.press('Escape');
