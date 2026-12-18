@@ -36,10 +36,13 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
   const state = { promotions: 0, uploads: 0, attempts: 0, elapsed: 0, pauses: [], log: [] };
   const project = join(scratch, 'project');
   mkdirSync(project);
-  writeFileSync(join(project, 'package.json'), '{}');
+  writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'root', workspaces: ['packages/*'] }));
+  const workspace = join(project, 'packages', 'widget');
+  mkdirSync(workspace, { recursive: true });
+  writeFileSync(join(workspace, 'package.json'), JSON.stringify({ name: 'widget' }));
   const config = join(scratch, 'user.npmrc');
   writeFileSync(config, dryRun === 'user' ? 'dry-run=true\n' : '');
-  if (dryRun === 'project') writeFileSync(join(project, '.npmrc'), 'dry-run=true\n');
+  if (['project', 'workspace'].includes(dryRun)) writeFileSync(join(project, '.npmrc'), 'dry-run=true\n');
   let accepted = present;
   let latest;
   const hook = registerHooks({
@@ -52,6 +55,7 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
   const argv = process.argv;
   const originalCwd = process.cwd();
   if (dryRun === 'project') process.chdir(project);
+  if (dryRun === 'workspace') process.chdir(workspace);
   t.after(() => {
     process.argv = argv;
     process.chdir(originalCwd);
@@ -64,10 +68,10 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
     if (command === 'git') return args[0] === 'rev-parse' ? 'tree' : '';
     if (command === 'tar') return JSON.stringify({ name, version });
     assert.equal(command, process.execPath);
-    if (args[1] === 'config') {
+    if (['config', 'prefix'].includes(args[1])) {
       // Resolve inherited settings with the actual pinned CLI in the same
       // directory as the caller. Never pass real credentials to this test.
-      assert.deepEqual(args.slice(2, 4), ['get', 'dry-run']);
+      if (args[1] === 'config') assert.deepEqual(args.slice(2, 4), ['get', 'dry-run']);
       const env = { HOME: scratch, PATH: process.env.PATH, npm_config_userconfig: config,
         npm_config_offline: 'true', npm_config_update_notifier: 'false' };
       if (dryRun === 'env') env.npm_config_dry_run = 'true';
@@ -176,7 +180,7 @@ for (const [fault, reason] of [[401, /401/], [403, /403/], ['version', /version/
   });
 }
 
-for (const dryRun of ['env', 'user', 'project']) {
+for (const dryRun of ['env', 'user', 'project', 'workspace']) {
   for (const operation of ['publish', 'resume']) {
     test(`OSR-325 ${operation} stops before any write with dry-run from ${dryRun}`, async t => {
       const r = registry(t, { dryRun });

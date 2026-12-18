@@ -84,17 +84,26 @@ function npmEnvironment() {
 // npm publish can exit successfully without sending a PUT under dry-run,
 // whereas dist-tag add can still write. Resolve npm's actual configuration
 // in the caller's project and in the isolated publication directory.
-function requireNpmWrites(cli, cwd) {
-  let setting;
+function npmSetting(cli, cwd, ...args) {
   try {
-    setting = execFileSync(process.execPath, [cli, 'config', 'get', 'dry-run', '--workspaces=false', '--logs-max=0'], {
+    return execFileSync(process.execPath, [cli, ...args, '--logs-max=0'], {
       cwd, env: npmEnvironment(), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
   } catch {
     throw new Error('Cannot determine npm dry-run configuration. No npm write attempted.');
   }
-  assert(setting === 'false',
-    'npm dry-run is enabled or ambiguous. Use check for a read-only registry inspection.');
+}
+
+function requireNpmWrites(cli, scratch) {
+  // config get rejects implicit workspaces. Resolve their project root
+  // first so --workspaces=false cannot hide the parent .npmrc.
+  const project = npmSetting(cli, process.cwd(), 'prefix');
+  assert(project, 'Cannot determine the project root for npm dry-run checks.');
+  for (const cwd of new Set([project, root, scratch])) {
+    const setting = npmSetting(cli, cwd, 'config', 'get', 'dry-run', '--workspaces=false');
+    assert(setting === 'false',
+      'npm dry-run is enabled or ambiguous. Use check for a read-only registry inspection.');
+  }
 }
 
 function npmCommand(cli, args, cwd) {
@@ -170,7 +179,7 @@ try {
       receipt.registry.forEach(assertUsable);
       const { cli } = pinnedNpmCli(root);
       if (registryArtifacts.some(row => row.kind === 'npm')) {
-        for (const dir of new Set([process.cwd(), root, receiptScratch])) requireNpmWrites(cli, dir);
+        requireNpmWrites(cli, receiptScratch);
       }
       const pending = registryArtifacts.filter((_, index) => receipt.registry[index].status === 'absent');
       const crateArchives = new Map(pending.filter(row => row.kind === 'crate').map(row =>
