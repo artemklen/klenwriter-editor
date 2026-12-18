@@ -30,6 +30,7 @@ interface PaintApi {
 function button(document: Document, className: string): HTMLButtonElement {
   const result = document.createElement('button');
   result.type = 'button';
+  result.tabIndex = 0;
   result.className = className;
   return result;
 }
