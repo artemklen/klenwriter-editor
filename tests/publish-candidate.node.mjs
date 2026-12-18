@@ -71,6 +71,7 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
     if (['config', 'prefix'].includes(args[1])) {
       // Resolve inherited settings with the actual pinned CLI in the same
       // directory as the caller. Never pass real credentials to this test.
+      assert(args.some(arg => arg.startsWith('--logs-dir=') && arg.includes('.kwe-registry-receipt-')));
       if (args[1] === 'config') assert.deepEqual(args.slice(2, 4), ['get', 'dry-run']);
       const env = { HOME: scratch, PATH: process.env.PATH, npm_config_userconfig: config,
         npm_config_offline: 'true', npm_config_update_notifier: 'false' };
