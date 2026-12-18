@@ -42,7 +42,7 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
   writeFileSync(join(workspace, 'package.json'), JSON.stringify({ name: 'widget' }));
   const config = join(scratch, 'user.npmrc');
   writeFileSync(config, dryRun === 'user' ? 'dry-run=true\n' : '');
-  if (['project', 'workspace'].includes(dryRun)) writeFileSync(join(project, '.npmrc'), 'dry-run=true\n');
+  if (['project', 'workspace', 'receipt'].includes(dryRun)) writeFileSync(join(project, '.npmrc'), 'dry-run=true\n');
   let accepted = present;
   let latest;
   const hook = registerHooks({
@@ -115,7 +115,7 @@ function registry(t, { visibleAt = 1, present = false, reject, fault, dryRun } =
     return Response.json(exact ? row : { name, versions: { [version]: row }, 'dist-tags': { latest } });
   });
   state.run = async operation => {
-    const output = join(scratch, operation + '.json');
+    const output = join(dryRun === 'receipt' ? workspace : scratch, operation + '.json');
     process.argv = [process.execPath, 'publish-candidate.mjs', candidate, version, 'approved', output, operation];
     try {
       await import('../scripts/release/publish-candidate.mjs?run=' + encodeURIComponent(output));
@@ -180,7 +180,7 @@ for (const [fault, reason] of [[401, /401/], [403, /403/], ['version', /version/
   });
 }
 
-for (const dryRun of ['env', 'user', 'project', 'workspace']) {
+for (const dryRun of ['env', 'user', 'project', 'workspace', 'receipt']) {
   for (const operation of ['publish', 'resume']) {
     test(`OSR-325 ${operation} stops before any write with dry-run from ${dryRun}`, async t => {
       const r = registry(t, { dryRun });

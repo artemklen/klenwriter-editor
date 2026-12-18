@@ -96,11 +96,12 @@ function npmSetting(cli, cwd, ...args) {
 
 function requireNpmWrites(cli, scratch) {
   // config get rejects implicit workspaces. Resolve their project root
-  // first so --workspaces=false cannot hide the parent .npmrc.
-  const project = npmSetting(cli, process.cwd(), 'prefix');
-  assert(project, 'Cannot determine the project root for npm dry-run checks.');
-  for (const cwd of new Set([project, root, scratch])) {
-    const setting = npmSetting(cli, cwd, 'config', 'get', 'dry-run', '--workspaces=false');
+  // separately for each cwd, including receipts inside another workspace.
+  // Keep each cwd for relative userconfig paths.
+  for (const cwd of new Set([process.cwd(), root, scratch])) {
+    const project = npmSetting(cli, cwd, 'prefix');
+    assert(project, 'Cannot determine the project root for npm dry-run checks.');
+    const setting = npmSetting(cli, cwd, 'config', 'get', 'dry-run', '--prefix=' + project);
     assert(setting === 'false',
       'npm dry-run is enabled or ambiguous. Use check for a read-only registry inspection.');
   }
