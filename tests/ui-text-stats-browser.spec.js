@@ -975,10 +975,19 @@ test('OSR-332 the goal is keyboard reachable, labeled in Russian and English, re
   await expect(progress).toBeFocused();
   await input.focus();
   await expect(input).toBeFocused();
+  const commit = page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`);
+  const clear = page.locator(`#${opened.id} [data-editor-ui-word-goal-clear]`);
+  // macOS WebKit can skip buttons whose tab order is only implicit.
+  await expect(commit).toHaveAttribute('tabindex', '0');
+  await expect(clear).toHaveAttribute('tabindex', '0');
   await page.keyboard.press('Tab');
-  await expect(page.locator(`#${opened.id} [data-editor-ui-word-goal-commit]`)).toBeFocused();
+  await expect(commit).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.locator(`#${opened.id} [data-editor-ui-word-goal-clear]`)).toBeFocused();
+  await expect(clear).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(commit).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(input).toBeFocused();
   for (const name of ['light', 'dark']) {
     const theme = await call(page, 'goalTheme', opened.id, name);
     expect(theme.progress.contrast, name).toBeGreaterThanOrEqual(4.5);
