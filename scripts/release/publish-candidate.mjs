@@ -100,12 +100,51 @@ function requireNpmWrites(cli, scratch) {
   }
 }
 
-function npmCommand(cli, args, cwd) {
-  const env = npmEnvironment();
-  execFileSync(process.execPath, [cli, ...args, '--registry', npmRegistry,
-    '--@klenwriter:registry=' + npmRegistry, '--fetch-retries=0', '--ignore-scripts'], {
-    cwd, env, stdio: 'inherit', timeout: 180_000,
-  });
+const interactive = !!(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
+const confirmationObserver = new URL('./npm-confirmation.mjs', import.meta.url).href;
+const npmTimeout = 180_000;
+
+function npmCommand(cli, args, cwd, id) {
+  const phase = args[0];
+  const terminal = id && interactive ? 'inherit' : 'ignore';
+  if (id) console.error(`npm ${phase} ${id}: watch for confirmation now (${npmTimeout / 1000}s command limit).`);
+  const started = performance.now();
+  try {
+    execFileSync(process.execPath, ['--import=' + confirmationObserver, cli, ...args, '--registry', npmRegistry,
+      '--@klenwriter:registry=' + npmRegistry, '--fetch-retries=0', '--ignore-scripts', '--no-update-notifier',
+      '--no-json', '--no-color', '--no-timing', '--logs-max=0', '--logs-dir=' + join(cwd, 'logs')], {
+      cwd, env: npmEnvironment(), stdio: [terminal, terminal, 'ignore', 'pipe'], timeout: npmTimeout,
+    });
+  } catch (error) {
+    // Discard npm output (including private URLs), even from the error object.
+    const events = error.output?.[3]?.toString().split('\n') ?? [];
+    const timeout = error.code === 'ETIMEDOUT';
+    const web = events.includes('web-start');
+    const http = events.find(code => ['E400', 'E401', 'E403'].includes(code));
+    const result = timeout ? 'timed out' : http ? 'failed with HTTP ' + http.slice(1) : 'failed';
+    let reason = 'command ' + result;
+    if (events.includes('EOTP')) reason = 'confirmation required (OTP). Use a private interactive terminal';
+    else if (events.includes('web-done')) reason = 'browser confirmation completed, command ' + result;
+    else if (web) reason = 'browser confirmation incomplete, command ' + result;
+    else if (events.lastIndexOf('otp-start') > events.lastIndexOf('otp-end')) reason = 'OTP confirmation incomplete, command ' + result;
+    throw Object.assign(new Error(`npm ${phase} ${id ?? 'preflight'}: ${reason}.`), {
+      npmFailure: { phase, timeout, elapsedMs: Math.round(performance.now() - started),
+        exitCode: error.status ?? null, signal: error.signal ?? null },
+    });
+  }
+}
+
+async function writeNpm(cli, args, artifact, index) {
+  try {
+    npmCommand(cli, args, receiptScratch, artifact.name + '@' + artifact.version);
+  } catch (error) {
+    receipt.npmFailure = error.npmFailure;
+    // The request may have reached npm. The pre-write observation is stale.
+    try { receipt.registry[index] = await readRegistryArtifact(artifact); }
+    catch (readError) { receipt.registry[index] = failedObservation(artifact, readError); }
+    throw new Error(error.message + ' Public readback: ' + receipt.registry[index].status +
+      '. Run check before an owner-approved resume with the same manifest and a new receipt.');
+  }
 }
 
 function npmArchive(candidateRoot, artifact, scratch) {
@@ -183,7 +222,13 @@ try {
       const token = process.env.CARGO_REGISTRY_TOKEN;
       assert(!crateArchives.size || token, 'Configure the authorized crates.io token in the publisher environment');
       const npmNeeded = receipt.registry.some(row => row.kind === 'npm' && row.distTags?.latest !== version);
-      if (npmNeeded) npmCommand(cli, ['whoami'], receiptScratch);
+      if (npmNeeded) {
+        console.error('npm may require confirmation in a private terminal or browser for each write ' +
+          `(${npmTimeout / 1000}s per command). ` + (interactive
+            ? 'Watch this terminal. Enter opens your configured browser. Keep the challenge link private.'
+            : 'No interactive terminal. Use credentials authorized for unattended writes for this run.'));
+        npmCommand(cli, ['whoami'], receiptScratch);
+      }
       receipt.status = 'publishing';
       for (const [index, artifact] of registryArtifacts.entries()) {
         if (receipt.registry[index].status === 'verified') continue;
@@ -195,7 +240,8 @@ try {
         if (artifact.kind === 'crate') {
           await publishCrate(crateArchives.get(artifact.name), token);
         } else {
-          npmCommand(cli, ['publish', npmArchives.get(artifact.name), '--access', 'public', '--tag', 'candidate'], receiptScratch);
+          await writeNpm(cli, ['publish', npmArchives.get(artifact.name), '--access', 'public', '--tag', 'candidate'],
+            artifact, index);
         }
         receipt.registry[index] = await awaitRegistry(artifact);
         assertUsable(receipt.registry[index]);
@@ -207,7 +253,7 @@ try {
         if (artifact.kind !== 'npm' || receipt.registry[index].distTags?.latest === version) continue;
         receipt.current = artifact.name;
         saveReceipt();
-        npmCommand(cli, ['dist-tag', 'add', `${artifact.name}@${version}`, 'latest'], receiptScratch);
+        await writeNpm(cli, ['dist-tag', 'add', `${artifact.name}@${version}`, 'latest'], artifact, index);
         receipt.registry[index] = await awaitRegistry(artifact, 'latest');
         assertUsable(receipt.registry[index]);
         saveReceipt();
