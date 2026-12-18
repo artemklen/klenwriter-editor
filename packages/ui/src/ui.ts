@@ -1294,9 +1294,11 @@ class Ui implements EditorUi {
       if (words !== null) input.value = String(words);
       const commit = this.#node('button', 'kw-ui-word-goal-button');
       commit.type = 'button';
+      commit.tabIndex = 0;
       commit.dataset.editorUiWordGoalCommit = 'document';
       const clear = this.#node('button', 'kw-ui-word-goal-button');
       clear.type = 'button';
+      clear.tabIndex = 0;
       clear.dataset.editorUiWordGoalClear = 'document';
       clear.hidden = words === null;
       const error = this.#node('p', 'kw-ui-word-goal-error');

@@ -481,8 +481,10 @@ test('OSR-333 next and previous wrap and the current match is distinct', async (
   await page.keyboard.press('Enter');
   await frames(page);
   await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('1 of 2');
-  await page.locator(`#${opened.id} [data-editor-ui-find-previous]`).click();
+  const previous = page.locator(`#${opened.id} [data-editor-ui-find-previous]`);
+  await previous.click();
   await frames(page);
+  await expect(previous).toBeFocused();
   await expect(page.locator(`#${opened.id} [data-editor-ui-find-count]`)).toHaveText('2 of 2');
   await page.keyboard.press('Shift+F3');
   await frames(page);
@@ -498,6 +500,28 @@ test('OSR-333 next and previous wrap and the current match is distinct', async (
   expect(after.canonical).toBe(opened.canonical);
   expect(after.history.undo_entries).toBe(opened.history.undo_entries);
   expect(after.history.redo_entries).toBe(opened.history.redo_entries);
+});
+
+test('OSR-333 find buttons retain keyboard navigation and Escape in the active bar', async ({ page }) => {
+  const opened = await mount(page, prose([paragraph('кот кот кот')]), { locale: 'ru' });
+  const root = page.locator(`#${opened.id}`);
+  const count = root.locator('[data-editor-ui-find-count]');
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('кот');
+  const next = root.locator('[data-editor-ui-find-next]');
+  await next.click();
+  await expect(next).toBeFocused();
+  await expect(count).toHaveText('2 из 3');
+  await page.keyboard.press('F3');
+  await expect(count).toHaveText('3 из 3');
+  await page.keyboard.press('Shift+F3');
+  await expect(count).toHaveText('2 из 3');
+  const toggle = root.locator('[data-editor-ui-find-case]');
+  await toggle.click();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(root.locator('[data-editor-ui-find-bar]')).toBeHidden();
+  await expect(page.locator(`#${opened.id}-editor`)).toBeFocused();
 });
 
 test('OSR-333 long document scrolls an offscreen match into view', async ({ page }) => {
