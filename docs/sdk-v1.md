@@ -1,13 +1,14 @@
 # Public Session SDK ABI1
 
 OSR-63 exposes a real Rust Session through `@klenwriter/editor-wasm` and the
-framework-free `@klenwriter/editor-sdk`. Packages remain private, unpublished
-`0.0.0`; ABI `editor-sdk/1` is an explicit compatibility contract, separate from
+framework-free `@klenwriter/editor-sdk`. Both packages are available on npm.
+Use the matching versions listed in the [latest release](https://github.com/artemklen/klenwriter-editor/releases/latest).
+ABI `editor-sdk/1` is an explicit compatibility contract, separate from
 package SemVer, codec ABI `kwdj-codec/1`, persisted KWDJ schema1 and bindgen0.2.129.
 This is a headless API. OSR-64 adds explicitly negotiated
 [SDK2 and frozen extensions](extensions.md) in the same sealed module and one
 glue initialization; the ABI1 declarations and manifest stay compatible.
-Production DOM/input/UI, CMS persistence and registry release have their own tasks.
+Production DOM/input/UI and CMS persistence have their own tasks.
 
 OSR-39 adds the closed KWDJ payload `{"kind":"delete_backward"}` and its16th
 compiled command ID `org.klenwriter.kwdj/command/delete-backward`. The original15
@@ -69,7 +70,7 @@ if (opened.status !== 'ok') {
 The loader verifies the ABI, actual production source build ID and complete
 manifest before constructing a Session. The build ID hashes sorted source bytes,
 locked metadata and builder/generator inputs, including dirty/untracked source;
-it is not merely Git HEAD or `0.0.0`. Generated outputs are excluded from their
+it is not merely Git HEAD or a package version. Generated outputs are excluded from their
 own hash closure. The packaged WASM has one final compatibility section recording
 its ABI, source build identity and exact pre-section bytes/hash. The loader checks
 the bounded section table and that hash before initializing singleton glue, so a
