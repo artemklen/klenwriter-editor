@@ -3238,3 +3238,30 @@ test('OSR-155 packaged SDK2 checks existing canonical URL rules atomically befor
     } finally { unsubscribe(); }
   });
 });
+
+test('OSR-350: multiline paste at offset zero keeps the first pasted block before the original suffix', async () => {
+  const binding = { profile_id: 'org.klenwriter.kwdj', profile_version: '1.0.0', codec_id: 'org.klenwriter.kwdj/json', wire_version: 1 };
+  const { decodeClipboard } = await import('../packages/kwdj/dist/clipboard-decode.js');
+  for (const mode of ['poetry', 'prose']) {
+    const poetry = mode === 'poetry';
+    const block = text => ({ type: poetry ? 'verse_line' : 'paragraph', content: [{ type: 'text', text }] });
+    const doc = content => ({ ...document(''), profile: mode, content: poetry ? [{ type: 'verse', content }] : content });
+    const bytes = osr185Bytes(doc([block('Свет')]));
+    const result = await decodeClipboard({
+      source_profile: binding, mode, insertion_context: poetry ? 'verse' : 'prose_block',
+      media: 'not_observed', plain: {status:'complete_local', text:'  Ночь\n\n    Лунный '},
+      html: {status:'unavailable', text:null}, url_policy: {allow_origin_relative:true,allowed_schemes:['https']},
+    });
+    assert.equal(result.status, 'candidate');
+    await withLiteraryCommandSession(bytes, editor => {
+      const first = root(editor).children[0];
+      const line = poetry ? node(editor, first).children[0] : first;
+      select(editor, node(editor, line).children[0], 0);
+      const expected = doc([
+        block('  Ночь'), ...(poetry ? [{type:'stanza_break', attrs:{blank_lines:1}}] : []), block('    Лунный Свет'),
+      ]);
+      osr186PasteAndUndo(editor, result.fragment, expected, bytes);
+      osr183History(editor, 'redo', osr185Bytes(expected));
+    });
+  }
+});

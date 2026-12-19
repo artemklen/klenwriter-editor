@@ -236,3 +236,36 @@ test('CB16 controlled paste event is canceled only inside the owned editor',asyn
   await page.waitForFunction(({id,index})=>window.clipboardHost.asyncState(id).pasteResults>index,{id,index:event.index});expect((await call(page,'pasteOutcome',id,event.index)).status).toBe('inserted');const after=await checkpoint(page,id,'owned synthetic event native effect');expect(canonical(after)).toEqual(doc([p('a'+marker+'f')]));expect(after.state.history.undo_entries).toBe('1');
   const outside=await call(page,'dispatchPaste',id,{'text/plain':'outside untouched'},true);expect(outside.defaultPrevented).toBe(false);pure(await checkpoint(page,id,'outside event did not invoke editor'),after);expect((await checkpoint(page,id,'outside source has no reads')).sourceReads.at(-1).calls).toEqual([]);
 });
+
+for (const indent of [0, 4]) test(`OSR-345 plain verse paste keeps leading spaces as text at indent ${indent} across Undo and reopen`, async ({ page }) => {
+  const poem = value => ({ ...doc([{ type: 'verse', content: [
+    { type: 'verse_line', ...(indent ? { attrs: { indent } } : {}), content: [{ type: 'text', text: value }] },
+  ] }]), profile: 'poetry' });
+  const { id } = await call(page, 'mount', { source: poem('Свет') });
+  const caret = text([0, 0, 0], 0), point = dom([0, 0, 0, 0], 0);
+  await call(page, 'select', id, { anchor: caret, focus: caret }, { anchor: point, focus: point });
+  const paste = await call(page, 'paste', id, { 'text/plain': '  Лунный ' });
+  expect(paste, JSON.stringify(paste)).toMatchObject({ status: 'inserted', diagnostics: [] });
+  const after = await checkpoint(page, id, 'plain poetry paste');
+  expect(canonical(after)).toEqual(poem('  Лунный Свет'));
+  expect(after.state.history.undo_entries).toBe('1');
+  expect(response(await call(page, 'history', id, 'undo')).status).toBe('ok');
+  expect(canonical(await checkpoint(page, id, 'paste Undo'))).toEqual(poem('Свет'));
+  const fresh = await call(page, 'mount', { source: after.canonical });
+  expect((await checkpoint(page, fresh.id, 'paste reopen')).canonical).toBe(after.canonical);
+});
+
+test('OSR-345 multiline plain verse paste preserves stanza breaks and independent leading spaces', async ({ page }) => {
+  const line = value => ({ type: 'verse_line', content: value ? [{ type: 'text', text: value }] : [] });
+  const poem = content => ({ ...doc([{ type: 'verse', content }]), profile: 'poetry' });
+  const { id } = await call(page, 'mount', { source: poem([line('Свет')]) });
+  const caret = text([0, 0, 0], 0), point = dom([0, 0, 0, 0], 0);
+  await call(page, 'select', id, { anchor: caret, focus: caret }, { anchor: point, focus: point });
+  const paste = await call(page, 'paste', id, { 'text/plain': '  Ночь\n\n    Лунный ' });
+  expect(paste, JSON.stringify(paste)).toMatchObject({ status: 'inserted', diagnostics: [] });
+  expect(canonical(await checkpoint(page, id, 'multiline poetry paste'))).toEqual(poem([
+    line('  Ночь'), { type: 'stanza_break', attrs: { blank_lines: 1 } }, line('    Лунный Свет'),
+  ]));
+  expect(response(await call(page, 'history', id, 'undo')).status).toBe('ok');
+  expect(canonical(await checkpoint(page, id, 'multiline paste Undo'))).toEqual(poem([line('Свет')]));
+});

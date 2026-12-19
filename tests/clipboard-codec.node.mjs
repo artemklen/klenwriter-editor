@@ -158,3 +158,22 @@ test('mounted clipboard admits a captioned table only in its matching renderer p
     }
   }
 });
+
+test('OSR-345 mounted poetry paste admits only plain text and unindented lines from the decoder', () => {
+  const request = value => ({kind:'command', command:{id:'org.klenwriter.kwdj/command/insert-fragment',
+    payload_json:JSON.stringify({kind:'insert_fragment',fragment_json:JSON.stringify(value)})}});
+  const value = (line, extra = {}) => fragment([{type:'verse',content:[line]}], {mode:'poetry', ...extra});
+  const line = {type:'verse_line',content:[t('  light')]};
+  for (const factory of [createKwdjRenderers, createKwdjTypingRenderers]) {
+    const gate = factory().definition.commandGate;
+    assert.equal(gate(request(value(line))), null);
+    for (const bad of [
+      value({...line,attrs:{indent:4}}),
+      value({...line,content:[{...t('light'),marks:[{type:'strong'}]}]}),
+      value({type:'stanza_break',attrs:{blank_lines:0}}),
+      value(line, {open_start:true}),
+      fragment([p(t('verse'))], {mode:'poetry'}),
+      fragment([{...t('light'),marks:[{type:'strong'}]}], {mode:'poetry',kind:'inline'}),
+    ]) assert.equal(gate(request(bad)).status, 'dom_refused');
+  }
+});

@@ -17,8 +17,16 @@ test('generated V2 declarations stay separate and narrow controller requests wit
 import type { CreateEditorOptions, OpenOptions, OpenOptionsV2, SessionContextV2, BridgeRequest, StampDto, LoadedSdkV1, LoadedSdkV2, HostMediaPickerRequest, HostServices, KwdjMediaIntentV2 } from ${JSON.stringify(sdk)};
 import { runMountedHostService } from ${JSON.stringify(dom)};
 import type { MountedHostRequests } from ${JSON.stringify(dom)};
-import { kwdjCommand, type KwdjTableCaptionIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
+import { kwdjCommand, type KwdjVerseIndentIntentV2, type KwdjTableCaptionIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
 import { runKwdjLinkDialog, runKwdjMediaPicker } from ${JSON.stringify(kwdjDom)};
+const indent:KwdjVerseIndentIntentV2={kind:'increase_verse_indent'};
+kwdjCommand(indent);
+kwdjCommand({kind:'decrease_verse_indent'});
+// @ts-expect-error The direction fixes the step size.
+kwdjCommand({kind:'increase_verse_indent',step:2});
+// @ts-expect-error SDK1 retains its original command union.
+const legacyIndent:KwdjIntentDto=indent;
+void legacyIndent;
 const caption:KwdjTableCaptionIntentV2={kind:'set_table_caption',node:'table',caption:''};
 kwdjCommand(caption);
 kwdjCommand({...caption,caption:null});

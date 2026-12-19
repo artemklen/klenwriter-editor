@@ -256,6 +256,8 @@ const kwdjMandatoryCommands = Object.freeze([
   'org.klenwriter.kwdj/command/accept-slash',
   'org.klenwriter.kwdj/command/dismiss-slash',
   'org.klenwriter.kwdj/command/delete-backward',
+  'org.klenwriter.kwdj/command/decrease-verse-indent',
+  'org.klenwriter.kwdj/command/increase-verse-indent',
   'org.klenwriter.kwdj/command/delete-forward',
   'org.klenwriter.kwdj/command/media',
   'org.klenwriter.kwdj/command/delete-row',

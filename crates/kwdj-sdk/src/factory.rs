@@ -375,7 +375,7 @@ mod tests {
         assert!(session.context().is_some());
         let catalog = call(&mut session, json!({"kind":"catalog"}));
         let commands = catalog["value"]["commands"].as_array().unwrap();
-        assert_eq!(commands.len(), 40);
+        assert_eq!(commands.len(), 42);
         assert!(
             commands
                 .iter()
@@ -614,6 +614,8 @@ mod tests {
                                     editor_kwdj::commands::INSERT_ROW_ABOVE_COMMAND_ID,
                                     editor_kwdj::commands::INSERT_ROW_BELOW_COMMAND_ID,
                                     editor_kwdj::commands::DELETE_ROW_COMMAND_ID,
+                                    editor_kwdj::commands::INCREASE_VERSE_INDENT_COMMAND_ID,
+                                    editor_kwdj::commands::DECREASE_VERSE_INDENT_COMMAND_ID,
                                     editor_kwdj::commands::SET_TABLE_CELL_ALIGN_COMMAND_ID,
                                     editor_kwdj::commands::INSERT_COLUMN_LEFT_COMMAND_ID,
                                     editor_kwdj::commands::INSERT_COLUMN_RIGHT_COMMAND_ID,
@@ -1129,7 +1131,178 @@ mod tests {
         json!({"id":id,"children":children})
     }
 
+    fn open_profile(input: &str, version: KwdjProfileVersion, access: &str) -> DistributionSession {
+        let mut opts = options(false);
+        let profile = crate::manifest()
+            .profiles
+            .into_iter()
+            .find(|p| p.profile_version == version.as_str())
+            .unwrap();
+        opts["profile"] = json!(profile);
+        opts["registry_json"] = json!(
+            serde_json::to_string(&editor_kwdj::registry::registry_descriptor_for(version))
+                .unwrap()
+        );
+        opts["access"] = json!(access);
+        let mut session = Distribution::new(BUILD, vec![Box::new(KwdjFactory)])
+            .unwrap()
+            .open(input.as_bytes(), &opts.to_string());
+        assert!(matches!(session.initialization(), SdkResponse::Ok { .. }));
+        assert_eq!(snapshot(&mut session), input);
+        session
+    }
+
+    mod osr345 {
+        use super::*;
+        use editor_kwdj::KwdjProfileVersion::{V1_0, V1_1};
+
+        const UP: &str = "org.klenwriter.kwdj/command/increase-verse-indent";
+        const DOWN: &str = "org.klenwriter.kwdj/command/decrease-verse-indent";
+
+        fn change(s: &mut DistributionSession, id: &str, effect: &str) {
+            let payload = json!({"kind":if id == UP {"increase_verse_indent"} else {"decrease_verse_indent"}});
+            let before = state(s);
+            let query = osr183_command(s, id, &payload, true);
+            assert_eq!(query["value"]["available"], true, "{query}");
+            assert_eq!(query["value"]["effect"], effect, "{query}");
+            assert_eq!(state(s), before);
+            let result = osr183_command(s, id, &payload, false);
+            assert_eq!(result["value"]["effect"], effect, "{result}");
+            let after = state(s);
+            assert_eq!(after["selection"], before["selection"]);
+            if effect == "unchanged" {
+                assert_eq!(after, before);
+            }
+        }
+
+        fn lines(s: &mut DistributionSession) -> Value {
+            let root = state(s)["root"].clone();
+            let verse = osr183_node(s, &root)["children"][0].clone();
+            osr183_node(s, &verse)["children"].clone()
+        }
+
+        #[test]
+        fn both_profiles_round_trip_every_step_without_history_at_limits() {
+            let fixture = osr144_fixture();
+            let original = osr144_poem(json!([fixture["plain_line"]]));
+            for version in [V1_0, V1_1] {
+                let mut s = open_profile(&original, version, "editable");
+                let ids = lines(&mut s);
+                osr184_select(&mut s, &ids[0], 0, &ids[0], 0);
+                change(&mut s, DOWN, "unchanged");
+                for step in 1..=8 {
+                    change(&mut s, UP, "changed");
+                    let mut line = fixture["plain_line"].clone();
+                    line["attrs"] = json!({"indent":step});
+                    let expected = osr144_poem(json!([line]));
+                    assert_eq!(snapshot(&mut s), expected);
+                    open_profile(&expected, version, "editable");
+                }
+                change(&mut s, UP, "unchanged");
+                assert_eq!(state(&mut s)["history"]["undo_entries"], "8");
+                for _ in 1..=8 {
+                    change(&mut s, DOWN, "changed");
+                }
+                change(&mut s, DOWN, "unchanged");
+                assert_eq!(snapshot(&mut s), original);
+                assert_eq!(lines(&mut s), ids);
+            }
+        }
+
+        #[test]
+        fn reversed_selection_includes_empty_lines_skips_stanzas_and_clamps_each_line() {
+            let fixture = osr144_fixture();
+            let mut content = json!([
+                fixture["plain_line"], {"type":"verse_line","content":[]},
+                {"type":"stanza_break","attrs":{"blank_lines":2}},
+                fixture["indented_lines"][7], fixture["indented_lines"][2]
+            ]);
+            let original = osr144_poem(content.clone());
+            content[0]["attrs"] = json!({"indent":1});
+            content[1]["attrs"] = json!({"indent":1});
+            let expected = osr144_poem(content);
+            let mut s = osr183_open(&original);
+            let ids = lines(&mut s);
+            osr184_select(&mut s, &ids[3], 1, &ids[0], 0);
+            let selection = state(&mut s)["selection"].clone();
+            change(&mut s, UP, "changed");
+            assert_eq!(snapshot(&mut s), expected);
+            assert_eq!(state(&mut s)["history"]["undo_entries"], "1");
+            osr183_history(&mut s, "undo", &original);
+            assert_eq!(state(&mut s)["selection"], selection);
+            osr183_history(&mut s, "redo", &expected);
+            assert_eq!(state(&mut s)["selection"], selection);
+            assert_eq!(lines(&mut s), ids);
+        }
+
+        #[test]
+        fn only_changed_lines_spend_operations_and_overflow_is_atomic() {
+            let line = osr144_fixture()["plain_line"].clone();
+            let mut content = vec![line; 257];
+            let original = osr144_poem(json!(content));
+            let mut s = osr183_open(&original);
+            let ids = lines(&mut s);
+            osr184_select(&mut s, &ids[0], 0, &ids[256], 1);
+            osr183_denied(
+                &mut s,
+                UP,
+                json!({"kind":"increase_verse_indent"}),
+                &original,
+                "kwdj.admission_budget_exceeded",
+            );
+
+            content[256]["attrs"] = json!({"indent":8});
+            let with_limit = osr144_poem(json!(content));
+            let mut s = osr183_open(&with_limit);
+            let ids = lines(&mut s);
+            osr184_select(&mut s, &ids[0], 0, &ids[256], 1);
+            change(&mut s, UP, "changed");
+            for line in &mut content[..256] {
+                line["attrs"] = json!({"indent":1});
+            }
+            assert_eq!(snapshot(&mut s), osr144_poem(json!(content)));
+            osr183_history(&mut s, "undo", &with_limit);
+        }
+
+        #[test]
+        fn refuses_non_verse_read_only_and_forged_commands_without_publication() {
+            let input = osr144_poem(json!([osr144_fixture()["plain_line"]]));
+            let up = json!({"kind":"increase_verse_indent"});
+            let down = json!({"kind":"decrease_verse_indent"});
+            let mut s = open_profile(&input, V1_1, "read_only");
+            let ids = lines(&mut s);
+            osr184_select(&mut s, &ids[0], 0, &ids[0], 0);
+            osr183_denied(&mut s, UP, up.clone(), &input, "session.read_only");
+            osr183_denied(&mut s, DOWN, down.clone(), &input, "session.read_only");
+            let mut s = osr183_open(&input);
+            let ids = lines(&mut s);
+            osr184_select(&mut s, &ids[0], 0, &ids[0], 0);
+            osr183_denied(&mut s, UP, down, &input, "command.unknown");
+            osr183_denied(
+                &mut s,
+                UP,
+                json!({"kind":"increase_verse_indent","indent":9}),
+                &input,
+                "sdk.invalid_dto",
+            );
+            let input = osr144_document(
+                "poetry",
+                json!([
+                    {"type":"verse","content":[osr144_fixture()["plain_line"]]},
+                    {"type":"paragraph","content":[]}
+                ]),
+            );
+            let mut s = osr183_open(&input);
+            let ids = lines(&mut s);
+            let root = state(&mut s)["root"].clone();
+            let paragraph = osr183_node(&mut s, &root)["children"][1].clone();
+            osr184_select(&mut s, &ids[0], 0, &paragraph, 0);
+            osr183_denied(&mut s, UP, up, &input, "kwdj.command_unsupported_context");
+        }
+    }
+
     mod osr318 {
+        use super::open_profile as open;
         use super::*;
         use editor_kwdj::KwdjProfileVersion::{V1_0, V1_1};
 
@@ -1145,27 +1318,6 @@ mod tests {
             osr183_literal(json!([
                 {"type":"paragraph","content":[{"type":"text","text":text}]}, table
             ]))
-        }
-
-        fn open(input: &str, version: KwdjProfileVersion, access: &str) -> DistributionSession {
-            let mut opts = options(false);
-            let profile = crate::manifest()
-                .profiles
-                .into_iter()
-                .find(|p| p.profile_version == version.as_str())
-                .unwrap();
-            opts["profile"] = json!(profile);
-            opts["registry_json"] = json!(
-                serde_json::to_string(&editor_kwdj::registry::registry_descriptor_for(version))
-                    .unwrap()
-            );
-            opts["access"] = json!(access);
-            let mut session = Distribution::new(BUILD, vec![Box::new(KwdjFactory)])
-                .unwrap()
-                .open(input.as_bytes(), &opts.to_string());
-            assert!(matches!(session.initialization(), SdkResponse::Ok { .. }));
-            assert_eq!(snapshot(&mut session), input);
-            session
         }
 
         fn check_history(s: &mut DistributionSession, tree: &Value, undo: usize, redo: usize) {

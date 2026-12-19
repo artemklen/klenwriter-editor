@@ -43,8 +43,20 @@ export function kwdjClipboardCodec(urlPolicy:ClipboardUrlPolicy):ClipboardCodec 
           plain:{status:capture.representations['text/plain'].status,text:capture.representations['text/plain'].text},
           html:{status:capture.representations['text/html'].status,text:capture.representations['text/html'].text},url_policy:policy});
         if(result.status==='refused')return result;
-        if(!context.allowed_fragment_kinds.includes(result.fragment.kind))return refuse('clipboard.invalid_context');
-        const fragment_json=JSON.stringify(result.fragment);if(fragment_json.length>2097152)return refuse();
+        // Plain text within one verse line has no authored line header.
+        // Insert it inline so the destination's existing indent survives.
+        let {fragment} = result;
+        const [verse] = fragment.content;
+        const line = verse?.content?.[0];
+        if (fragment.mode === 'poetry' && context.insertion_context === 'verse'
+          && context.allowed_fragment_kinds.includes('inline')
+          && fragment.content.length === 1 && verse.type === 'verse' && verse.content?.length === 1
+          && line?.type === 'verse_line' && !line.attrs && line.content?.length === 1
+          && line.content[0].type === 'text' && !line.content[0].marks) {
+          fragment = { ...fragment, kind: 'inline', content: line.content };
+        }
+        if(!context.allowed_fragment_kinds.includes(fragment.kind))return refuse('clipboard.invalid_context');
+        const fragment_json=JSON.stringify(fragment);if(fragment_json.length>2097152)return refuse();
         const command=Object.freeze(createCommand('org.klenwriter.kwdj/command/insert-fragment',{kind:'insert_fragment',fragment_json}));
         return Object.freeze({status:'candidate',command,diagnostics:result.diagnostics});
       }catch{return refuse();}
