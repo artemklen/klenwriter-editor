@@ -76,6 +76,29 @@ test('pinned codec inputs agree in native and real Node WASM, with contract outc
     summary: { ...summary, expandedCodecInputs: inputs.length, nativeWasmComparisons: index, primaryAccepted: accepted, primaryRefused: refused }, dispositions, observations }, null, 2) + '\n');
 });
 
+test('OSR-239 native and WASM distinguish future KWDJ from invalid envelopes', () => {
+  const current = document([{ type: 'paragraph', content: [] }]);
+  const cases = [
+    [{ ...current, schema_version: 2 }, 'kwdj.unsupported_schema_version', '/schema_version'],
+    [{ ...current, schema: 'other.document' }, 'kwdj.unsupported_schema', '/schema'],
+    [{ ...current, schema_version: undefined }, 'kwdj.invalid_envelope', '/schema_version'],
+  ];
+  for (const operation of Object.keys(functions)) {
+    const requests = cases.map(([value]) => ({ operation, input: JSON.stringify(value), options: options() }));
+    const nativeResults = native(requests);
+    for (const [index, { input, options: opts }] of requests.entries()) {
+      const [, code, path] = cases[index];
+      const bytes = encode(input);
+      const actual = invoke(operation, bytes, opts);
+      assert.deepEqual(actual, nativeResults[index], `${operation}: ${code}`);
+      assert.equal(actual.status, 'refused');
+      assert.deepEqual(actual.diagnostic, { code, path, category: null, limit: null, maximum: null, observed: null });
+      assert.equal(Object.hasOwn(actual, 'canonical_json'), false);
+      assert.deepEqual(bytes, encode(input));
+    }
+  }
+});
+
 test('borrowed host type/length admission is closed, preserves input and gives exact structured budgets', () => {
   const text = JSON.stringify(document([{ type: 'paragraph', content: [] }])), input = encode(text), before = input.slice();
   for (const op of Object.keys(functions)) {

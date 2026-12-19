@@ -30,6 +30,7 @@ class AngularEditorHost {
   readonly modeResult = signal('');
   readonly revision = signal<KlenwriterEditorRevision | null>(null);
   readonly revisions: KlenwriterEditorRevision[] = [];
+  readonly autosaveRequests: string[] = [];
   readonly readyResult = deferred<MountedReady>();
   readyEvents = 0;
   modeOnReady: string | null = null;
@@ -48,6 +49,8 @@ class AngularEditorHost {
   onRevision(event: KlenwriterEditorRevision): void {
     this.revisions.push(event);
     this.revision.set(event);
+    // The chapter host schedules autosave only on a document revision.
+    queueMicrotask(() => this.autosaveRequests.push(event.after.revision));
   }
 }
 
@@ -61,10 +64,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function documentBytes(text: string): Uint8Array {
+function documentBytes(text: string, schemaVersion = 1): Uint8Array {
   return new TextEncoder().encode(JSON.stringify({
     content: [{ content: [{ text, type: 'text' }], type: 'paragraph' }],
-    profile: 'prose', schema: 'klenwriter.document', schema_version: 1,
+    profile: 'prose', schema: 'klenwriter.document', schema_version: schemaVersion,
   }));
 }
 
@@ -169,6 +172,8 @@ export async function runAngularBindingProbe(load: LazyWasmLoaderV2 = () => load
         [revision] = revisions;
         check(revisions.length === 1 && revision === nativeEvents[0] && revision.change.kind === 'document',
           'The directive must emit the original document event exactly once');
+        check(host.autosaveRequests.length === 1 && host.autosaveRequests[0] === revision.after.revision,
+          'The control edit must trigger exactly one host autosave request');
         check(revision.before.revision === revision.change.from_revision && revision.after.revision === revision.change.to_revision,
           'The Angular output lost native revision tokens');
         check(surface.textContent === 'Angular!' && root.querySelector('#revision')?.textContent === revision.after.revision,
@@ -203,6 +208,26 @@ export async function runAngularBindingProbe(load: LazyWasmLoaderV2 = () => load
       'Angular destruction leaked a native session or subscriber');
     check(released.dom.listeners === 0 && released.dom.observers === 0 && !surface.hasAttribute('contenteditable'),
       'Angular destruction leaked DOM ownership');
+
+    // OSR-241 AC5. Listen through the Angular template from the first render.
+    const future = TestBed.createComponent(AngularEditorHost);
+    const chapter = future.componentInstance;
+    chapter.mode.set('editable');
+    chapter.options.set({ ...options, editor: { ...options.editor, input: documentBytes('Future chapter', 2) } });
+    try {
+      await future.whenStable();
+      const result = await chapter.readyResult.promise;
+      await future.whenStable();
+      const binding = future.debugElement.query(By.directive(KlenwriterEditorDirective)).injector.get(KlenwriterEditorDirective);
+      check(result.status === 'sdk_failure' && result.response.status === 'refused' &&
+        result.response.diagnostic.code === 'kwdj.unsupported_schema_version', 'Expected a future KWDJ refusal');
+      check(binding.mounted() === null && nativeSessions() === 0, 'A refused chapter exposed an editable session');
+    } finally {
+      future.destroy();
+    }
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    check(chapter.readyEvents === 1 && chapter.revisions.length === 0 && chapter.autosaveRequests.length === 0,
+      'OSR-241: refusing a future chapter must not emit editorRevision or trigger host autosave');
 
     const retired = TestBed.createComponent(AngularEditorHost);
     const retiredHost = retired.componentInstance;

@@ -10,3 +10,6 @@ bindings and their native inventory/presentation coverage boundary.
 
 [ADR-006](006-clipboard-parser-boundary.md) records the optional clipboard parser
 and browser bundle boundary; runtime acceptance remains a separate task gate.
+
+[ADR-007](007-kwdj-version-policy.md) records KWDJ version admission, original
+byte recovery and the test-only explicit upgrade and rollback policy.
