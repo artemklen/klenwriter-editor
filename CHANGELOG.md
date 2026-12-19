@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 (internal build only)
+
+This build is for CMS integration testing. The public release remains
+[1.3.0](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0).
+
+- After the last replacement, the find bar keeps keyboard focus so Undo,
+  Redo and Escape work immediately. Moving focus elsewhere is respected.
+- Tests and [ADR-007](docs/adr/007-kwdj-version-policy.md) document how the
+  editor refuses newer KWDJ schemas, keeps the original bytes and avoids
+  triggering autosave on a failed open. The public API and stored schema
+  are unchanged.
+
 ## 1.3.0
 
 - Hosts can enable live [word and character counts](docs/text-stats.md)

@@ -1,6 +1,9 @@
 # Run and save a public extension
 
-Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and local workspace packages at version `1.3.0`.
+> This guide uses the internal `1.3.1` build. For the published packages,
+> follow the [1.3.0 guide](https://github.com/artemklen/klenwriter-editor/blob/v1.3.0/docs/extension-tutorial.md).
+
+Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and local workspace packages at version `1.3.1`.
 
 ## Run the tutorial
 
