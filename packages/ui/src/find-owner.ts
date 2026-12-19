@@ -429,8 +429,16 @@ export class FindOwner {
     const enabled = this.#open && count > 0 && !this.#applying;
     this.#previous.disabled = !enabled;
     this.#next.disabled = !enabled;
-    this.#replaceOne.disabled = !enabled || !!block;
-    this.#replaceAll.disabled = !enabled || !!block;
+    for (const button of [this.#replaceOne, this.#replaceAll]) {
+      const focused = this.#open && !block && button.matches(':focus');
+      // A queued command may span frames. Keep its keyboard target until we
+      // know the new count. #applyReplace already rejects repeat activation.
+      const pending = focused && this.#applying && count > 0;
+      if (pending) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
+      if (focused && !count) this.#replacement.focus({ preventScroll: true });
+      button.disabled = !pending && (!enabled || !!block);
+    }
     // Disabling a focused field blurs it before the author can repeat Enter.
     this.#replacement.disabled = !this.#open || !!block;
     this.#replacement.readOnly = this.#applying;

@@ -175,6 +175,18 @@ test.beforeEach(async ({ page }) => {
           insideFind: !!record.wrapper.querySelector('[data-editor-ui-find]')?.contains(document.activeElement),
         };
       },
+      deferNextCommand(id) {
+        const { editor } = mounts.get(id);
+        const submit = editor.submit.bind(editor);
+        editor.submit = request => {
+          if (request.kind !== 'command') return submit(request);
+          editor.submit = submit;
+          // A queued submission can outlive the browser's disabled-control blur.
+          const completion = new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(settle(submit(request))))));
+          return { status: 'queued', completion };
+        };
+      },
       async focusEditor(id) {
         const record = mounts.get(id);
         record.element.focus();
@@ -884,6 +896,58 @@ async function openReplacement(page, source, query, text) {
     all: root.locator('[data-editor-ui-find-replace-all]'),
   };
 }
+
+for (const action of ['one', 'all']) {
+  for (const via of ['click', 'Enter']) {
+    test(`OSR-344 replace ${action} via ${via} keeps Undo, Redo and Escape on the last match`, async ({ page }) => {
+      const source = action === 'one' ? prose([paragraph('кот')]) : documents.cats;
+      const host = await openReplacement(page, source, 'кот', 'пёс');
+      if (via === 'click') await host[action].click();
+      else await host[action].press('Enter');
+
+      // Locator.press would refocus the field and hide a lost keyboard target.
+      const replaced = await host.read();
+      expect(replaced.find.count).toBe('0');
+      expect(replaced.find.replaceDisabled && replaced.find.replaceAllDisabled).toBe(true);
+      expect(leaves(replaced.canonical)[0].text).toBe(action === 'one' ? 'пёс' : 'пёс пёс');
+      expect(replaced.insideFind).toBe(true);
+      const modifier = via === 'click' ? 'Control' : 'Meta';
+      await page.keyboard.press(`${modifier}+z`);
+      expect((await host.read()).canonical).toBe(host.canonical);
+      await page.keyboard.press(`${modifier}+Shift+z`);
+      expect((await host.read()).canonical).toBe(replaced.canonical);
+      await page.keyboard.press('Escape');
+      const closed = await host.read();
+      expect(closed.find.open).toBe(false);
+      expect(closed.activeId).toBe(`${host.id}-editor`);
+    });
+  }
+}
+
+test('OSR-344 a queued replacement keeps the keyboard target across frames', async ({ page }) => {
+  const host = await openReplacement(page, documents.cats, 'кот', 'пёс');
+  await call(page, 'deferNextCommand', host.id);
+  await host.all.press('Enter');
+  await expect(page.locator(`#${host.id} [data-editor-ui-find]`)).toHaveAttribute('data-count', '0');
+  const state = await host.read();
+  expect(state.find.count).toBe('0');
+  expect(state.insideFind).toBe(true);
+  await page.keyboard.press('Control+z');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+test('OSR-344 replacing the last match respects focus moved to another control', async ({ page }) => {
+  const host = await openReplacement(page, documents.cats, 'кот', 'пёс');
+  await host.all.evaluate(button => {
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.id = 'host-action';
+    button.addEventListener('click', () => outside.focus(), { capture: true, once: true });
+  });
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.count).toBe('0');
+  expect(state.activeId).toBe('host-action');
+});
 
 test('OSR-333 a new chapter with the same revision invalidates search and clears read-only feedback', async ({ page }) => {
   const host = await openReplacement(page, documents.cats, 'кот', 'пёс');
