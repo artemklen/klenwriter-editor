@@ -429,6 +429,11 @@ export class FindOwner {
     const enabled = this.#open && count > 0 && !this.#applying;
     this.#previous.disabled = !enabled;
     this.#next.disabled = !enabled;
+    // Keep history shortcuts in the bar when the last match disappears.
+    if (this.#open && !count && !block &&
+        (this.#replaceOne.matches(':focus') || this.#replaceAll.matches(':focus'))) {
+      this.#replacement.focus({ preventScroll: true });
+    }
     this.#replaceOne.disabled = !enabled || !!block;
     this.#replaceAll.disabled = !enabled || !!block;
     // Disabling a focused field blurs it before the author can repeat Enter.
