@@ -21,9 +21,14 @@ The distribution name is **KlenWriter Editor**. It uses
 versions are recorded in the [package map](package-map.json).
 [Distribution identity](docs/identity.md).
 
-The coordinated `1.3.0` distribution pairs the web packages, native crates,
-prebuilt WASM and KWDJ corpus with one manifest. Use the verified archives in
-the quickstarts below. Public releases carry the manifest and registry checksums.
+The current public release is [`1.3.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0).
+Use its [matching guides and examples](https://github.com/artemklen/klenwriter-editor/tree/v1.3.0)
+with the packages on npm and crates.io.
+
+This branch and its quickstarts use `1.3.1` for internal CMS testing only.
+Use the web packages, native crates, prebuilt WASM and KWDJ corpus from
+the same verified bundle. This build will skip registry publication.
+
 [Build a release candidate](docs/release-candidate.md),
 [GitHub releases](https://github.com/artemklen/klenwriter-editor/releases)
 

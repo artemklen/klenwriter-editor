@@ -3,7 +3,8 @@
 This matrix covers the desktop targets for the coordinated `1.0.0`
 distribution. Install matching editor packages from the same manifest. The
 native, vanilla and Angular quickstarts and the extension tutorial use
-`1.3.0` artifacts. The historical [vanilla playground](../examples/vanilla-alpha/README.md)
+internal `1.3.1` artifacts. See the [1.3.0 release](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0)
+for the published version. The historical [vanilla playground](../examples/vanilla-alpha/README.md)
 uses `0.1.0-alpha.1`. The archived Angular quickstart uses `0.0.0`
 bootstrap artifacts. [Package map](../package-map.json),
 [release manifests and acceptance records](https://github.com/artemklen/klenwriter-editor/releases)
