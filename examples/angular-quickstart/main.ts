@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, DestroyRef, inject, provideZonelessChangeDetection, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { KlenwriterEditorDirective } from '@klenwriter/editor-angular';
 import type { KlenwriterEditorOptions, KlenwriterEditorRevision } from '@klenwriter/editor-angular';
 import type { MountedEditor, MountedReady, MountedSubmission } from '@klenwriter/editor-dom';
+import { kwdjCommand } from '@klenwriter/editor-kwdj';
 import { kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
 import registry from '@klenwriter/editor-kwdj/registry.json';
 import { loadSdkV2, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
+import { createEditorUi, type EditorUi } from '@klenwriter/editor-ui';
+
+type Slots = Parameters<typeof createEditorUi>[0]['slots'];
 
 const encoder = new TextEncoder();
 const storageKey = 'klenwriter-angular-quickstart';
@@ -23,12 +27,24 @@ async function response(submission: MountedSubmission) {
 @Component({
   selector: 'quickstart-app',
   imports: [KlenwriterEditorDirective],
+  styles: `
+    main { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui; }
+    .editor-surface { min-height: 8rem; padding: 0 1rem; border: 1px solid #60736a; }
+    fieldset { display: flex; gap: .5rem; padding: .5rem 0; border: 0; }
+    button { font: inherit; padding: .25rem .75rem; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  `,
   template: `
     <main>
       <h1>Angular zoneless quickstart</h1>
-      <div id="editor" role="textbox" aria-label="Document" aria-multiline="true"
+      <p>Select text and choose Bold in the toolbar.</p>
+      <div #toolbar></div>
+      <div #gutter></div>
+      <div #surface id="editor" class="editor-surface" role="textbox" aria-label="Document" aria-multiline="true"
            [kwEditor]="options" #binding="kwEditor"
-           (editorReady)="ready($event)" (editorRevision)="revisionChanged($event)"></div>
+           (editorReady)="ready($event, binding, surface, { toolbar, gutter, entry })"
+           (editorRevision)="revisionChanged($event)"></div>
+      <div #entry></div>
       <fieldset [disabled]="!binding.mounted() || busy()">
         <button type="button" (click)="save(binding)">Save</button>
         <button type="button" (click)="reopen(binding)">Reopen saved</button>
@@ -43,6 +59,9 @@ async function response(submission: MountedSubmission) {
   `,
 })
 class QuickstartApp {
+  private readonly destroyRef = inject(DestroyRef);
+  private ui?: EditorUi;
+
   protected readonly status = signal('Opening editor');
   protected readonly revision = signal<string | null>(null);
   protected readonly canonical = signal('');
@@ -67,8 +86,34 @@ class QuickstartApp {
     },
   };
 
-  protected ready(result: MountedReady) {
-    this.status.set(result.status === 'ready' ? 'Editor ready' : 'Could not open editor');
+  protected async ready(result: MountedReady, binding: KlenwriterEditorDirective, editorElement: HTMLElement, slots: Slots) {
+    const editor = binding.mounted();
+    if (result.status !== 'ready' || !editor) {
+      this.status.set('Could not open editor');
+      return;
+    }
+    const ui = createEditorUi({
+      editor, editorElement, slots, locale: 'en',
+      profile: () => ({
+        toolbar: [{
+          id: 'bold', kind: 'toggle', label: { en: 'Bold', ru: 'Полужирный' },
+          command: () => kwdjCommand({
+            kind: 'toggle_mark', mark: { type_id: 'org.klenwriter.kwdj/strong', attributes: {} },
+          }),
+        }],
+        insertions: [], blockActions: [], moves: () => [],
+      }),
+    });
+    if (!('ready' in ui)) {
+      this.status.set('Could not open toolbar');
+      return;
+    }
+    this.ui = ui;
+    this.destroyRef.onDestroy(() => ui.destroy());
+    const ready = await ui.ready;
+    if (!this.destroyRef.destroyed) {
+      this.status.set(ready.status === 'ready' ? 'Editor ready' : 'Could not open toolbar');
+    }
   }
 
   protected revisionChanged(event: KlenwriterEditorRevision) {
@@ -86,7 +131,11 @@ class QuickstartApp {
     return this.perform(binding, async editor => {
       const saved = localStorage.getItem(storageKey);
       if (saved === null) return 'No saved document';
-      await response(await editor.replace(encoder.encode(saved)));
+      try {
+        await response(await editor.replace(encoder.encode(saved)));
+      } finally {
+        this.ui?.refresh();
+      }
       await this.snapshot(editor);
       return 'Reopened saved document';
     });

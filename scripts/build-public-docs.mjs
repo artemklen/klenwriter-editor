@@ -234,7 +234,7 @@ function versions() {
     playground: webEvidence('examples/vanilla-alpha/package.json', vanillaRoles, alphaVersion,
       'examples/vanilla-alpha/README.md'),
     angular: { angularVersion: identity.versions.angularPeer,
-      ...webEvidence(angular, ['angular', 'dom', 'kwdj', 'sdk', 'wasm'], candidate, 'docs/quickstart-angular.md') },
+      ...webEvidence(angular, ['angular', 'dom', 'kwdj', 'sdk', 'ui', 'wasm'], candidate, 'docs/quickstart-angular.md') },
     rust: { manifest: rustManifest, version: candidate, packages: rustNames.map(name => ({ name, version: candidate })) },
   };
 }

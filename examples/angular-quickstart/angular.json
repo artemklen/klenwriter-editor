@@ -14,6 +14,10 @@
             "browser": "main.ts",
             "index": "index.html",
             "tsConfig": "tsconfig.json",
+            "styles": [
+              "node_modules/@klenwriter/editor-dom/dist/style.css",
+              "node_modules/@klenwriter/editor-ui/dist/style.css"
+            ],
             "assets": [
               {
                 "glob": "{editor_wasm.js,editor_wasm_bg.wasm,snippets/**/*.js}",
