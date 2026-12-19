@@ -124,6 +124,45 @@ test('packaged SDK: real catalog, text command, revisioned reads, snapshot and e
   } finally { context.close(); }
 });
 
+test('OSR-241 SDK2 refuses future KWDJ without a session, state or export and keeps the original bytes', async () => {
+  const packet = JSON.parse(readFileSync(new URL('../artifacts/extensions/packet.json', import.meta.url)));
+  const wasm = readFileSync(new URL('../packages/wasm/dist/editor_wasm_bg.wasm', import.meta.url));
+  const module = await loadSdkV2({ wasm: new Uint8Array(wasm) });
+  const baseline = counts(module);
+  const options = {
+    abi: 'editor-sdk/2', build_id: module.manifest.build_id, profile: packet.kwdjProfile,
+    admission: 'validate', access: 'editable', registry_json: packet.kwdjRegistryJson,
+    profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+  };
+  const future = { ...document('Не потерять главу 🍁'), schema_version: 2 };
+  const original = new TextEncoder().encode(JSON.stringify(future, null, 2) + '\n');
+  const input = original.slice();
+  const editor = createEditor({ input, options, loader: async () => module });
+  try {
+    input.fill(0);
+    const diagnostic = refused(await editor.ready);
+    assert.equal(diagnostic.code, 'kwdj.unsupported_schema_version');
+    assert.equal(diagnostic.path, '/schema_version');
+    assert.equal(editor.capture(), null);
+    assert.equal(editor.context(), null);
+    assert.equal(editor.resources().sessions, 0);
+    const recovery = editor.originalInput();
+    assert.deepEqual(recovery, original);
+    recovery.fill(0);
+
+    const stateRead = editor.read({ kind: 'state' });
+    const exported = completed(editor.submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 65536 }));
+    for (const reply of [stateRead, exported]) {
+      assert.equal(refused(reply).code, 'sdk.disposed');
+      assert.equal(Object.hasOwn(reply, 'value'), false);
+    }
+    assert.deepEqual(editor.originalInput(), original);
+    assert.deepEqual(counts(module), baseline);
+  } finally {
+    await settled(editor.destroy());
+  }
+});
+
 test('packaged SDK2 preserves the scene break through insert, remove, clipboard and reopen', async () => {
   const fixture = JSON.parse(readFileSync(new URL('../artifacts/extensions/packet.json', import.meta.url)));
   const wasm = readFileSync(new URL('../packages/wasm/dist/editor_wasm_bg.wasm', import.meta.url));
