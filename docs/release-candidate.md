@@ -6,6 +6,10 @@ assembles Rust and npm archives, prebuilt WASM, the KWDJ registry, and the
 versioned corpus. Its manifest binds the exact source, versions, and hashes.
 Each archive has a corresponding SPDX inventory and NOTICE.
 
+Include the [landing page check](#verify-the-release-landing-page) in the
+acceptance criteria for every release, including patches. Assign it to the
+release owner when opening the release ticket.
+
 In a clean checkout, install the build dependencies. Create the bundle in a
 new directory outside the checkout.
 
@@ -180,6 +184,52 @@ from a missing version by a fresh process.
 After registry readback and npm promotion, create the `v<version>` GitHub
 release at the accepted source commit. Attach the manifest and preserved
 candidate bundle, including the standalone WASM, KWDJ registry, corpus and
-provenance. Include verified registry links and checksums in the release
-notes. Confirm the public tag target and downloaded release assets match the
-receipt. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+provenance. Attach the final verified public registry receipt as
+`registry-readback.json` alongside `release-manifest.json`. Include verified
+registry links and checksums in the release notes. Confirm the public
+tag target and downloaded release assets match the receipt.
+[GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
+## Verify the release landing page
+
+Every release stays open until the release owner has verified the public
+landing page at `wasm.aklen.me` over HTTPS. This includes patch releases.
+
+1. **Prepare the update.** After the public registries, npm `latest`, tag
+   and GitHub assets are verified, update `site/` in a follow-up PR to
+   `main`. Keep the approved tag and artifacts intact. Use the tag's full
+   commit for documentation links, facts and source line references. Check
+   the line ranges at that revision. Keep `index.html` and `content.md` in
+   sync, including release highlights, limitations, package tables, archive
+   URLs, checksums link and install commands. Update `llms.txt`, JSON-LD,
+   the Open Graph image URL (`preview.png?v=<version>`) and its alt text.
+2. **Check the PR.** From the repository root with the release tag fetched,
+   the pinned dependencies installed and Playwright Chromium available,
+   regenerate the preview. Use the approved version and manifest digest.
+
+   ```sh
+   node scripts/release/render-site-preview.mjs
+   node scripts/release/check-site.mjs "$version" "$manifest_sha256"
+   ```
+
+   Inspect the image and commit it with the page. Check the page on mobile
+   and desktop, follow the quickstarts and try the npm command in an empty
+   directory. Complete the normal local checks, independent review and CI.
+3. **Verify deployment.** After merge, check out the landing page merge
+   commit. Set `site_merge_sha` to its full SHA. The deployment service
+   writes this revision to `/version.txt` separately from the release tag.
+   Wait for it to appear, then run the public check.
+
+   ```sh
+   node scripts/release/check-site.mjs "$version" "$manifest_sha256" --live "$site_merge_sha"
+   ```
+
+   The check reads the public release assets, compares the homepage, every
+   tracked file in `site/` and the versioned preview byte for byte, and
+   verifies each linked registry archive against the approved manifest.
+   Open the public page in a fresh browser and check the release badge,
+   install command, documentation and downloads.
+4. **Record the result.** Attach the PR, tag and merge SHAs, verification
+   time, command output and browser results to the release ticket. A stale
+   page, broken link or mismatch blocks closure. Correct the page or the
+   deployment and repeat verification. Leave published packages untouched.
