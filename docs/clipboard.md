@@ -36,6 +36,11 @@ it does not change profiles or authorize a structured payload.
 
 Plain prose preserves punctuation literally, maps single newlines to hard breaks
 and blank runs to paragraph boundaries. Plain poetry uses native verse context.
+The mounted KWDJ codec inserts one plain line inline within a verse line,
+preserving the destination indent. Leading spaces stay in the text.
+For multiple lines it passes plain verse lines and stanza breaks to native
+admission. Incompatible line attributes at a splice still cause a refusal.
+These paste paths do not add rich HTML serialization of poetry.
 Line ending conversion belongs to this explicit format decoder. Core text is not
 implicitly normalized to NFC or passed through typography/Markdown rules.
 Raw recovery preserves the exact exposed UTF-16 strings, including unpaired

@@ -17,7 +17,7 @@ export const kwdjTyping11DomInventory = {
     "profile_version": "1.1.0",
     "wire_version": 1
   },
-  "registryDigest": "edc951704d895b335518398246ae41b00e32bc69f7cff1b7bfc8462d4ddc436d",
+  "registryDigest": "dfc7e90418f5b74985e52ef2f191020fa01a7e3b7b1a54cc3d292f8bf4cf7b3a",
   "inventory": {
     "nodes": [
       {
@@ -269,6 +269,7 @@ export const kwdjTyping11DomInventory = {
     ],
     "commands": [
       "org.klenwriter.kwdj/command/accept-slash",
+      "org.klenwriter.kwdj/command/decrease-verse-indent",
       "org.klenwriter.kwdj/command/delete-backward",
       "org.klenwriter.kwdj/command/delete-column",
       "org.klenwriter.kwdj/command/delete-forward",
@@ -277,6 +278,7 @@ export const kwdjTyping11DomInventory = {
       "org.klenwriter.kwdj/command/dismiss-slash",
       "org.klenwriter.kwdj/command/duplicate",
       "org.klenwriter.kwdj/command/enter",
+      "org.klenwriter.kwdj/command/increase-verse-indent",
       "org.klenwriter.kwdj/command/insert-block",
       "org.klenwriter.kwdj/command/insert-column-left",
       "org.klenwriter.kwdj/command/insert-column-right",

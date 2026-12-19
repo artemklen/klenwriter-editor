@@ -231,12 +231,35 @@ function coveredList(value: unknown): boolean {
   return object(value) && (['bullet', 'task'].includes(String(value.kind)) ? closed(value, ['kind'])
     : value.kind === 'ordered' && closed(value, ['kind', 'start']) && start(value.start));
 }
+// Only the text and stanza shapes emitted by the plain poetry decoder.
+// Native admission still checks the destination, grammar and resource budgets.
+function plainVerseText(node: unknown): boolean {
+  return closed(node, ['type', 'text']) && node.type === 'text' && typeof node.text === 'string';
+}
+function plainVerseBlock(root: unknown): boolean {
+  if (!closed(root, ['type', 'content']) || root.type !== 'verse' || !Array.isArray(root.content)) return false;
+  let count = 1;
+  return root.content.length > 0 && root.content.every(line => {
+    if (++count > 8192) return false;
+    if (closed(line, ['type', 'attrs']) && line.type === 'stanza_break') {
+      return closed(line.attrs, ['blank_lines']) && Number.isSafeInteger(line.attrs.blank_lines)
+        && Number(line.attrs.blank_lines) > 0;
+    }
+    return closed(line, ['type', 'content']) && line.type === 'verse_line' && ++count <= 8192
+      && Array.isArray(line.content) && line.content.length === 1 && plainVerseText(line.content[0]);
+  });
+}
 /** Finite presentation coverage only; native owns candidate grammar and admission. */
 function coveredClipboard(value: unknown, tableCaptions: boolean): boolean {
   if (!closed(value, ['format_id','source_profile','mode','kind','content','open_start','open_end'])
-    || value.format_id !== 'org.klenwriter.kwdj/clipboard-fragment/1' || value.mode !== 'prose'
+    || value.format_id !== 'org.klenwriter.kwdj/clipboard-fragment/1'
     || !['inline','blocks'].includes(value.kind as string) || typeof value.open_start !== 'boolean' || typeof value.open_end !== 'boolean'
     || !Array.isArray(value.content) || value.content.length > 8192) return false;
+  if (value.mode === 'poetry') {
+    return !value.open_start && !value.open_end && value.content.length === 1
+      && (value.kind === 'inline' ? plainVerseText(value.content[0]) : plainVerseBlock(value.content[0]));
+  }
+  if (value.mode !== 'prose') return false;
   // Only a complete captioned table opts into mounted table insertion.
   // Cell rectangles, uncaptioned tables and mixed forests keep their previous policy.
   const root = value.content.length === 1 ? value.content[0] : null;
@@ -296,6 +319,7 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
   if (name === 'media') return coveredMedia(payload);
   if (payload.kind !== name.replaceAll('-', '_')) return false;
   switch (name) {
+    case 'increase-verse-indent': case 'decrease-verse-indent':
     case 'enter': case 'shift-enter': case 'delete-backward': case 'delete-forward': case 'unset-link': case 'toggle-quote': case 'dismiss-slash':
       return closed(payload, ['kind']);
     case 'delete-selection':

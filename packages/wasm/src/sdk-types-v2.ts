@@ -39,6 +39,8 @@ export type KwdjLabeledContainerIntentV2 = { "kind": "insert_block", target: Lab
 
 export type KwdjForwardDeleteIntentV2 = { "kind": "delete_forward", };
 
+export type KwdjVerseIndentIntentV2 = { "kind": "increase_verse_indent", } | { "kind": "decrease_verse_indent", };
+
 export type KwdjTableRowIntentV2 = { "kind": "insert_row_above", row: string, } | { "kind": "insert_row_below", row: string, } | { "kind": "delete_row", row: string, };
 
 export type TableCellAlignV2 = "left" | "center" | "right";

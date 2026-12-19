@@ -9,7 +9,7 @@ mod selection;
 pub mod typing;
 pub use selection::{SelectionText, SelectionTextError, selected_text};
 
-use binding::{Binding, Parts};
+use binding::{Binding, Parts, VerseIndent};
 use editor_core::candidate::CandidateRead;
 use editor_core::commands::{
     CommandDescriptor, CommandPresentation, CommandProvider, CommandState, PlanBuilder,
@@ -211,6 +211,11 @@ pub const CLIPBOARD_COMMAND_ID: &str = "org.klenwriter.kwdj/command/insert-fragm
 pub const INSERT_COLUMN_LEFT_COMMAND_ID: &str = "org.klenwriter.kwdj/command/insert-column-left";
 pub const INSERT_COLUMN_RIGHT_COMMAND_ID: &str = "org.klenwriter.kwdj/command/insert-column-right";
 pub const DELETE_COLUMN_COMMAND_ID: &str = "org.klenwriter.kwdj/command/delete-column";
+pub const INCREASE_VERSE_INDENT_COMMAND_ID: &str =
+    "org.klenwriter.kwdj/command/increase-verse-indent";
+pub const DECREASE_VERSE_INDENT_COMMAND_ID: &str =
+    "org.klenwriter.kwdj/command/decrease-verse-indent";
+
 pub const SET_TABLE_CAPTION_COMMAND_ID: &str = "org.klenwriter.kwdj/command/set-table-caption";
 pub const SET_TABLE_CELL_ALIGN_COMMAND_ID: &str =
     "org.klenwriter.kwdj/command/set-table-cell-align";
@@ -390,7 +395,14 @@ mod binding {
     };
     use crate::table_captions::TableCaption;
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum VerseIndent {
+        Increase,
+        Decrease,
+    }
+
     pub enum Parts<'a, I> {
+        VerseIndent(VerseIndent),
         Native(&'a KwdjIntent<I>, &'a [TableCaption]),
         SetTableCaption {
             node: &'a I,
@@ -413,6 +425,7 @@ mod binding {
         fn parts<I>(request: &SdkIntent<I>) -> Parts<'_, I> {
             match &request.command {
                 SdkCommand::Native(intent, captions) => Parts::Native(intent, captions),
+                SdkCommand::VerseIndent(direction) => Parts::VerseIndent(*direction),
                 SdkCommand::SetTableCaption { node, caption } => Parts::SetTableCaption {
                     node,
                     caption: caption.as_deref(),
@@ -440,6 +453,8 @@ where
     fn command_id<I: Copy + Eq + Ord>(intent: &Self::Intent<I>) -> &'static str {
         let intent = match Self::parts(intent) {
             Parts::Native(intent, _) => intent,
+            Parts::VerseIndent(VerseIndent::Increase) => return INCREASE_VERSE_INDENT_COMMAND_ID,
+            Parts::VerseIndent(VerseIndent::Decrease) => return DECREASE_VERSE_INDENT_COMMAND_ID,
             Parts::SetTableCaption { .. } => return SET_TABLE_CAPTION_COMMAND_ID,
         };
         match intent {
@@ -504,6 +519,9 @@ where
     ) -> Result<CommandPresentation, Self::Error> {
         let (intent, captions) = match Self::parts(intent) {
             Parts::Native(intent, captions) => (intent, captions),
+            Parts::VerseIndent(direction) => {
+                return block::shift_verse_indent(view, state, direction, plan).map_err(Into::into);
+            }
             Parts::SetTableCaption { node, caption } => {
                 if !self.clipboard_v2() || self.version() != crate::KwdjProfileVersion::V1_1 {
                     return Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into());

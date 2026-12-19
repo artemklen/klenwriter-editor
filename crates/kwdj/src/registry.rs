@@ -74,6 +74,8 @@ pub fn base_registration_v2_for(version: KwdjProfileVersion) -> ExtensionDescrip
             crate::commands::INSERT_ROW_ABOVE_COMMAND_ID,
             crate::commands::INSERT_ROW_BELOW_COMMAND_ID,
             crate::commands::DELETE_ROW_COMMAND_ID,
+            crate::commands::INCREASE_VERSE_INDENT_COMMAND_ID,
+            crate::commands::DECREASE_VERSE_INDENT_COMMAND_ID,
             crate::commands::SET_TABLE_CELL_ALIGN_COMMAND_ID,
             crate::commands::INSERT_COLUMN_LEFT_COMMAND_ID,
             crate::commands::INSERT_COLUMN_RIGHT_COMMAND_ID,

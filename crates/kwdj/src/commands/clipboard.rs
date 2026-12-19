@@ -304,11 +304,26 @@ pub struct SdkIntent<I> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SdkCommand<I> {
+    VerseIndent(super::VerseIndent),
     Native(KwdjIntent<I>, Vec<TableCaption>),
     SetTableCaption { node: I, caption: Option<String> },
 }
 
 impl<I> SdkIntent<I> {
+    /// Increase the indent of the selected verse lines by one step, up to eight.
+    pub fn increase_verse_indent() -> Self {
+        Self {
+            command: SdkCommand::VerseIndent(super::VerseIndent::Increase),
+        }
+    }
+
+    /// Decrease the indent by one step, omitting the attribute at zero.
+    pub fn decrease_verse_indent() -> Self {
+        Self {
+            command: SdkCommand::VerseIndent(super::VerseIndent::Decrease),
+        }
+    }
+
     /// Change one table in SDK2 profile 1.1. None removes the attribute.
     pub fn set_table_caption(node: I, caption: Option<String>) -> Self {
         Self {
@@ -1273,10 +1288,12 @@ pub(super) fn prepare<V: CandidateRead, const SDK: bool>(
                 payload_caret = None;
             }
         }
-        let selected = cut
-            .deletion
-            .take()
-            .unwrap_or_else(|| range(ordered.start, ordered.end));
+        let selected = cut.deletion.take().unwrap_or_else(|| {
+            // At offset zero the original leaf can already be in the last
+            // inserted block. Splice at the gap in the retained prefix.
+            let at = gap(start.block, point_index(start));
+            range(at, at)
+        });
         let prefix_caret = splice_with_caret(
             plan,
             selected,

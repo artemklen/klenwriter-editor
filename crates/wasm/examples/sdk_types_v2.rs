@@ -36,6 +36,7 @@ fn main() {
         LabeledContainerKindV2,
         KwdjLabeledContainerIntentV2,
         KwdjForwardDeleteIntentV2,
+        KwdjVerseIndentIntentV2,
         KwdjTableRowIntentV2,
         TableCellAlignV2,
         KwdjTableCaptionIntentV2,

@@ -3994,3 +3994,67 @@ test('OSR-318 mounted set_table_caption keeps the preceding text edit reachable 
     history(point, undo, redo);
   });
 });
+
+for (const multiple of [false, true]) {
+  test(`OSR-345 ${multiple ? 'reverse verse range' : 'verse caret'} retains focus, selection and a single Undo step`, async ({ page }) => {
+    const poem = (first, last) => canonicalizeRaw(JSON.stringify({
+      schema: 'klenwriter.document', schema_version: 1, profile: 'poetry',
+      content: [{ type: 'verse', content: [
+        { type: 'verse_line', ...(first && { attrs: { indent: first } }), content: [{ type: 'text', text: '  Рассвет' }] },
+        { type: 'stanza_break', attrs: { blank_lines: 2 } },
+        { type: 'verse_line', attrs: { indent: last }, content: [{ type: 'text', text: 'Свет', marks: [{ type: 'strong' }] }] },
+      ] }],
+    }));
+    const original = poem(0, 7);
+    const edited = poem(1, multiple ? 8 : 7);
+    const { id, ready } = await call(page, 'mount', { source: original });
+    expect(ready).toBe('ready');
+    const host = page.locator('#' + id);
+    const lines = host.locator('.editor-verse-line');
+    if (multiple) await call(page, 'select', id, '/0/2/0', 3, '/0/0/0', 2);
+    else await call(page, 'select', id, '/0/0/0', 2);
+    const initial = await checkpoint(page, id, 'initial verse selection');
+    const check = async (label, expected, undo, redo) => {
+      await expect(host).toBeFocused();
+      const point = await checkpoint(page, id, label);
+      expect(point.canonical).toBe(expected);
+      expect(point.state.selection).toEqual(initial.state.selection);
+      expect(point.actualSelection).toEqual(initial.actualSelection);
+      expect(point.actualSelection.inside).toBe(true);
+      expect(point.failures).toEqual([]);
+      history(point, undo, redo);
+      expect(await lines.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-verse-indent'))))
+        .toEqual([expected === edited ? '1' : null, expected === edited && multiple ? '8' : '7']);
+      const [first, last] = await lines.evaluateAll(nodes =>
+        nodes.map(node => parseFloat(getComputedStyle(node).paddingInlineStart)));
+      expect(last).toBeGreaterThan(0);
+      if (expected === edited) {
+        expect(first).toBeGreaterThan(0);
+        expect(last / first).toBeCloseTo(multiple ? 8 : 7, 1);
+      } else expect(first).toBe(0);
+      return point;
+    };
+    const command = async (kind, effect) => {
+      const edit = await call(page, 'command', id, { kind });
+      expect(edit.response).toMatchObject({ status: 'ok', value: { effect } });
+    };
+    if (!multiple) {
+      await command('decrease_verse_indent', 'unchanged');
+      const limit = await checkpoint(page, id, 'at zero');
+      expect(limit.state).toEqual(initial.state);
+      expect(docEvents(limit)).toEqual([]);
+    }
+    await command('increase_verse_indent', 'changed');
+    const changed = await check('indented', edited, 1, 0);
+    expect(docEvents(changed)).toHaveLength(1);
+    await page.keyboard.press('ControlOrMeta+KeyZ');
+    await check('keyboard Undo', original, 0, 1);
+    await page.keyboard.press('Shift+ControlOrMeta+KeyZ');
+    const redone = await check('keyboard Redo', edited, 1, 0);
+    await command('decrease_verse_indent', 'changed');
+    await check('decreased', original, 2, 0);
+    const reopened = await call(page, 'mount', { source: redone.canonical });
+    expect(reopened.ready).toBe('ready');
+    expect(await call(page, 'snapshot', reopened.id)).toBe(edited);
+  });
+}

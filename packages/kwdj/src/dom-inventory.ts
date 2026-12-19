@@ -12,6 +12,14 @@ export const kwdjDomInventory = {
     },
     {
       "descriptor": {
+        "id": "org.klenwriter.kwdj/command/decrease-verse-indent",
+        "kind": "compiled"
+      },
+      "id": "org.klenwriter.kwdj/command/decrease-verse-indent",
+      "owner": "org.klenwriter.kwdj/base"
+    },
+    {
+      "descriptor": {
         "id": "org.klenwriter.kwdj/command/delete-backward",
         "kind": "compiled"
       },
@@ -72,6 +80,14 @@ export const kwdjDomInventory = {
         "kind": "compiled"
       },
       "id": "org.klenwriter.kwdj/command/enter",
+      "owner": "org.klenwriter.kwdj/base"
+    },
+    {
+      "descriptor": {
+        "id": "org.klenwriter.kwdj/command/increase-verse-indent",
+        "kind": "compiled"
+      },
+      "id": "org.klenwriter.kwdj/command/increase-verse-indent",
       "owner": "org.klenwriter.kwdj/base"
     },
     {
@@ -324,6 +340,7 @@ export const kwdjDomInventory = {
   "inventory": {
     "commands": [
       "org.klenwriter.kwdj/command/accept-slash",
+      "org.klenwriter.kwdj/command/decrease-verse-indent",
       "org.klenwriter.kwdj/command/delete-backward",
       "org.klenwriter.kwdj/command/delete-column",
       "org.klenwriter.kwdj/command/delete-forward",
@@ -332,6 +349,7 @@ export const kwdjDomInventory = {
       "org.klenwriter.kwdj/command/dismiss-slash",
       "org.klenwriter.kwdj/command/duplicate",
       "org.klenwriter.kwdj/command/enter",
+      "org.klenwriter.kwdj/command/increase-verse-indent",
       "org.klenwriter.kwdj/command/insert-block",
       "org.klenwriter.kwdj/command/insert-column-left",
       "org.klenwriter.kwdj/command/insert-column-right",
@@ -1628,5 +1646,5 @@ export const kwdjDomInventory = {
     "profile_version": "1.0.0",
     "wire_version": 1
   },
-  "registryDigest": "4264f9bae91203596b165bf380a97bb189feee1710ef5f4693ae245fa8641e1e"
+  "registryDigest": "06e27a7a2f8dc354e21015020ef5d925f348020fcce4794d181c8fb0bf2b70cc"
 } as const;

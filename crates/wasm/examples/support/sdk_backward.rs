@@ -12,6 +12,7 @@ const C1: &str =
 // Independent ABI2 oracle for the base command catalog in lexical order.
 const CATALOG_V2: &[&str] = &[
     "org.klenwriter.kwdj/command/accept-slash",
+    "org.klenwriter.kwdj/command/decrease-verse-indent",
     "org.klenwriter.kwdj/command/delete-backward",
     "org.klenwriter.kwdj/command/delete-column",
     "org.klenwriter.kwdj/command/delete-forward",
@@ -20,6 +21,7 @@ const CATALOG_V2: &[&str] = &[
     "org.klenwriter.kwdj/command/dismiss-slash",
     "org.klenwriter.kwdj/command/duplicate",
     "org.klenwriter.kwdj/command/enter",
+    "org.klenwriter.kwdj/command/increase-verse-indent",
     "org.klenwriter.kwdj/command/insert-block",
     "org.klenwriter.kwdj/command/insert-column-left",
     "org.klenwriter.kwdj/command/insert-column-right",
@@ -202,7 +204,7 @@ fn split_join(v2: bool) {
     s.drain();
     let catalog = s.call(json!({"kind":"catalog"}));
     if v2 {
-        assert_eq!(CATALOG_V2.len(), 38);
+        assert_eq!(CATALOG_V2.len(), 40);
         let mut expected = CATALOG_V2.to_vec();
         expected.push("org.klenwriter.kwdj/command/media");
         expected.sort_unstable();
@@ -210,6 +212,8 @@ fn split_join(v2: bool) {
     } else {
         assert_eq!(catalog["commands"].as_array().unwrap().len(), 17);
         let v2_only = [
+            "org.klenwriter.kwdj/command/decrease-verse-indent",
+            "org.klenwriter.kwdj/command/increase-verse-indent",
             "org.klenwriter.kwdj/command/insert-fragment",
             "org.klenwriter.kwdj/command/delete-forward",
             "org.klenwriter.kwdj/command/media",

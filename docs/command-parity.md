@@ -156,6 +156,30 @@ normalization omits an integer zero indent. Leading spaces in authored text
 and the `blank_lines` value on stanza breaks survive export and reopening.
 The prose profile refuses these node types at admission and paste.
 
+SDK2 supports two commands on both KWDJ profile versions. Submit the
+command with the current stamp and an isolated history hint. For example,
+to increase the indent of the current line or selected lines by one step
+
+```ts
+import { kwdjCommand } from '@klenwriter/editor-kwdj';
+
+const stamp = editor.capture();
+if (stamp) {
+  editor.submit({
+    kind: 'command', stamp,
+    command: kwdjCommand({ kind: 'increase_verse_indent' }),
+    history_hint: { kind: 'isolated' },
+  });
+}
+```
+
+Use `decrease_verse_indent` to move back one step. Selection direction is
+preserved. Each line stops independently at 0 or 8, and stanza breaks
+are left intact. A command that changes no lines adds no history entry.
+A mixed range containing a non-verse text block is refused as a whole.
+One Undo restores the entire edit. The host chooses toolbar buttons and
+shortcuts. Plain text keeps its leading spaces as text.
+
 Enter splits a nonempty verse line at the caret. A split at the start or
 middle keeps the indent on both lines. At the end, the new empty line uses
 the default indent. Shift+Enter inserts a hard break within the same line.

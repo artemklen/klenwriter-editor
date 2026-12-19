@@ -2312,6 +2312,52 @@ fn insert_labeled_container<V: CandidateRead>(
     insert_block_node(view, state, container, None, plan)
 }
 
+pub(super) fn shift_verse_indent<V: CandidateRead>(
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    direction: super::VerseIndent,
+    plan: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    use super::VerseIndent;
+    use crate::model::MAX_VERSE_LINE_INDENT;
+
+    let selected = selection(state)?;
+    let lines = if selected.anchor == selected.focus {
+        // Avoid scanning the entire document for the common caret case.
+        let line = inline::text_point(view, selected.focus, plan.work())?.block;
+        bytes(plan, size_of::<V::Id>())?;
+        vec![line]
+    } else {
+        selected_blocks(view, state, plan)?
+    };
+    for (index, &id) in lines.iter().enumerate() {
+        let node = get(view, id, plan)?;
+        if kind(node.type_id) != "verse_line" {
+            return Err(unsupported());
+        }
+        let current = match node.attributes.get("indent") {
+            None => 0,
+            Some(Attribute::Number(n)) => n
+                .as_u64()
+                .and_then(|v| u8::try_from(v).ok())
+                .filter(|v| (1..=MAX_VERSE_LINE_INDENT).contains(v))
+                .ok_or_else(invalid)?,
+            _ => return Err(invalid()),
+        };
+        let next = match direction {
+            VerseIndent::Increase => (current + 1).min(MAX_VERSE_LINE_INDENT),
+            VerseIndent::Decrease => current.saturating_sub(1),
+        };
+        // Skip saturated lines. If all are saturated, submit one equal value
+        // so the engine enforces write access and elides the no-op before history.
+        if next != current || (plan.is_empty() && index + 1 == lines.len()) {
+            let value = (next != 0).then(|| Attribute::Number(next.into()));
+            attr(plan, id.into(), "indent", value)?;
+        }
+    }
+    Ok(CommandPresentation::default())
+}
+
 pub(super) fn set_table_caption<V: CandidateRead>(
     view: &V,
     id: V::Id,
