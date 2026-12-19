@@ -25,7 +25,9 @@ The current public release is [`1.3.0`](https://github.com/artemklen/klenwriter-
 Use its [matching guides and examples](https://github.com/artemklen/klenwriter-editor/tree/v1.3.0)
 with the packages on npm and crates.io.
 
-This branch and its quickstarts use `1.3.1` for internal CMS testing only.
+Try the published packages with the [Vanilla](docs/quickstart-vanilla.md)
+or [Angular](docs/quickstart-angular.md) npm quickstart. Each guide also
+covers the separate `1.3.1` bundle for internal CMS testing.
 Use the web packages, native crates, prebuilt WASM and KWDJ corpus from
 the same verified bundle. This build will skip registry publication.
 
