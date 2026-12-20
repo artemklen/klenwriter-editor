@@ -660,7 +660,18 @@ class MountedOwner implements MountedEditor {
     if (captured.status === 'refused') return { status:'completed',response:captured.response };
     this.#replacement = true; this.#replacementInput = owned; this.#request = captured.request;
     let temporary: EditorControllerV2 | null = null;
+    let publication: DomDiagnostic['publication'] = 'none';
+    let result: Submission | undefined;
     try {
+      // Decode the owned bytes once, before JSON admission can conflate bad
+      // encoding with malformed JSON. Keep the bytes available for recovery.
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      let text: string;
+      try { text = decoder.decode(owned); }
+      catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        return this.#report(this.#failure('dom.invalid_utf8', 'replace'));
+      }
       const configuration = this.#configuration!;
       const allowed = this.#allowedNodeTypes;
       const profileOptionsJson = this.#mediaIdentityEditor?.profileOptionsJson() ?? configuration.options.profile_options_json;
@@ -702,13 +713,15 @@ class MountedOwner implements MountedEditor {
       if (this.#composing || this.#view?.hasProvisional() || this.#input?.isProtected()) return this.#report(this.#failure('dom.composition_conflict','replace'));
       if (!same(controller.capture(),captured.request.stamp) || !same(controller.context(),this.#context)) return this.#report(this.#failure('dom.stale_replace','replace'));
       // No await or host callback from final idle/capture check through actual remount.
-      const text = new TextDecoder('utf-8',{fatal:true}).decode(owned);
+      publication = 'unknown';
       this.#forwarding++;
-      let result: Submission;
       try { result = controller.completeHostRequest(captured.request,{kind:'remount',stamp:captured.request.stamp as StampDto,input_json:text,admission:this.#configuration!.options.admission}); }
-      finally { this.#forwarding--; this.#request = null; }
+      finally { this.#forwarding--; }
+      this.#request = null;
       if (result.status === 'queued') { this.#recover(this.#failure('dom.recovery_required','replace')); return result; }
+      this.#reflectFatal(result.response);
       if (result.response.status === 'ok') {
+        publication = 'alreadyPublished';
         this.#observer?.disconnect();
         const state = this.#state();
         let renderFailure: DomRefusal | null;
@@ -719,12 +732,18 @@ class MountedOwner implements MountedEditor {
         catch { renderFailure = this.#failure('dom.presentation_unsupported','replace'); }
         if (renderFailure) this.#recover({ ...renderFailure,diagnostic:{...renderFailure.diagnostic,phase:'replace',
           publication:renderFailure.diagnostic.publication === 'unknown' ? 'unknown' : 'alreadyPublished',stamp:controller.capture()} });
-        else this.#replacementInput = null;
         this.#observe();
+        if (!renderFailure) this.#replacementInput = null;
       }
       return result;
     } catch {
-      return this.#report(this.#failure('dom.invalid_options','replace'));
+      if (publication === 'none') return this.#report(this.#failure('dom.replace_failed', 'replace'));
+      // A throwing remount may already have rotated the native generation.
+      // Do not let the host retry against a potentially stale view.
+      const failure = domRefusal('dom.recovery_required', 'replace', controller.capture(), null, null, publication);
+      this.#recover(failure);
+      // Preserve the native outcome. Post-publication failures reach onRefusal.
+      return result ?? failure;
     } finally {
       temporary?.destroy(); this.#temporary = null;
       if (this.#request) controller.releaseHostRequest(this.#request);
