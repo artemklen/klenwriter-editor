@@ -179,6 +179,17 @@ test.beforeEach(async ({ page }) => {
           insideFind: !!record.wrapper.querySelector('[data-editor-ui-find]')?.contains(document.activeElement),
         };
       },
+      rewriteNextReplacement(id, text) {
+        const { editor } = mounts.get(id);
+        const submit = editor.submit.bind(editor);
+        editor.submit = request => {
+          if (request.kind !== 'command') return submit(request);
+          editor.submit = submit;
+          const payload = JSON.parse(request.command.payload_json);
+          payload.edits[0].text = text;
+          return submit({ ...request, command: { ...request.command, payload_json: JSON.stringify(payload) } });
+        };
+      },
       deferNextCommand(id) {
         const { editor } = mounts.get(id);
         const submit = editor.submit.bind(editor);
@@ -1035,6 +1046,73 @@ test('OSR-353 a visible table caption names the table without shifting Find in e
   await expect(table.locator('caption')).toHaveText('cat census');
   await call(page, 'history', opened.id, 'undo');
   expect((await call(page, 'read', opened.id)).canonical).toBe(opened.canonical);
+});
+
+for (const action of ['one', 'all']) {
+  test(`OSR-367 identical replace ${action} announces no changes and adds no history`, async ({ page }) => {
+    const host = await openReplacement(page, prose([paragraph('cat cat')]), 'cat', 'cat');
+    await host[action].click();
+    const state = await host.read();
+    expect(state.find.resultText).toBe('No changes');
+    expect(state.find.count).toBe('2');
+    expect(state.find.index).toBe(action === 'one' ? '2' : '1');
+    expect(state.canonical).toBe(host.canonical);
+    expect(state.history).toEqual(host.history);
+    await call(page, 'setLocale', host.id, 'ru');
+    expect((await host.read()).find.resultText).toBe('Без изменений');
+  });
+}
+
+test('OSR-367 a native unchanged reply overrides the planned replacement count', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('cat')]), 'cat', 'dog');
+  // Simulate a host rewriting the command before the real KWDJ dispatch.
+  await call(page, 'rewriteNextReplacement', host.id, 'cat');
+  await host.one.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('No changes');
+  expect(state.canonical).toBe(host.canonical);
+  expect(state.history).toEqual(host.history);
+});
+
+test('OSR-367 mixed case counts changes only and preserves identical formatted hits', async ({ page }) => {
+  const split = paragraph([text('ca'), text('t', [{ type: 'strong' }])]);
+  const host = await openReplacement(page, prose([paragraph('Cat cat CAT'), split]), 'cat', 'cat');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 2');
+  expect(leaves(state.canonical)).toEqual([
+    { text: 'cat cat cat', marks: [] }, ...leaves(host.canonical).slice(1),
+  ]);
+  expect(state.history.undo_entries).toBe('1');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+  await call(page, 'history', host.id, 'redo');
+  const redone = await host.read();
+  expect(redone.canonical).toBe(state.canonical);
+  await host.all.click();
+  const again = await host.read();
+  expect(again.find.resultText).toBe('No changes');
+  expect(again.history).toEqual(redone.history);
+  expect(again.revision).toBe(redone.revision);
+  expect(again.canonical).toBe(state.canonical);
+});
+
+test('OSR-367 protected hits stay visible alongside unchanged hits', async ({ page }) => {
+  const id = '550e8400-e29b-41d4-a716-446655440006';
+  const source = prose([
+    paragraph('кот'),
+    paragraph([text('кот', [{ type: 'reference_link', attrs: { reference_entity_id: id } }])]),
+  ]);
+  const opened = await mount(page, source, { locale: 'ru', references: [{ id, status: 'exists' }] });
+  const root = page.locator('#' + opened.id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('кот');
+  await root.locator('[data-editor-ui-find-replace]').fill('кот');
+  await root.locator('[data-editor-ui-find-replace-all]').click();
+  const state = await call(page, 'read', opened.id);
+  expect(state.find.resultText).toBe('Без изменений. Пропущено 1');
+  expect(state.history).toEqual(opened.history);
+  expect(state.canonical).toBe(opened.canonical);
 });
 
 test('OSR-348 256 edited nodes can contain more than 256 matches and undo in one step', async ({ page }) => {
