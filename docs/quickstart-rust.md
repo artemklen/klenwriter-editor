@@ -1,11 +1,11 @@
 # Native Rust quickstart
 
-> This guide uses the internal `1.3.1` build. For the published packages,
+> This guide uses the local `1.4.0` candidate. For the published packages,
 > follow the [1.3.0 guide](https://github.com/artemklen/klenwriter-editor/blob/v1.3.0/docs/quickstart-rust.md).
 
 Open a KWDJ document, insert a character through the typed editor command, and export canonical JSON. The same example checks the typed refusal for an unsupported schema.
 
-This walkthrough uses local KlenWriter Editor workspace crates at version `1.3.1`. Use Rust `1.97.1` for the editing engine and Python 3.12 or later for the archive helper. Prepare the locked public Cargo dependencies once with `cargo +1.97.1 fetch --locked` from the repository root. The commands below use Cargo's offline mode.
+This walkthrough uses local KlenWriter Editor workspace crates at version `1.4.0`. Use Rust `1.97.1` for the editing engine and Python 3.12 or later for the archive helper. Prepare the locked public Cargo dependencies once with `cargo +1.97.1 fetch --locked` from the repository root. The commands below use Cargo's offline mode.
 
 ## Package and run
 

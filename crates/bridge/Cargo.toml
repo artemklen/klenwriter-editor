@@ -16,7 +16,7 @@ editor_core.workspace = true
 editor_engine.workspace = true
 editor_registry.workspace = true
 editor_extensions.workspace = true
-editor_protocol = { package = "klenwriter-editor-protocol", path = "../protocol", version = "=1.3.1" }
+editor_protocol = { package = "klenwriter-editor-protocol", path = "../protocol", version = "=1.4.0" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

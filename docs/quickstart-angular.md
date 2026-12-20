@@ -11,6 +11,9 @@ Rust toolchain and candidate bundle.
 Run this block from a directory where you can create a new folder. It installs
 the published `1.3.0` packages together. The explicit package arguments replace
 the example's local archive paths in `package.json`.
+For the local `1.4.0` candidate, use the [bundle instructions](#install-in-a-clean-directory).
+Once all packages are published, you can change the version suffix in the
+npm command to `@1.4.0`.
 
 ```bash
 mkdir angular-quickstart && cd angular-quickstart || exit 1
@@ -38,7 +41,7 @@ and destroys it on teardown. The global DOM and UI styles are listed in `angular
 
 ## Install in a clean directory
 
-For the internal `1.3.1` build only, use this alternative to the npm steps above.
+For the `1.4.0` candidate, use this alternative to the npm steps above.
 Start in a fresh directory with jq, shasum, the candidate bundle and its approved
 manifest SHA-256. Keep all six editor packages from that bundle together.
 
@@ -60,7 +63,7 @@ for file in package.json angular.json tsconfig.json index.html main.ts; do
 done
 
 for name in editor-angular editor-dom editor-kwdj editor-sdk editor-ui editor-wasm; do
-  archive="klenwriter-$name-1.3.1.tgz"
+  archive="klenwriter-$name-1.4.0.tgz"
   digest=$(jq -er --arg path "npm/$archive" \
     '.artifacts[] | select(.kind == "npm" and .path == $path) | .sha256' \
     "$bundle/release-manifest.json") || exit 1

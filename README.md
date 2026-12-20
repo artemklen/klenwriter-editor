@@ -27,9 +27,12 @@ with the packages on npm and crates.io.
 
 Try the published packages with the [Vanilla](docs/quickstart-vanilla.md)
 or [Angular](docs/quickstart-angular.md) npm quickstart. Each guide also
-covers the separate `1.3.1` bundle for internal CMS testing.
-Use the web packages, native crates, prebuilt WASM and KWDJ corpus from
-the same verified bundle. This build will skip registry publication.
+covers the local `1.4.0` candidate. Use the web packages, native crates,
+prebuilt WASM and KWDJ corpus from the same verified bundle. The internal
+`1.3.1` build was reserved for CMS testing and skips publication.
+
+See the [1.4.0 changes](CHANGELOG.md#140) for verse indentation, visible
+table captions and updated replacement behavior.
 
 [Build a release candidate](docs/release-candidate.md),
 [GitHub releases](https://github.com/artemklen/klenwriter-editor/releases)

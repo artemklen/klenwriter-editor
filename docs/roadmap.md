@@ -15,13 +15,17 @@ The [changelog](../CHANGELOG.md) lists the changes in each distribution.
 | 1.2.0 | Hosts can add, edit or remove a table caption in one undoable command. |
 | 1.3.0 | Hosts can opt into [counts](text-stats.en.md), [word goals](word-goal.en.md), [find](find.en.md), [replace](replace.en.md), [focus mode](focus-mode.en.md), [typewriter mode](typewriter-mode.en.md) and a [chapter outline](chapter-outline.en.md). |
 
-## Work toward 1.4.0
+## 1.4.0 candidate
 
 The internal 1.3.1 build covers focus after the final replacement and checks
 how older readers preserve documents with newer KWDJ versions. It has no
-separate public distribution. The next public release also targets verse
-indent commands, a shorter npm setup and a clear message when a replacement
-would exceed the limit of 256 text nodes.
+separate public distribution. The 1.4.0 candidate includes these changes,
+[verse indentation](command-parity.md#poetry-admission-and-line-editing),
+visible [table captions](command-parity.md#table-caption-editing),
+shorter [Vanilla](quickstart-vanilla.md) and [Angular](quickstart-angular.md)
+npm setup, and [replacement feedback](replace.en.md) for unchanged matches
+and the 256-node limit. See the [changelog](../CHANGELOG.md#140) for the
+adapter error handling changes.
 
 ## Compatibility and longer-term work
 
