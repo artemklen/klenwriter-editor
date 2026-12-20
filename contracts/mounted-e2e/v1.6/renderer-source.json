@@ -77,8 +77,8 @@
     },
     {
       "path": "packages/dom/dist/mounted.js",
-      "bytes": 59202,
-      "sha256": "6aa90d396f64b6da7f9fcdf9eb646731d293373701db46e7481a9fa72d9833b8"
+      "bytes": 59344,
+      "sha256": "560f7d62bc2bffd0bb78c44e3755d68f4cb6992baff60c047d26e29d8cdab628"
     },
     {
       "path": "packages/dom/dist/ownership.js",
@@ -796,8 +796,8 @@
     },
     {
       "path": "packages/dom/src/mounted.ts",
-      "bytes": 57508,
-      "sha256": "83c27bddb9801a34985cfe6d14545fa6b12681e68492e33e9edff81f2edee3d2"
+      "bytes": 57652,
+      "sha256": "f5c6ebd74df31aee743eece71b3758cb8f9537f0f0154eef492519658e22c87d"
     },
     {
       "path": "packages/dom/src/text-fragments.ts",

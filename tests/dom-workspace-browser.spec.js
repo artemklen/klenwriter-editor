@@ -3004,12 +3004,34 @@ test('OSR-372 a post-publication observer failure keeps the recovery input', asy
     try { return await window.domHost.replace(id, 'T10-replacement'); }
     finally { proto.observe = observe; }
   }, id);
-  expect(result).toMatchObject({ status: 'dom_refused', diagnostic: {
-    code: 'dom.recovery_required', phase: 'replace', publication: 'alreadyPublished',
+  expect(result).toMatchObject({ status: 'completed', response: {
+    status: 'ok', value: { kind: 'mutation', effect: 'remounted' },
   } });
+  expect((await call(page, 'callbackCounts', id)).failures).toMatchObject([{ status: 'dom_refused', diagnostic: {
+    code: 'dom.recovery_required', phase: 'replace', publication: 'alreadyPublished',
+  } }]);
+  expect(await call(page, 'lifecycle', id)).toBe('recoveryRequired');
   const destroyed = await call(page, 'dispose', id);
   expect(new TextDecoder().decode(Uint8Array.from(destroyed.receipt.recovery.originalInput))).toBe(wire('T10-replacement'));
   expect(destroyed.resources.sdk.host_requests).toBe(0);
+});
+
+test('OSR-378 a fatal live remount disables editing and retains the native reply', async ({ page }) => {
+  const { id } = await call(page, 'mount', { fixture: 'D0', faultKind: 'remount' });
+  const result = await call(page, 'replace', id, 'T10-replacement');
+  expect(result).toMatchObject({ status: 'completed', response: {
+    status: 'fatal', diagnostic: { code: 'fixture.native_fatal', path: '/controlled-transport' },
+  } });
+  expect(await call(page, 'lifecycle', id)).toBe('fatal');
+  await expect(page.locator('#' + id)).toHaveAttribute('contenteditable', 'false');
+  const resources = await call(page, 'resources', id);
+  expect(resources.sdk.host_requests).toBe(0);
+  expect(resources.dom.continuations).toBe(0);
+  expect(resources.dom.observers).toBe(0);
+  const destroyed = await call(page, 'dispose', id);
+  expect(new TextDecoder().decode(Uint8Array.from(destroyed.receipt.recovery.originalInput))).toBe(wire('T10-replacement'));
+  expect(destroyed.sameReceipt).toBe(true);
+  expect(destroyed.native.sessions).toBe(0);
 });
 
 test('asynchronous temporary replacement busy and stale checks retain the edited live native session',async({page})=>{

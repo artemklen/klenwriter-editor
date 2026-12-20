@@ -232,6 +232,7 @@ export async function rawRequest(id,request,query=false) {
 }
 Object.assign(window.domHost,{negativeSource,startReplacement,finishReplacement,rawRequest,
   replaceInput: (id, input) => rec(id).editor.replace(input),
+  lifecycle: id => rec(id).editor.lifecycle,
 });
 
 export function malformedCompositionRequests(id) {

@@ -661,6 +661,7 @@ class MountedOwner implements MountedEditor {
     this.#replacement = true; this.#replacementInput = owned; this.#request = captured.request;
     let temporary: EditorControllerV2 | null = null;
     let publication: DomDiagnostic['publication'] = 'none';
+    let result: Submission | undefined;
     try {
       // Decode the owned bytes once, before JSON admission can conflate bad
       // encoding with malformed JSON. Keep the bytes available for recovery.
@@ -714,11 +715,11 @@ class MountedOwner implements MountedEditor {
       // No await or host callback from final idle/capture check through actual remount.
       publication = 'unknown';
       this.#forwarding++;
-      let result: Submission;
       try { result = controller.completeHostRequest(captured.request,{kind:'remount',stamp:captured.request.stamp as StampDto,input_json:text,admission:this.#configuration!.options.admission}); }
       finally { this.#forwarding--; }
       this.#request = null;
       if (result.status === 'queued') { this.#recover(this.#failure('dom.recovery_required','replace')); return result; }
+      this.#reflectFatal(result.response);
       if (result.response.status === 'ok') {
         publication = 'alreadyPublished';
         this.#observer?.disconnect();
@@ -741,7 +742,8 @@ class MountedOwner implements MountedEditor {
       // Do not let the host retry against a potentially stale view.
       const failure = domRefusal('dom.recovery_required', 'replace', controller.capture(), null, null, publication);
       this.#recover(failure);
-      return failure;
+      // Preserve the native outcome. Post-publication failures reach onRefusal.
+      return result ?? failure;
     } finally {
       temporary?.destroy(); this.#temporary = null;
       if (this.#request) controller.releaseHostRequest(this.#request);
