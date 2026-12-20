@@ -307,8 +307,8 @@
     },
     {
       "path": "packages/ui/dist/find-owner.js",
-      "bytes": 31012,
-      "sha256": "734cd3aa2b0e43cfa412233fb0c5f16383fb32ddacb7d02ae0fc54ade471b09a"
+      "bytes": 31846,
+      "sha256": "7d920f590d42ad4fcef256c38c72b2fedb2d6aa1853fb676bef348b7f27a0e32"
     },
     {
       "path": "packages/ui/dist/focus.js",

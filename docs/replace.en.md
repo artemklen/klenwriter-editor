@@ -20,6 +20,6 @@ Both commands skip any match that touches a `reference_link` and report “Skipp
 
 Each command runs in one transaction that can change up to **256 text nodes**. Several matches in the same node count as one edit. A change of formatting within a single word can split that word across several nodes.
 
-If a command exceeds the limit or would split a grapheme cluster, such as a letter and its combining accent, the editor rejects the entire transaction. The document and undo history stay unchanged. The find bar shows a general replacement error.
+If a command exceeds the limit or would split a grapheme cluster, such as a letter and its combining accent, the editor rejects the entire transaction. The document and undo history stay unchanged. For an over-limit request the find bar explains the 256-node limit and suggests narrowing the search or replacing individual matches. Skipped protected matches do not count toward the limit.
 
 The replacement buttons are disabled in read-only mode and when the editor is off. The bar explains why with “Replace is unavailable: read-only” or “Replace is unavailable: editor is off”.

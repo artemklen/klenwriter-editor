@@ -15,6 +15,8 @@ const BLOCK = new Set([
   'ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
   'HEADER', 'HR', 'LI', 'OL', 'P', 'PRE', 'SECTION', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL',
 ]);
+// KWDJ apply_ranges checks one edit per text leaf against TransactionLimits.operations.
+const MAX_REPLACE_NODES = 256;
 const MATCH_BG = '#f3d36b';
 const MATCH_INK = '#2a2416';
 const CURRENT_BG = '#e07a14';
@@ -166,7 +168,7 @@ export class FindOwner {
   #unavailable = false;
   #replacementText = '';
   #applying = false;
-  #feedback: { replaced: number; skipped: number } | 'failed' | null = null;
+  #feedback: { replaced: number; skipped: number } | 'failed' | 'node-limit' | null = null;
   #removals: (() => void)[] = [];
   #sheet: CSSStyleSheet | null = null;
   #matchName: string;
@@ -443,6 +445,9 @@ export class FindOwner {
     this.#replacement.disabled = !this.#open || !!block;
     this.#replacement.readOnly = this.#applying;
     const feedback = block ? findReplaceBlockedLabel(this.#locale, block)
+      : this.#feedback === 'node-limit' ? (this.#locale === 'ru'
+        ? `Замена не выполнена. За одну операцию можно изменить не более ${MAX_REPLACE_NODES} текстовых узлов. Заменяйте по одному или уточните запрос.`
+        : `Could not apply the replacement. One operation can change up to ${MAX_REPLACE_NODES} text nodes. Replace individual matches or narrow the search.`)
       : this.#feedback === 'failed' ? (this.#locale === 'ru'
         ? 'Не удалось применить замену целиком. Проверьте текст и попробуйте заменить по одному.'
         : 'Could not apply the replacement in full. Check the text and try one match at a time.')
@@ -509,6 +514,10 @@ export class FindOwner {
     this.#renderStatus();
     try {
       const edits = replacementEdits(this.#segments, editable, text);
+      if (!edits) {
+        this.#feedback = 'node-limit';
+        return;
+      }
       const command = createCommand('org.klenwriter.kwdj/command/replace-ranges', { kind: 'replace_ranges', edits });
       const reply = await settle(this.#editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } }));
       if (this.#destroyed) return;
@@ -684,7 +693,7 @@ interface LeafEdit { node: string; from: number; to: number; text: string }
 
 /** Coalesce the original non-overlapping hits per text leaf, retaining marks
  * and all intervening text. Only the first span receives the replacement. */
-function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): LeafEdit[] {
+function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): LeafEdit[] | null {
   const edits: LeafEdit[] = [];
   const leaves = new Map<string, string>();
   for (const segment of segments) for (const piece of segment.pieces) leaves.set(piece.node, piece.text);
@@ -708,6 +717,7 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
       const source = leaves.get(span.node)!;
       let edit = edits.at(-1);
       if (!edit || edit.node !== span.node) {
+        if (edits.length === MAX_REPLACE_NODES) return null;
         edit = { node: span.node, from: span.from, to: span.from, text: '' };
         edits.push(edit);
       }
