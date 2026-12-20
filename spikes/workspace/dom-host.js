@@ -230,7 +230,9 @@ export async function finishReplacement(id) {
 export async function rawRequest(id,request,query=false) {
   const r=rec(id),owned={...request,stamp:r.editor.capture()};return query?r.editor.query(owned):outcome(r.editor.submit(owned));
 }
-Object.assign(window.domHost,{negativeSource,startReplacement,finishReplacement,rawRequest});
+Object.assign(window.domHost,{negativeSource,startReplacement,finishReplacement,rawRequest,
+  replaceInput: (id, input) => rec(id).editor.replace(input),
+});
 
 export function malformedCompositionRequests(id) {
   const r=rec(id),before=nativeRows(id);let accessorCalls=0;

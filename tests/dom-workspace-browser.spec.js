@@ -2905,6 +2905,113 @@ test('closed payload coverage refuses unsupported targets, marks, recipes and ra
   const after=await checkpoint(page,id,'closed payload after');expect(after.canonical).toBe(before.canonical);expect(after.state).toEqual(before.state);expect(after.capture).toEqual(before.capture);expect(after.events).toEqual(before.events);expect(after.rows).toEqual(before.rows);expect(await call(page,'sameIdentity',id,'P1','/0')).toBe(true);
 });
 
+test('OSR-372 replace distinguishes invalid input, malformed UTF-8 and typed admission refusals', async ({ page }) => {
+  const { id } = await call(page, 'mount', { fixture: 'D0' });
+  await call(page, 'select', id, '/0/2', 2);
+  await call(page, 'command', id, { kind: 'insert_text', text: 'X' });
+  const before = await checkpoint(page, id, 'before invalid data');
+  const invalid = await call(page, 'replaceInput', id, [123]);
+  expect(invalid).toMatchObject({ status: 'dom_refused', diagnostic: {
+    code: 'dom.invalid_options', phase: 'replace', publication: 'none',
+  } });
+  const bad = await page.evaluate(async id => {
+    const input = new Uint8Array([0xc3, 0x28]);
+    const result = await window.domHost.replaceInput(id, input);
+    input.fill(0);
+    return { result, bytes: Array.from(window.domHost.original(id) ?? []) };
+  }, id);
+  expect(bad.result).toMatchObject({ status: 'dom_refused', diagnostic: {
+    code: 'dom.invalid_utf8', phase: 'replace', publication: 'none',
+  } });
+  expect(bad.bytes).toEqual([0xc3, 0x28]);
+  const malformed = await call(page, 'replace', id, '{', true);
+  expect(malformed).toMatchObject({ status: 'completed', response: {
+    status: 'refused', diagnostic: { code: 'kwdj.invalid_json' },
+  } });
+  const after = await checkpoint(page, id, 'after invalid data');
+  expect(after.state).toEqual(before.state);
+  expect(after.canonical).toEqual(before.canonical);
+  expect(after.lifecycle).toBe('ready');
+  expect(after.failures).toEqual([invalid, bad.result]);
+  expect(after.resources.sdk.host_requests).toBe(0);
+  expect(after.resources.dom.continuations).toBe(0);
+  expect((await call(page, 'replace', id, 'T10-replacement')).response.status).toBe('ok');
+  expect(await call(page, 'snapshot', id)).toBe(literal('T10-replacement'));
+  expect(await call(page, 'original', id)).toBeNull();
+});
+
+test('OSR-372 an internal preflight exception leaves the old session reusable', async ({ page }) => {
+  const { id } = await call(page, 'mount', { fixture: 'D0' });
+  const before = await checkpoint(page, id, 'before failed preflight');
+  const result = await page.evaluate(async id => {
+    const source = await window.domHost.fixture('T10-replacement');
+    document.createElement = () => { throw Error('controlled preflight failure'); };
+    try { return await window.domHost.replace(id, source, true); }
+    finally { delete document.createElement; }
+  }, id);
+  expect(result).toMatchObject({ status: 'dom_refused', diagnostic: {
+    code: 'dom.replace_failed', phase: 'replace', publication: 'none',
+  } });
+  const after = await checkpoint(page, id, 'after failed preflight');
+  expect(after.lifecycle).toBe('ready');
+  expect(after.failures).toEqual([result]);
+  expect(after.state).toEqual(before.state);
+  expect(after.domText).toBe(before.domText);
+  expect(after.resources.sdk.host_requests).toBe(0);
+  expect(after.resources.dom.continuations).toBe(0);
+  expect((await call(page, 'metadata')).native.sessions).toBe(1);
+  expect((await call(page, 'replace', id, 'T10-replacement')).response.status).toBe('ok');
+});
+
+for (const afterDispatch of [false, true]) {
+  test(`OSR-372 a thrown remount requires recovery even if publication is uncertain (${afterDispatch})`, async ({ page }) => {
+    const { id } = await call(page, 'mount', { fixture: 'D0' });
+    const result = await page.evaluate(async ({ id, afterDispatch }) => {
+      const { EditorController } = await import('@klenwriter/editor-sdk');
+      const proto = EditorController.prototype;
+      const complete = proto.completeHostRequest;
+      proto.completeHostRequest = function (...args) {
+        if (afterDispatch) complete.apply(this, args);
+        throw Error('controlled remount failure');
+      };
+      try { return await window.domHost.replace(id, 'T10-replacement'); }
+      finally { proto.completeHostRequest = complete; }
+    }, { id, afterDispatch });
+    expect(result).toMatchObject({ status: 'dom_refused', diagnostic: {
+      code: 'dom.recovery_required', phase: 'replace', publication: 'unknown',
+    } });
+    expect((await call(page, 'replace', id, 'D0')).diagnostic.code).toBe('dom.recovery_required');
+    await expect(page.locator('#' + id)).toHaveAttribute('contenteditable', 'false');
+    const resources = await call(page, 'resources', id);
+    expect(resources.sdk.host_requests).toBe(0);
+    expect(resources.dom.continuations).toBe(0);
+    const destroyed = await call(page, 'dispose', id);
+    expect(new TextDecoder().decode(Uint8Array.from(destroyed.receipt.recovery.originalInput))).toBe(wire('T10-replacement'));
+    expect(destroyed.sameReceipt).toBe(true);
+    expect(destroyed.resources.dom.retainedInputBytes).toBe(0);
+  });
+}
+
+test('OSR-372 a post-publication observer failure keeps the recovery input', async ({ page }) => {
+  const { id } = await call(page, 'mount', { fixture: 'D0' });
+  const result = await page.evaluate(async id => {
+    const proto = MutationObserver.prototype;
+    const observe = proto.observe;
+    proto.observe = function (element, options) {
+      if (element.id === id) throw Error('controlled observation failure');
+      return observe.call(this, element, options);
+    };
+    try { return await window.domHost.replace(id, 'T10-replacement'); }
+    finally { proto.observe = observe; }
+  }, id);
+  expect(result).toMatchObject({ status: 'dom_refused', diagnostic: {
+    code: 'dom.recovery_required', phase: 'replace', publication: 'alreadyPublished',
+  } });
+  const destroyed = await call(page, 'dispose', id);
+  expect(new TextDecoder().decode(Uint8Array.from(destroyed.receipt.recovery.originalInput))).toBe(wire('T10-replacement'));
+  expect(destroyed.resources.sdk.host_requests).toBe(0);
+});
+
 test('asynchronous temporary replacement busy and stale checks retain the edited live native session',async({page})=>{
   const {id}=await call(page,'mount',{fixture:'D0',delayReplacement:true});await call(page,'select',id,'/0/2',2);await call(page,'mark',id,'P1','/0');
   const started=await call(page,'startReplacement',id,'T10-replacement');expect(started.loaderCalls).toBe(2);expect(started.resources.sdk.host_requests).toBe(1);expect(started.resources.dom.continuations).toBe(1);

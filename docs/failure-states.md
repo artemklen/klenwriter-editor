@@ -2,8 +2,14 @@
 
 The public SDK keeps Rust admission authoritative. Unsupported profiles,
 extensions, versions and malformed input return typed refusals; callers retain
-their original bytes. A failed replacement preserves the admitted document,
-selection, history and saved revision. It does not create an empty document.
+their original bytes. A refusal before publication preserves the admitted
+document, selection, history and saved revision. The [DOM adapter](dom.md)
+reports invalid arguments as `dom.invalid_options`, malformed UTF-8 as
+`dom.invalid_utf8` and unexpected preflight failures as `dom.replace_failed`.
+Valid UTF-8 goes through SDK admission with its original diagnostics. If the
+actual remount throws, `dom.recovery_required` with `publication: 'unknown'`
+requires recovery. Preserve the recovery packet and avoid automatic retries
+when the edit may already have been published.
 
 ## Loading ownership
 
