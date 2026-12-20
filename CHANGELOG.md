@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.4.0
+
+- Use the SDK2 [verse commands](docs/command-parity.md#poetry-admission-and-line-editing)
+  `increase_verse_indent` and `decrease_verse_indent` on a line or selection.
+  Indents stop at eight steps. One Undo restores the previous layout. Stanza
+  spacing and indentation work without typed CSS `attr()`. Multiline paste at
+  the start of a line preserves block order and authored leading spaces.
+- The DOM editor displays [table captions](docs/command-parity.md#table-caption-editing)
+  above the rows. Use the KWDJ 1.1.0 profile and `set_table_caption` to edit them.
+- [Replace](docs/replace.en.md) counts actual changes, preserves the formatting
+  of identical matches and explains the 256-text-node limit. The first click
+  after typing, Undo or Redo uses the latest matches. Switching chapters while
+  holding the mouse button cancels that replacement. After the last replacement,
+  the find bar retains focus for immediate Undo, Redo or Escape.
+- Mounted `replace()` reports `dom.invalid_utf8` for bad encoding and
+  `dom.replace_failed` for unexpected preflight errors. Handle these new
+  `DomCode` values in exhaustive switches. The adapter preserves native
+  replies, disables editing on fatal remounts and reports uncertain publication
+  for [recovery](docs/failure-states.md). Invalid Vanilla flags return a
+  refused handle without starting a loader. DOM exports `refuseInvalidMount`
+  for wrappers that reject options before mounting.
+- The [Vanilla](docs/quickstart-vanilla.md) and [Angular](docs/quickstart-angular.md)
+  guides include npm setup. The Angular example connects the UI toolbar and
+  saves bold formatting. All seven web packages include a README. The
+  [author tools](README.md) have English and Russian guides.
+- Upgrade all 11 crates, seven web packages and the matching WASM together.
+  Existing documents need no migration. Both SDK ABIs, KWDJ profiles, schema
+  and corpus retain their versions. The [version policy](docs/adr/007-kwdj-version-policy.md)
+  and regression checks cover preserving newer KWDJ input without autosaving
+  on failed admission. This release includes the internal 1.3.1 changes.
+
 ## 1.3.1 (internal build only)
 
 This build is for CMS integration testing. The public release remains
