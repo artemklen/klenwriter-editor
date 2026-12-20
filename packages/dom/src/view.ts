@@ -201,6 +201,12 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     if(element.tagName.toLowerCase()!==p.tag)return false;
     const expected=new Map(Object.entries(p.attributes??{}));
     if(p.classes?.length)expected.set('class',p.classes.join(' '));
+    const lines = p.attributes?.['data-blank-lines'];
+    if (lines !== undefined) {
+      if (element.style.length !== 1 || element.style.getPropertyValue('--kw-stanza-lines') !== lines
+          || element.style.getPropertyPriority('--kw-stanza-lines')) return false;
+      expected.set('style', element.style.cssText);
+    }
     if(outer && selectedTableCells.has(element))expected.set(selectedCellAttribute,'');
     const actual=[...element.attributes].filter(a=>!outer||!['id','data-editor-node'].includes(a.name));
     return actual.length===expected.size&&actual.every(a=>expected.get(a.name)===a.value);
@@ -251,6 +257,10 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     for (const attr of [...element.attributes]) if (attr.name !== 'id' && attr.name !== 'data-editor-node') element.removeAttribute(attr.name);
     if (p.classes?.length) element.className = p.classes.join(' ');
     for (const [name, value] of Object.entries(p.attributes ?? {})) element.setAttribute(name, value!);
+    // The catalog admits only positive decimal u64 values for stanza breaks.
+    // Keep the count exact and let CSS cap the height as the viewport changes.
+    const lines = p.attributes?.['data-blank-lines'];
+    if (lines !== undefined) element.style.setProperty('--kw-stanza-lines', lines);
   }
   function createRow(view: DeepReadonly<NodeViewDto>, prepared: PreparedNode, isRoot = false, bindings = authority): Row {
     const outer = isRoot ? host : doc.createElement(prepared.presentation.tag);

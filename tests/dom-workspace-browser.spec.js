@@ -4058,3 +4058,62 @@ for (const multiple of [false, true]) {
     expect(await call(page, 'snapshot', reopened.id)).toBe(edited);
   });
 }
+
+for (const path of ['@klenwriter/editor-dom/style.css', '@klenwriter/editor/style.css']) {
+  test(`OSR-352 verse and stanza geometry without typed attr() in ${path}`, async ({ page }) => {
+    // Simulate a CSS parser that discards declarations using typed attr().
+    const css = readFileSync(new URL(import.meta.resolve(path)), 'utf8')
+      .replace(/[^{};]*attr\([^;{}]*type\([^;{}]*;/g, '');
+    expect(css).not.toMatch(/attr\([^)]*type\(/);
+    await page.route('**/verse-fallback.css', route => route.fulfill({ contentType: 'text/css', body: css }));
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const sheet = document.querySelector('link[href="/style.css"]');
+      sheet.onload = () => resolve();
+      sheet.onerror = () => reject(new Error('Verse stylesheet did not load'));
+      sheet.href = '/verse-fallback.css';
+    }));
+
+    const counts = [1, 2, 3, 4, 5, 8, 12, 1000000];
+    const content = Array.from({ length: 9 }, (_, indent) => [
+      ...(indent ? [{ type: 'stanza_break', attrs: { blank_lines: counts[indent - 1] } }] : []),
+      { type: 'verse_line', ...(indent && { attrs: { indent } }), content: [{ type: 'text', text: 'Verse' }] },
+    ]).flat();
+    const source = canonicalizeRaw(JSON.stringify({
+      schema: 'klenwriter.document', schema_version: 1, profile: 'poetry', content: [{ type: 'verse', content }],
+    }));
+    const { id, ready } = await call(page, 'mount', { source });
+    expect(ready).toBe('ready');
+    const root = page.locator('#' + id);
+    const positions = () => root.locator('.editor-verse-line').evaluateAll(lines => lines.map(line => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      return { x: range.getBoundingClientRect().left, padding: parseFloat(getComputedStyle(line).paddingInlineStart) };
+    }));
+    const original = await positions();
+    expect(original).toHaveLength(9);
+    const step = original[1].padding;
+    expect(step).toBeGreaterThan(0);
+    for (const [level, { x, padding }] of original.entries()) {
+      expect(padding).toBeCloseTo(level * step, 1);
+      expect(x - original[0].x).toBeCloseTo(level * step, 1);
+    }
+    const heights = await root.locator('.editor-stanza-break').evaluateAll(breaks =>
+      breaks.map(el => el.getBoundingClientRect().height));
+    expect(heights).toHaveLength(counts.length);
+    expect(heights[0]).toBeGreaterThan(0);
+    const viewport = await page.evaluate(() => innerHeight);
+    for (const [index, count] of counts.entries()) {
+      expect(heights[index]).toBeCloseTo(Math.min(viewport, count * heights[0]), 0);
+    }
+    await call(page, 'select', id, '/0/0/0', 1);
+    const command = await call(page, 'command', id, { kind: 'increase_verse_indent' });
+    expect(command.response).toMatchObject({ status: 'ok', value: { effect: 'changed' } });
+    const changed = [original[1], ...original.slice(1)];
+    expect(await positions()).toEqual(changed);
+    await page.keyboard.press('ControlOrMeta+KeyZ');
+    expect(await positions()).toEqual(original);
+    expect((await checkpoint(page, id, 'fallback Undo')).canonical).toBe(source);
+    await page.keyboard.press('Shift+ControlOrMeta+KeyZ');
+    expect(await positions()).toEqual(changed);
+  });
+}
