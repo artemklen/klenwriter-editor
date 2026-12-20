@@ -107,8 +107,8 @@
     },
     {
       "path": "packages/dom/dist/style.css",
-      "bytes": 3465,
-      "sha256": "b1d7defce670dbe258a52590848c79b122c6407cc681741c6e0f1fcb845cb40e"
+      "bytes": 4108,
+      "sha256": "eec1882891b35b57ec8031a496fab4054f5155e0ba4e1430bdf1c66a10f80340"
     },
     {
       "path": "packages/dom/dist/text-fragments.js",
@@ -122,8 +122,8 @@
     },
     {
       "path": "packages/dom/dist/view.js",
-      "bytes": 90291,
-      "sha256": "fafeb768fb8f273160ef5135e78456ce564f9b3093f7281053952dd6bbfea73b"
+      "bytes": 90989,
+      "sha256": "fc2ad5c8f4146912b230669cb0bce8780befbbeac94d4fa9d074698890489bf9"
     },
     {
       "path": "packages/kwdj/dist/clipboard-decode.js",
@@ -806,8 +806,8 @@
     },
     {
       "path": "packages/dom/src/view.ts",
-      "bytes": 87795,
-      "sha256": "a06fc67a1ab051216c4ec661583f979624fb5ce04484deed7eca33237334a47f"
+      "bytes": 88419,
+      "sha256": "312b0cb83a9f75a7e4ff91e6bb9197b2f71c3615b9808a6c01851504e3524273"
     },
     {
       "path": "packages/dom/tsconfig.json",
@@ -921,8 +921,8 @@
     },
     {
       "path": "packages/dom/src/style.css",
-      "bytes": 3465,
-      "sha256": "b1d7defce670dbe258a52590848c79b122c6407cc681741c6e0f1fcb845cb40e"
+      "bytes": 4108,
+      "sha256": "eec1882891b35b57ec8031a496fab4054f5155e0ba4e1430bdf1c66a10f80340"
     },
     {
       "path": "packages/kwdj/src/dom-inventory.ts",

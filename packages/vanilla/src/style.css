@@ -32,12 +32,17 @@
   outline: 2px solid var(--editor-focus-color);
   outline-offset: -2px;
 }
-.editor-surface .editor-verse-line {
-  padding-inline-start: calc(attr(data-verse-indent type(<number>), 0) * 2ch);
-}
+/* Integer steps work even when the browser only accepts attr() in content. */
+.editor-surface .editor-verse-line[data-verse-indent="1"] { padding-inline-start: 2ch; }
+.editor-surface .editor-verse-line[data-verse-indent="2"] { padding-inline-start: 4ch; }
+.editor-surface .editor-verse-line[data-verse-indent="3"] { padding-inline-start: 6ch; }
+.editor-surface .editor-verse-line[data-verse-indent="4"] { padding-inline-start: 8ch; }
+.editor-surface .editor-verse-line[data-verse-indent="5"] { padding-inline-start: 10ch; }
+.editor-surface .editor-verse-line[data-verse-indent="6"] { padding-inline-start: 12ch; }
+.editor-surface .editor-verse-line[data-verse-indent="7"] { padding-inline-start: 14ch; }
+.editor-surface .editor-verse-line[data-verse-indent="8"] { padding-inline-start: 16ch; }
 .editor-surface .editor-stanza-break {
-  block-size: 1lh;
-  block-size: min(100vh, calc(attr(data-blank-lines type(<number>), 1) * 1lh));
+  block-size: min(100vh, calc(var(--kw-stanza-lines, 1) * 1lh));
 }
 .editor-surface .editor-media-image,
 .editor-surface .editor-media-placeholder::before {
