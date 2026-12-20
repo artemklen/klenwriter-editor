@@ -52,8 +52,8 @@
     },
     {
       "path": "packages/dom/dist/index.js",
-      "bytes": 320,
-      "sha256": "1635e4ce05595efac17860cf6dc64d97e7102c51999bc59aa397dc4593aab7e6"
+      "bytes": 340,
+      "sha256": "eaf736b26f2de2ca3db7aac9da7990c775984e9aff3a6bb00d3550177a71d5b7"
     },
     {
       "path": "packages/dom/dist/input-observations.js",
@@ -77,8 +77,8 @@
     },
     {
       "path": "packages/dom/dist/mounted.js",
-      "bytes": 59344,
-      "sha256": "560f7d62bc2bffd0bb78c44e3755d68f4cb6992baff60c047d26e29d8cdab628"
+      "bytes": 59664,
+      "sha256": "8b6ce0565817db3f459f14b430fc0b40589da217bbea4d1777a367f03f2b19b5"
     },
     {
       "path": "packages/dom/dist/ownership.js",
@@ -796,8 +796,8 @@
     },
     {
       "path": "packages/dom/src/mounted.ts",
-      "bytes": 57652,
-      "sha256": "f5c6ebd74df31aee743eece71b3758cb8f9537f0f0154eef492519658e22c87d"
+      "bytes": 57976,
+      "sha256": "85907005662de9e22aa1f42994ff562f7101e96f5cc628802d00d2e048a33bd4"
     },
     {
       "path": "packages/dom/src/text-fragments.ts",
@@ -906,8 +906,8 @@
     },
     {
       "path": "packages/dom/src/index.ts",
-      "bytes": 443,
-      "sha256": "002670da2f1132ef8f237e602933c67b4c1df27777159729729a8d0f7a501d9c"
+      "bytes": 463,
+      "sha256": "1f8d27c592424cd48bd5f22832dcd0357d4e6427a77a4e1a3481705c1c692f02"
     },
     {
       "path": "packages/sdk/src/media-identity.ts",

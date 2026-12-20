@@ -210,8 +210,12 @@ class MountedOwner implements MountedEditor {
       ?? (this.#composing || this.#view?.hasProvisional() || this.#input?.isProtected()?this.#failure('dom.composition_conflict','clipboard'):null)
       ?? (this.#busy()?this.#failure('dom.busy','clipboard'):null);
   }
-  constructor(configuration: MountEditorOptions, allowedNodeTypes?: readonly string[]) {
+  constructor(configuration: MountEditorOptions | null, allowedNodeTypes?: readonly string[]) {
     this.ready = new Promise(resolve => { this.#resolve = resolve; });
+    if (configuration === null) {
+      this.#invalidOptions();
+      return;
+    }
     try {
       const options = fields(configuration);
       if (Object.keys(options).some(key => !['element','editor','renderers','mode','onRecovery','onRefusal','authorizeMediaIdentity','clipboard','textRepresentation','patchPolicy','layoutPolicy'].includes(key))) throw new TypeError();
@@ -269,11 +273,14 @@ class MountedOwner implements MountedEditor {
         void this.#initializeWithAdmission(this.#allowedNodeTypes);
       }
     } catch {
-      this.#lifecycle = 'recoveryRequired';
-      this.#element?.setAttribute('aria-busy','false');
-      const failure = domRefusal('dom.invalid_options','mount');
-      this.#settle({ ...failure, response: null, recovery: this.#packet() });
+      this.#invalidOptions();
     }
+  }
+  #invalidOptions(): void {
+    this.#lifecycle = 'recoveryRequired';
+    this.#element?.setAttribute('aria-busy','false');
+    const failure = domRefusal('dom.invalid_options','mount');
+    this.#settle({ ...failure, response: null, recovery: this.#packet() });
   }
   #openController(configuration: CreateEditorOptionsV2): EditorControllerV2 {
     if (!this.#authorizeMediaIdentity) return createEditor(configuration);
@@ -794,6 +801,10 @@ class MountedOwner implements MountedEditor {
     return Object.freeze({sdk,dom:Object.freeze({listeners:(this.#input?.listeners() ?? 0)+(this.#view?.listeners?.() ?? 0)+this.#selectionOwner.listeners()+(this.#clipboardOwner?.listeners() ?? 0),observers:this.#observer ? 1 : 0,continuations:(this.#replacement ? 1 : 0)+this.#selectionOwner.resources().restoreTickets+this.#selectionOwner.resources().animationFrames+(this.#clipboardOwner?.resources().continuations ?? 0)+this.#inputResources.continuations+this.#hostOwner.resources().focusContinuations,retainedInputBytes:(this.#original?.byteLength ?? 0)+(this.#replacementInput?.byteLength ?? 0)+this.#inputResources.retainedInputBytes+(this.#typedRecovery?.retainedBytes??0),retainedRecoveryRegions:Math.max(this.#recovery || this.#typedRecovery || this.#view?.hasProvisional() ? 1 : 0,this.#inputResources.retainedRecoveryRegions)}),selection:this.#selectionOwner.resources(),clipboard:this.#clipboardOwner?.resources() ?? Object.freeze({pending:0,continuations:0,retainedTextBytes:0}),hostRequests:this.#hostOwner.resources(),inputObservations:this.#inputObservations.resources(),popupPresentation:this.#popupPresentation.resources(),...(this.#inputResources.typing?{typing:this.#inputResources.typing}:{})});
   }
   nativeResources() { return (this.#controller ?? this.#temporary)?.nativeResources() ?? null; }
+}
+/** For adapters that reject their own options before passing a host to the DOM layer. */
+export function refuseInvalidMount(): MountedEditor {
+  return new MountedOwner(null);
 }
 /** Optional authored node allowlist checked in a read-only session on mount and document replacement. */
 export function mountEditor(options: MountEditorOptions, allowedNodeTypes?: readonly string[]): MountedEditor {
