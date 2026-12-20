@@ -274,7 +274,17 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       const wrapper = doc.createElement(mark.tag); applyPresentation(wrapper, mark); content.appendChild(wrapper);
       bindings.set(wrapper, view.id); wrappers.push(wrapper); content = wrapper;
     }
-    if (prepared.presentation.image) {
+    const { tag, label } = prepared.presentation;
+    if (tag === 'table' && label) {
+      // A caption is table metadata, never an editable child. Keep native
+      // row offsets relative to the body, starting at zero.
+      const caption = doc.createElement('caption');
+      caption.contentEditable = 'false';
+      caption.textContent = label;
+      content = doc.createElement('tbody');
+      outer.append(caption, content);
+      bindings.set(content, view.id);
+    } else if (prepared.presentation.image) {
       // Native child offsets (including caption paragraphs) index only this content element.
       content = doc.createElement('div');
       outer.append(images.create(prepared.presentation.image), content);
@@ -289,8 +299,7 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     else if (view.primitive === 'block_atom' || view.primitive === 'inline_atom') {
       outer.contentEditable = 'false';
       if (prepared.presentation.label !== undefined) content.appendChild(doc.createTextNode(prepared.presentation.label));
-    } else if (prepared.presentation.label !== undefined) {
-      // A static prefix belongs only to a noneditable atom; editable data cannot gain text.
+    } else if (label !== undefined && tag !== 'table') {
       throw new Error('dom.presentation_unsupported');
     }
     return { view, prepared, outer, content, wrappers:Object.freeze(wrappers), texts, signature: signature(prepared), placeholder: null };
@@ -388,7 +397,8 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       container: ['blockquote','ul','ol','li','div','section','table','tr','th','td'], block_atom: ['hr','div','span'], inline_atom: ['span']
     };
     if (!acceptedTags[view.primitive]?.includes(result.presentation.tag)
-      || (result.presentation.label !== undefined && view.primitive !== 'block_atom' && view.primitive !== 'inline_atom')) {
+      || (result.presentation.label !== undefined && result.presentation.tag !== 'table'
+        && view.primitive !== 'block_atom' && view.primitive !== 'inline_atom')) {
       return domRefusal('dom.presentation_unsupported', 'render', view.stamp, view.id, view.type_id || null, publication);
     }
     return result;

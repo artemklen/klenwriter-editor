@@ -3890,7 +3890,7 @@ test.describe('OSR-204 mounted table rendering', () => {
   });
 });
 
-test('OSR-318 mounted set_table_caption keeps the preceding text edit reachable through Undo and Redo', async ({ page }) => {
+test('OSR-318 OSR-353 visible mounted set_table_caption keeps the preceding text edit reachable through Undo and Redo', async ({ page }) => {
   const chapter = (text, caption) => canonicalizeRaw(JSON.stringify({
     schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content: [
       { type: 'paragraph', content: [{ type: 'text', text }] },
@@ -3939,8 +3939,19 @@ test('OSR-318 mounted set_table_caption keeps the preceding text edit reachable 
       const save = label => {
         const saved = submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 16384 });
         submit({ kind: 'release_snapshot', handle: saved.handle });
+        const rendered = element.querySelector('table');
+        const caption = rendered.caption;
+        const rect = caption?.getBoundingClientRect();
         checkpoints.push({ label, canonical: saved.canonical_json, state: state(),
-          ariaLabel: element.querySelector('table').getAttribute('aria-label') });
+          ariaLabel: rendered.getAttribute('aria-label'),
+          captions: rendered.querySelectorAll('caption').length,
+          captionText: caption?.textContent ?? null,
+          captionVisible: !!rect && rect.width > 0 && rect.height > 0 &&
+            rect.bottom <= rendered.rows[0].getBoundingClientRect().top + 1 &&
+            getComputedStyle(caption).visibility === 'visible' && getComputedStyle(caption).opacity === '1',
+          captionEditable: caption?.isContentEditable ?? false,
+          rows: rendered.rows.length, cells: rendered.rows[0].cells.length,
+        });
       };
       const edit = intent => {
         const command = kwdjCommand(intent);
@@ -3965,6 +3976,10 @@ test('OSR-318 mounted set_table_caption keeps the preceding text edit reachable 
       edit({ kind: 'set_table_caption', node: table, caption: '  Новая 🌿  ' });
       replay('undo');
       replay('undo');
+      edit({ kind: 'set_table_caption', node: table, caption: '' });
+      replay('undo');
+      replay('redo');
+      edit({ kind: 'set_table_caption', node: table, caption: '<em>Чай & кофе</em>' });
       return checkpoints;
     } finally {
       editor.destroy();
@@ -3985,12 +4000,21 @@ test('OSR-318 mounted set_table_caption keeps the preceding text edit reachable 
     ['Hello!', '  Новая 🌿  ', 4, 0],
     ['Hello!', null, 3, 1],
     ['Hello!', 'After', 2, 2],
+    ['Hello!', '', 3, 0],
+    ['Hello!', 'After', 2, 1],
+    ['Hello!', '', 3, 0],
+    ['Hello!', '<em>Чай & кофе</em>', 4, 0],
   ];
   expect(points).toHaveLength(expected.length);
   expected.forEach(([text, caption, undo, redo], i) => {
     const point = points[i];
     expect(point.canonical, point.label).toBe(chapter(text, caption));
-    expect(point.ariaLabel, point.label).toBe(caption);
+    expect(point.ariaLabel, point.label).toBe(caption || null);
+    expect(point.captions, point.label).toBe(caption ? 1 : 0);
+    expect(point.captionText, point.label).toBe(caption || null);
+    expect(point.captionVisible, point.label).toBe(Boolean(caption));
+    expect(point.captionEditable, point.label).toBe(false);
+    expect([point.rows, point.cells], point.label).toEqual([1, 1]);
     history(point, undo, redo);
   });
 });
