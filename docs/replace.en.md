@@ -1,0 +1,25 @@
+# Replace in a chapter
+
+[Русский](replace.md)
+
+Enabling [Find](find.en.md) with `find: true` also enables Replace. If the host omits this option, the editor hides both fields and leaves keyboard shortcuts, the document and undo history unchanged.
+
+## Replace one match or all matches
+
+Open **Find**, enter a search term and type the new text in **Replace with**. Leave the replacement empty to delete a match. The new text inherits the formatting at the start of the match, including bold, italics and ordinary links, just as if you typed there.
+
+Click **Replace** or press Enter in **Replace with** to change only the current match. Find advances to the next match and wraps to the first remaining match after the last one.
+
+Click **Replace all** to change each unprotected match in the original text once. The editor reports the count in a live region, such as “Replaced 2”, and searches again. Any new matches wait for the next command. For example, replacing `ab` with `b` in `ab aab` produces `b ab`. The new `ab` formed where the text joined stays in place.
+
+One Undo reverses a single replacement or the entire **Replace all** operation. Redo reapplies it. Ctrl/Cmd+Z in the find bar invokes the same document Undo.
+
+## Protected text and limits
+
+Both commands skip any match that touches a `reference_link` and report “Skipped N”. The protected text stays intact.
+
+Each command runs in one transaction that can change up to **256 text nodes**. Several matches in the same node count as one edit. A change of formatting within a single word can split that word across several nodes.
+
+If a command exceeds the limit or would split a grapheme cluster, such as a letter and its combining accent, the editor rejects the entire transaction. The document and undo history stay unchanged. The find bar shows a general replacement error.
+
+The replacement buttons are disabled in read-only mode and when the editor is off. The bar explains why with “Replace is unavailable: read-only” or “Replace is unavailable: editor is off”.

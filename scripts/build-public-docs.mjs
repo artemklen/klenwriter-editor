@@ -17,6 +17,8 @@ const sources = [
   'docs/extension-tutorial.md',
   'docs/support.md',
   'docs/corpus-contributor.md',
+  ...['text-stats', 'word-goal', 'find', 'replace', 'focus-mode', 'typewriter-mode', 'chapter-outline']
+    .flatMap(name => [`docs/${name}.en.md`, `docs/${name}.md`]),
   'docs/roadmap.md',
   'docs/versioning.md',
   'docs/migrate-to-1.0.md',
@@ -81,9 +83,9 @@ function checkPublicText(text, page) {
 
 const mask = text => text.replace(/[^\r\n]/g, ' ');
 
-function withoutFences(text) {
+function withoutFences(text, page) {
   let fence;
-  return text.split('\n').map(line => {
+  const visible = text.split('\n').map(line => {
     const mark = /^ {0,3}(```+|~~~+)(.*)$/.exec(line);
     if (fence) {
       if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = undefined;
@@ -93,18 +95,20 @@ function withoutFences(text) {
     fence = mark[1];
     return mask(line);
   }).join('\n');
+  assert(!fence, page + ' contains an unclosed code fence that could hide links');
+  return visible;
 }
 
-function markup(text) {
-  return withoutFences(text).replace(/(`+)[^\n]*?\1/g, mask);
+function markup(text, page) {
+  return withoutFences(text, page).replace(/(`+)[^\n]*?\1/g, mask);
 }
 
 const inlineLink = /(?<!\\)\]\([ \t]*(?:<([^>\r\n]+)>|([^\s<>()]+(?:\([^()\r\n]*\)[^\s<>()]*)*))/gd;
 const definedLink = /^ {0,3}\[(?!\^)[^\]\r\n]+\]:[ \t]*(?:<([^>\r\n]+)>|([^\s<>]+))/gmd;
 const htmlLink = /<(?:a|img)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)')/gid;
 
-function headings(content) {
-  const text = withoutFences(content);
+function headings(content, path) {
+  const text = withoutFences(content, path);
   const anchors = new Set(Array.from(text.matchAll(/<a\b[^>]*\b(?:name|id)\s*=\s*["']([^"']+)["']/g), match => match[1]));
   const lines = text.split('\n');
   for (const [index, line] of lines.entries()) {
@@ -123,7 +127,7 @@ function headings(content) {
 const anchorCache = new Map();
 function checkAnchor(path, anchor) {
   if (extname(path).toLowerCase() === '.md') {
-    if (!anchorCache.has(path)) anchorCache.set(path, headings(read(path)));
+    if (!anchorCache.has(path)) anchorCache.set(path, headings(read(path), path));
     assert(anchorCache.get(path).has(anchor), 'Missing heading anchor in ' + path + ': #' + anchor);
     return;
   }
@@ -164,7 +168,7 @@ function assemble(page, content) {
   checkPublicText(content, page);
   const checked = [];
   const replacements = [];
-  const visible = markup(content);
+  const visible = markup(content, page);
   for (const pattern of [inlineLink, definedLink, htmlLink]) {
     for (const match of visible.matchAll(pattern)) {
       const [start, end] = match.indices[1] ?? match.indices[2];

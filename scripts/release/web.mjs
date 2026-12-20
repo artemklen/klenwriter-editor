@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+  chmodSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, readdirSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -139,8 +139,11 @@ function stagePackage({ directory, manifest, role }, stage) {
     }
   }
   const roots = new Set(manifest.files);
-  if (role === 'vanilla' || existsSync(join(directory, 'README.md'))) roots.add('README.md');
+  roots.add('README.md');
   for (const path of roots) copy(path);
+  const readme = readFileSync(join(stage, 'README.md'), 'utf8');
+  assert(readme.includes(manifest.name) && readme.includes('npm install') && readme.includes(manifest.license),
+    manifest.name + ' needs a README with its package name, installation and license');
   const { private: _sourcePrivate, ...publishable } = manifest;
   save('package.json', Buffer.from(JSON.stringify(publishable, null, 2) + '\n'));
   const required = [...requiredMembers, ...exportTargets(manifest.exports)];

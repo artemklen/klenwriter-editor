@@ -50,12 +50,12 @@ with a separate renderer catalog and immutable native configuration. It is off
 by default; literal insertion and clipboard keep their existing semantics.
 
 The UI and vanilla bindings support optional author tools. Enable
-[word and character counts](docs/text-stats.md), a [word goal](docs/word-goal.md),
-[find](docs/find.md) and [replace](docs/replace.md), [focus mode](docs/focus-mode.md),
-[typewriter mode](docs/typewriter-mode.md) or the [chapter outline](docs/chapter-outline.md)
+[word and character counts](docs/text-stats.en.md), a [word goal](docs/word-goal.en.md),
+[find](docs/find.en.md) and [replace](docs/replace.en.md), [focus mode](docs/focus-mode.en.md),
+[typewriter mode](docs/typewriter-mode.en.md) or the [chapter outline](docs/chapter-outline.en.md)
 in the host configuration. The settings stay outside the KWDJ document.
 
-## Use the local packages
+## Get started
 
 - [Vanilla quickstart](docs/quickstart-vanilla.md)
 - [Native Rust quickstart](docs/quickstart-rust.md)

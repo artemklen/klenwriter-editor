@@ -2,8 +2,9 @@
 
 This matrix covers the desktop targets for the coordinated `1.0.0`
 distribution. Install matching editor packages from the same manifest. The
-native, vanilla and Angular quickstarts and the extension tutorial use
-internal `1.3.1` artifacts. See the [1.3.0 release](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0)
+[Vanilla](quickstart-vanilla.md) and [Angular](quickstart-angular.md)
+examples can use npm directly. The alternate bundle instructions, native
+quickstart and extension tutorial use internal `1.3.1` artifacts. See the [1.3.0 release](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0)
 for the published version. The historical [vanilla playground](../examples/vanilla-alpha/README.md)
 uses `0.1.0-alpha.1`. The archived Angular quickstart uses `0.0.0`
 bootstrap artifacts. [Package map](../package-map.json),
@@ -62,5 +63,4 @@ to identify the schema and validation rules for KWDJ JSON.
 Collaborative editing, a mobile authoring surface and integrated real
 screen-reader acceptance are deferred. The editor provides public host
 interfaces for application-specific persistence and recovery. See the
-[roadmap](roadmap.md) for the planned release and the separate experimental
-browser work.
+[roadmap](roadmap.md) for released features and remaining browser work.

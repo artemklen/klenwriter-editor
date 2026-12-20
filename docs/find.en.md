@@ -1,0 +1,37 @@
+# Find in a chapter
+
+[Русский](find.md)
+
+Find highlights words and phrases in the open chapter. Searching leaves the document, exports and undo history unchanged.
+
+## Set up Find
+
+Pass `find: true` to `createEditorUi` to enable Find and [Replace](replace.en.md). For a vanilla mount, set `ui.find` to `true`. Omit the option to hide both controls and keep the browser’s Ctrl/Cmd+F shortcut.
+
+```ts
+createEditorUi({
+  editor, editorElement, slots, locale: 'en', profile,
+  find: true,
+})
+```
+
+The find bar sits in the normal flow of the `entry` slot, clear of the text and block panel. Highlights appear only in the editor view.
+
+## Navigate matches
+
+Click **Find** or press Ctrl/Cmd+F while focus is in the text or the find bar. Type a word or phrase. The bar shows the current match and total, such as “1 of 3”, or “Nothing found” if there are no matches.
+
+| Action | Button | In the search field | In the editor or find bar |
+| --- | --- | --- | --- |
+| Go forward | **Next** | Enter | F3 |
+| Go back | **Previous** | Shift+Enter | Shift+F3 |
+
+Navigation wraps in both directions. The editor highlights the current match and scrolls it into view, even in a long chapter.
+
+Press Escape or click **Close find** to remove the highlights, close the bar and return focus to the previous caret position.
+
+## How matching works
+
+Find looks for literal, non-overlapping matches. A word can span changes in bold or other formatting. Matches stop at a `hard_break`, an atom or a block boundary. For example, searching for `клён` won’t find `кл` and `ён` on opposite sides of a hard break.
+
+By default, `клён` also finds `Клён`. Select **Case: ignore** to switch to **Case: match**. The button label and `aria-pressed` both reflect this setting.
