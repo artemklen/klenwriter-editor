@@ -169,7 +169,7 @@ export class FindOwner {
   #unavailable = false;
   #replacementText = '';
   #applying = false;
-  #feedback: { replaced: number; skipped: number } | 'failed' | 'node-limit' | null = null;
+  #feedback: { replaced: number | 'unchanged'; skipped: number } | 'failed' | 'node-limit' | null = null;
   #removals: (() => void)[] = [];
   #sheet: CSSStyleSheet | null = null;
   #matchName: string;
@@ -452,6 +452,9 @@ export class FindOwner {
       : this.#feedback === 'failed' ? (this.#locale === 'ru'
         ? 'Не удалось применить замену целиком. Проверьте текст и попробуйте заменить по одному.'
         : 'Could not apply the replacement in full. Check the text and try one match at a time.')
+      : this.#feedback?.replaced === 'unchanged'
+        ? (this.#locale === 'ru' ? 'Без изменений' : 'No changes')
+          + (this.#feedback.skipped ? '. ' + formatReplaceResult(this.#locale, 0, this.#feedback.skipped) : '')
       : this.#feedback ? formatReplaceResult(this.#locale, this.#feedback.replaced, this.#feedback.skipped) : '';
     if (this.#result.textContent !== feedback) this.#result.textContent = feedback;
     this.#root.dataset.replace = block ?? (enabled ? 'ready' : 'idle');
@@ -514,21 +517,26 @@ export class FindOwner {
     this.#applying = true;
     this.#renderStatus();
     try {
-      const edits = replacementEdits(this.#segments, editable, text);
-      if (!edits) {
+      const plan = replacementEdits(this.#segments, editable, text);
+      if (!plan) {
         this.#feedback = 'node-limit';
         return;
       }
-      const command = createCommand('org.klenwriter.kwdj/command/replace-ranges', { kind: 'replace_ranges', edits });
-      const reply = await settle(this.#editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } }));
-      if (this.#destroyed) return;
-      this.sync();
-      if (reply?.status !== 'ok' || reply.value.kind !== 'mutation' ||
-          !sameDocument(reply.value.state.stamp, this.#stamp)) {
-        this.#feedback = 'failed';
-        return;
+      const { edits, changed } = plan;
+      let replaced: number | 'unchanged' = 'unchanged';
+      if (edits.length) {
+        const command = createCommand('org.klenwriter.kwdj/command/replace-ranges', { kind: 'replace_ranges', edits });
+        const reply = await settle(this.#editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } }));
+        if (this.#destroyed) return;
+        this.sync();
+        if (reply?.status !== 'ok' || reply.value.kind !== 'mutation' ||
+            !sameDocument(reply.value.state.stamp, this.#stamp)) {
+          this.#feedback = 'failed';
+          return;
+        }
+        if (reply.value.effect !== 'unchanged') replaced = changed;
       }
-      this.#feedback = { replaced: editable.length, skipped };
+      this.#feedback = { replaced, skipped };
       let offset = 0;
       let segment = 0;
       const next = this.#matches.findIndex(match => {
@@ -694,7 +702,8 @@ interface LeafEdit { node: string; from: number; to: number; text: string }
 
 /** Coalesce the original non-overlapping hits per text leaf, retaining marks
  * and all intervening text. Only the first span receives the replacement. */
-function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): LeafEdit[] | null {
+function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): { edits: LeafEdit[]; changed: number } | null {
+  let changed = 0;
   const edits: LeafEdit[] = [];
   const leaves = new Map<string, string>();
   for (const segment of segments) for (const piece of segment.pieces) leaves.set(piece.node, piece.text);
@@ -714,6 +723,9 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
         (match.to < segment.text.length && boundaries.containing(match.to)?.index !== match.to)) {
       throw new RangeError('Match splits a grapheme');
     }
+    // Identical hits must keep their original marks across leaf boundaries.
+    if (segment.text.slice(match.from, match.to) === text) continue;
+    changed++;
     for (const [index, span] of match.spans.entries()) {
       const source = leaves.get(span.node)!;
       let edit = edits.at(-1);
@@ -729,7 +741,7 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
       edit.to = span.to;
     }
   }
-  return edits;
+  return { edits, changed };
 }
 
 async function settle(submission: MountedSubmission) {

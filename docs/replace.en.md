@@ -12,6 +12,8 @@ Click **Replace** or press Enter in **Replace with** to change only the current 
 
 Click **Replace all** to change each unprotected match in the original text once. The editor reports the count in a live region, such as “Replaced 2”, and searches again. Any new matches wait for the next command. For example, replacing `ab` with `b` in `ab aab` produces `b ab`. The new `ab` formed where the text joined stays in place.
 
+The count includes only matches that changed. Text that already matches the replacement keeps its formatting. If nothing changed, the bar says “No changes” and the editor adds no undo step.
+
 One Undo reverses a single replacement or the entire **Replace all** operation. Redo reapplies it. Ctrl/Cmd+Z in the find bar invokes the same document Undo.
 
 ## Protected text and limits
