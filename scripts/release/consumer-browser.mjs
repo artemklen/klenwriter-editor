@@ -118,7 +118,7 @@ async function checkBrowser(browser, address, expectedWasm, example) {
     assert.equal(wasmBytes.length, expectedWasm.bytes);
     assert.equal(sha256(wasmBytes), expectedWasm.sha256);
 
-    const status = page.getByRole('status', { name: '', exact: true });
+    const status = page.locator('main > p').and(page.getByRole('status', { name: '', exact: true }));
     const editor = page.getByRole('textbox', { name: 'Document' });
     const canonical = page.locator('#canonical');
     await expect(status).toHaveText('Editor ready');
@@ -148,6 +148,26 @@ async function checkBrowser(browser, address, expectedWasm, example) {
     await expect(status).toHaveText('Reopened saved document');
     await expect(editor).toHaveText('Hello, editor.x');
     assert.equal(await canonical.textContent(), saved);
+    if (example === 'angular-quickstart') {
+      // Format a real selection after replace and check the mark survives another save cycle.
+      await editor.locator('p').click();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+End');
+      await page.getByRole('toolbar').getByRole('button', { name: 'Bold', exact: true }).click();
+      await expect(editor.locator('strong')).toHaveText('Hello, editor.x');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(status).toHaveText('Saved in this browser');
+      const formatted = await canonical.textContent();
+      assert.deepEqual(JSON.parse(formatted).content, [{ type: 'paragraph', content: [
+        { type: 'text', text: 'Hello, editor.x', marks: [{ type: 'strong' }] },
+      ] }]);
+      await page.reload();
+      await expect(status).toHaveText('Editor ready');
+      await page.getByRole('button', { name: 'Reopen saved', exact: true }).click();
+      await expect(status).toHaveText('Reopened saved document');
+      await expect(editor.locator('strong')).toHaveText('Hello, editor.x');
+      assert.equal(await canonical.textContent(), formatted);
+    }
     if (example === 'vanilla-quickstart') {
       await page.getByRole('button', { name: 'Open image sample' }).click();
       await expect(status).toHaveText('Opened image sample');
