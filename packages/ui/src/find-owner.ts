@@ -274,8 +274,17 @@ export class FindOwner {
       key.stopPropagation();
       void this.#applyReplace(false);
     });
-    this.#listen(this.#replaceOne, 'click', () => { void this.#applyReplace(false); });
-    this.#listen(this.#replaceAll, 'click', () => { void this.#applyReplace(true); });
+    for (const control of [this.#replaceOne, this.#replaceAll]) {
+      // The host can switch chapters and repaint the bar while a button is held.
+      let pressed: StampDto | null = null;
+      this.#listen(control, 'pointerdown', () => { pressed = this.#stamp; });
+      this.#listen(control, 'pointercancel', () => { pressed = null; });
+      this.#listen(control, 'click', event => {
+        const source = (event as MouseEvent).detail > 0 ? pressed : null;
+        pressed = null;
+        void this.#applyReplace(control === this.#replaceAll, source ?? this.#stamp);
+      });
+    }
     const mode = new MutationObserver(() => this.#renderStatus());
     mode.observe(this.#editorElement, { attributes: true, attributeFilter: ['contenteditable', 'aria-readonly', 'aria-disabled'] });
     this.#removals.push(() => mode.disconnect());
@@ -490,11 +499,10 @@ export class FindOwner {
     return findSpanProtected(match.spans.map(span => this.#marks.get(span.node) ?? []));
   }
 
-  async #applyReplace(all: boolean): Promise<void> {
+  async #applyReplace(all: boolean, previous = this.#stamp): Promise<void> {
     if (this.#destroyed || this.#applying || !this.#open || !this.#query) return;
     // A publication can precede the next UI frame. Rebuild hits before choosing
     // ranges, but never carry a click across a chapter/session replacement.
-    const previous = this.#stamp;
     this.sync();
     if (!this.#matches.length || !previous || previous.session !== this.#stamp?.session ||
         previous.generation !== this.#stamp.generation) return;

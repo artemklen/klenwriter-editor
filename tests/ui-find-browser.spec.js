@@ -1200,6 +1200,23 @@ test('OSR-368 a pending click cannot replace matches in a different chapter', as
   expect(leaves((await host.read()).canonical)[0].text).toBe('another dog');
 });
 
+for (const action of ['one', 'all']) {
+  test(`OSR-377 held ${action} button cannot edit another chapter after repaint`, async ({ page }) => {
+    const host = await openReplacement(page, prose([paragraph('cat')]), 'cat', 'dog');
+    await host[action].hover();
+    await page.mouse.down();
+    await call(page, 'replace', host.id, prose([paragraph('another cat')]));
+    await frames(page);
+    await page.mouse.up();
+    const next = await host.read();
+    expect(leaves(next.canonical)[0].text).toBe('another cat');
+    expect(next.find.count).toBe('1');
+    expect(next.history.undo_entries).toBe('0');
+    await host[action].click();
+    expect(leaves((await host.read()).canonical)[0].text).toBe('another dog');
+  });
+}
+
 test('OSR-348 256 edited nodes can contain more than 256 matches and undo in one step', async ({ page }) => {
   const host = await openReplacement(page, prose(Array.from({ length: 256 }, () => paragraph('cat cat'))), 'cat', 'dog');
   await host.all.click();

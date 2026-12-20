@@ -12,7 +12,7 @@ Click **Replace** or press Enter in **Replace with** to change only the current 
 
 Click **Replace all** to change each unprotected match in the original text once. The editor reports the count in a live region, such as “Replaced 2”, and searches again. Any new matches wait for the next command. For example, replacing `ab` with `b` in `ab aab` produces `b ab`. The new `ab` formed where the text joined stays in place.
 
-After an edit, Undo or Redo, the editor refreshes matches before replacing text. If no matches remain, the bar shows an empty result and leaves the document intact. If the host switches chapters during a click, review the matches in the new chapter and click again.
+After an edit, Undo or Redo, the editor refreshes matches before replacing text. If no matches remain, the bar shows an empty result and leaves the document intact. If the host switches chapters while you hold the mouse button down, review the matches in the new chapter and click again.
 
 The count includes only matches that changed. Text that already matches the replacement keeps its formatting. If nothing changed, the bar says “No changes” and the editor adds no undo step.
 
