@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-import { mountEditor } from '@klenwriter/editor-dom';
+import { mountEditor, refuseInvalidMount } from '@klenwriter/editor-dom';
 import type {
   DomRefusal, InteractionMode, MountEditorOptions, MountedEditor, MountedMutation, MountedSubmission,
 } from '@klenwriter/editor-dom';
@@ -248,7 +248,7 @@ export function mount(options: VanillaMountOptions): VanillaEditor {
   try {
     prepared = prepareMount(options);
   } catch {
-    return mountEditor(options, []);
+    return refuseInvalidMount();
   }
   const editor = mountEditor(prepared.options, prepared.allowedNodeTypes);
   const state = interactionState(editor, prepared.flags);

@@ -16,6 +16,13 @@ Follow the [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/b
 document, edit text and reopen the saved JSON. The example serves the
 prebuilt WASM and a local image with a small development server.
 
+## Invalid mount options
+
+Use booleans for `readOnly` and `disabled` and `'ru'` or `'en'` for `locale`.
+If these options fail validation, `editor.ready` resolves with `status: 'dom_refused'` and `diagnostic.code` set to `dom.invalid_options`. The host
+element stays untouched and no loader runs. Call `destroy(editor)` and pass
+corrected options to a fresh `mount`.
+
 ## Editor surface
 
 Load `@klenwriter/editor/style.css` as a stylesheet through the host's asset resolver. The stylesheet applies to the mounted editor surface.

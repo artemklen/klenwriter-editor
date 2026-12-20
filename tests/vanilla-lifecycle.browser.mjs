@@ -275,6 +275,56 @@ async function disposeMode(page) {
   await expect(page.locator('#editor')).toBeEmpty();
 }
 
+test('OSR-374 invalid vanilla options stop before any fallback mount', async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { mount, destroy } = await import('@klenwriter/editor');
+    const { options, wasm } = window.vanillaFixture;
+    const cases = [
+      { readOnly: 'false' }, { disabled: 0 }, { locale: 'es' },
+      { mode: 'invalid', disabled: true }, { get readOnly() { throw Error('unexpected getter'); } },
+    ];
+    const results = [];
+    for (const bad of cases) {
+      const initial = options.element.outerHTML;
+      let reads = 0;
+      let loads = 0;
+      let getters = 0;
+      const valid = { ...options, editor: { ...options.editor, loader: async () => { loads++; return wasm; } } };
+      const invalid = Object.defineProperties({ ...valid }, Object.getOwnPropertyDescriptors(bad));
+      // A second inspection would see valid DOM options and start a real mount.
+      const config = new Proxy(invalid, {
+        ownKeys() { return Reflect.ownKeys(++reads === 1 ? invalid : valid); },
+        getOwnPropertyDescriptor(_, key) { return Object.getOwnPropertyDescriptor(reads === 1 ? invalid : valid, key); },
+        get(target, key) { getters++; return Reflect.get(target, key); },
+      });
+      const editor = mount(config);
+      const ready = await editor.ready;
+      const lifecycle = editor.lifecycle;
+      const untouched = options.element.outerHTML === initial;
+      const resources = editor.resources();
+      const receipt = destroy(editor);
+      results.push({
+        reads, loads, getters, ready, lifecycle, untouched, resources,
+        ui: editor.uiReady !== undefined, sameReceipt: receipt === destroy(editor),
+        native: JSON.parse(wasm.resourceCounts()),
+      });
+    }
+    const good = mount(options);
+    const { status } = await good.ready;
+    destroy(good);
+    return { results, status };
+  });
+  expect(results.status).toBe('ready');
+  for (const actual of results.results) {
+    expect(actual).toMatchObject({
+      reads: 1, loads: 0, getters: 0, untouched: true, ui: false, sameReceipt: true,
+      lifecycle: 'recoveryRequired', native: nativeEmpty,
+      ready: { status: 'dom_refused', diagnostic: { phase: 'mount', code: 'dom.invalid_options', publication: 'none' } },
+      resources: { sdk: { sessions: 0 }, dom: { listeners: 0, observers: 0, continuations: 0, retainedInputBytes: 0 } },
+    });
+  }
+});
+
 test('public vanilla readOnly mode preserves the mounted document and allows selection and copy', async ({ page }) => {
   await mountMode(page, { readOnly: true });
   const editor = page.getByRole('textbox', { name: 'KlenWriter Editor' });
