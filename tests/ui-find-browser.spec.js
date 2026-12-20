@@ -1008,11 +1008,43 @@ test('OSR-334 1500 matches in one chapter publish once and undo and redo togethe
   expect(state.history.undo_entries).toBe('1');
 });
 
+test('OSR-348 256 edited nodes can contain more than 256 matches and undo in one step', async ({ page }) => {
+  const host = await openReplacement(page, prose(Array.from({ length: 256 }, () => paragraph('cat cat'))), 'cat', 'dog');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 512');
+  expect(leaves(state.canonical).map(leaf => leaf.text)).toEqual(Array(256).fill('dog dog'));
+  expect(state.history.undo_entries).toBe('1');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+test('OSR-348 256 matches across 257 text nodes explain the limit in both locales', async ({ page }) => {
+  const split = paragraph([text('ca'), text('t', [{ type: 'strong' }])]);
+  const source = prose([split, ...Array.from({ length: 255 }, () => paragraph('cat'))]);
+  const host = await openReplacement(page, source, 'cat', 'dog');
+  await host.all.click();
+  const result = page.locator('#' + host.id + ' [data-editor-ui-find-result]');
+  await expect(result).toBeVisible();
+  await expect(result).toHaveText('Could not apply the replacement. One operation can change up to 256 text nodes. Replace individual matches or narrow the search.');
+  const state = await host.read();
+  expect(state.find.resultLive).toBe('polite');
+  expect(state.find.count).toBe('256');
+  expect(state.canonical).toBe(host.canonical);
+  expect(state.history).toEqual(host.history);
+  expect(state.selection).toEqual(host.selection);
+  await call(page, 'setLocale', host.id, 'ru');
+  await expect(result).toHaveText('Замена не выполнена. За одну операцию можно изменить не более 256 текстовых узлов. Заменяйте по одному или уточните запрос.');
+  await host.one.click();
+  expect((await host.read()).find.resultText).toBe('Заменено 1');
+});
+
 test('OSR-334 an over-budget batch leaves every block and history intact', async ({ page }) => {
   const host = await openReplacement(page, prose(Array.from({ length: 257 }, () => paragraph('cat'))), 'cat', 'dog');
   await host.all.click();
   const state = await host.read();
   expect(state.find.resultText).toContain('Could not apply');
+  expect(state.find.resultText).toContain('256 text nodes');
   expect(state.canonical).toBe(host.canonical);
   expect(state.history).toEqual(host.history);
   expect(state.selection).toEqual(host.selection);
@@ -1024,6 +1056,7 @@ test('OSR-334 coalescing cannot split a grapheme between two valid matches', asy
   const state = await host.read();
   expect(state.find.resultText).toContain('Could not apply');
   expect(state.canonical).toBe(host.canonical);
+  expect(state.find.resultText).not.toContain('256');
   expect(state.history).toEqual(host.history);
 });
 
