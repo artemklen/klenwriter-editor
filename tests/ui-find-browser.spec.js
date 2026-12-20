@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { selectedAxe } from '../scripts/accessibility/oracles.mjs';
 
@@ -133,14 +134,17 @@ test.beforeEach(async ({ page }) => {
           wrapper.style.padding = '8px';
         }
         document.querySelector('#ui-mounts').append(wrapper);
+        const renderers = config.captionRegistry
+          ? renderMod.createKwdjRenderers({ profileVersion: '1.1.0' })
+          : renderMod.kwdjBasicRenderers;
         const options = {
-          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: packet.kwdjProfile,
-          admission: 'validate',           access: config.access ?? 'editable', registry_json: packet.kwdjRegistryJson,
+          abi: 'editor-sdk/2', build_id: loaded.sdk.manifest.build_id, profile: config.captionRegistry ? renderers.definition.binding.profile : packet.kwdjProfile,
+          admission: 'validate', access: config.access ?? 'editable', registry_json: config.captionRegistry ?? packet.kwdjRegistryJson,
           profile_options_json: JSON.stringify({ identities: { media: [], references: config.references ?? [] }, limits: null }),
         };
         const editor = dom.mountEditor({
           element,
-          renderers: renderMod.kwdjBasicRenderers,
+          renderers,
           editor: { input: new TextEncoder().encode(JSON.stringify(config.source)), options, loader: async () => loaded.sdk },
         });
         const opened = await editor.ready;
@@ -1006,6 +1010,31 @@ test('OSR-334 1500 matches in one chapter publish once and undo and redo togethe
   expect((await host.read()).canonical).toBe(state.canonical);
   expect(state.revision).toBe('1');
   expect(state.history.undo_entries).toBe('1');
+});
+
+test('OSR-353 a visible table caption names the table without shifting Find in editable cells', async ({ page }) => {
+  const source = prose([{ type: 'table', attrs: { caption: 'cat census' }, content: [
+    { type: 'table_row', content: [{ type: 'table_cell', content: [paragraph('cat')] }] },
+  ] }]);
+  const opened = await mount(page, source, {
+    locale: 'en', captionRegistry: readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8'),
+  });
+  const root = page.locator('#' + opened.id);
+  const table = root.getByRole('table', { name: 'cat census' });
+  await expect(table.locator('caption')).toBeVisible();
+  await expect(table.locator('caption')).toHaveText('cat census');
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('cat');
+  await frames(page);
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('1 of 1');
+  const paint = await call(page, 'highlight', opened.id);
+  expect(paint.current[0] === 'cat' || paint.overlays.includes('current')).toBe(true);
+  await root.locator('[data-editor-ui-find-replace]').fill('dog');
+  await root.locator('[data-editor-ui-find-replace-all]').click();
+  await expect(table.locator('td')).toHaveText('dog');
+  await expect(table.locator('caption')).toHaveText('cat census');
+  await call(page, 'history', opened.id, 'undo');
+  expect((await call(page, 'read', opened.id)).canonical).toBe(opened.canonical);
 });
 
 test('OSR-348 256 edited nodes can contain more than 256 matches and undo in one step', async ({ page }) => {

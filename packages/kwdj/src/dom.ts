@@ -153,7 +153,7 @@ const nodes: Record<string, NodeRendererDefinition> = {
   [`${prefix}table`]: node('container', ['caption'], n => {
     const caption = attrString(n.attributes.caption);
     if (n.attributes.caption !== undefined && caption === undefined) return refused(n.type_id, n);
-    return caption ? { tag: 'table', attributes: { 'aria-label': caption } } : { tag: 'table' };
+    return caption ? { tag: 'table', label: caption, attributes: { 'aria-label': caption } } : { tag: 'table' };
   }),
   [`${prefix}table_row`]: node('container', [], () => ({ tag: 'tr' })),
   [`${prefix}table_header`]: node('container', ['align', 'colspan', 'rowspan'], n => tableCell(n, 'th')),

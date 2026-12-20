@@ -60,7 +60,8 @@ function domSegments(root: HTMLElement): DomSegment[] {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const element = node as HTMLElement;
     const tag = element.tagName;
-    if (tag === 'SCRIPT' || tag === 'STYLE') return;
+    // A caption is a table attribute in the model, outside searchable text leaves.
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CAPTION') return;
     if (tag === 'BR' || tag === 'HR') { flush(); return; }
     const block = BLOCK.has(tag);
     if (block) flush();

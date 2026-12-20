@@ -48,6 +48,7 @@ export interface CompositionAccess {
   readonly limits: Readonly<{blocks: number; nodes: number; depth: number; utf16: number}>;
   readonly row: (id: string) => CompositionRow | undefined;
   readonly ownedId: (node: Node) => string | undefined;
+  readonly ownsCaption: (id: string, node: Node) => boolean;
   readonly placeholder: (node: Node) => boolean;
   readonly point: (position: DeepReadonly<PositionDto>) => CompositionPoint | DomRefusal;
   readonly selection: () => DeepReadonly<SelectionDto> | DomRefusal | null;
@@ -153,7 +154,11 @@ export function createCompositionCorrespondence(access: CompositionAccess) {
       if(node.nodeType!==1&&node.nodeType!==3)return null;
       const original=originals?.get(node);
       const id=access.ownedId(node),row=id?access.row(id):undefined;
-      const atom=original?.atom ?? (row?.outer===node&&(row.view.primitive==='block_atom'||row.view.primitive==='inline_atom'));
+      // A table's own caption is outside editable input. Keep it in the
+      // sentinel scan so foreign replacements or text changes still fail.
+      if (baseline && node.nodeName === 'CAPTION' && (!id || !access.ownsCaption(id, node))) return null;
+      const atom=original?.atom ?? (node.nodeName === 'CAPTION'
+        || (row?.outer===node&&(row.view.primitive==='block_atom'||row.view.primitive==='inline_atom')));
       let attrs:Attributes=Object.freeze([]),tag:string|null=null;
       if(node.nodeType===1){
         const element=node as Element;tag=element.tagName;

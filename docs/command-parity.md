@@ -133,6 +133,12 @@ Its `payload_json` encodes the three fields above. A string sets
 empty string. Pass `null` to remove the attribute. Omitting `caption`
 is an invalid request.
 
+On the editing surface, a nonempty caption appears as plain text in a
+noneditable `<caption>` above the rows. The table keeps its accessible
+name. An empty string or a removed attribute hides the caption. Use
+`set_table_caption` to edit it. Find and Replace operate on text nodes,
+so the caption stays outside their matches.
+
 Use `query_command` with the current stamp to check availability, then
 submit a `command` with `history_hint: { kind: 'isolated' }`. Each change
 preserves node IDs, cell contents and the selection. One Undo restores

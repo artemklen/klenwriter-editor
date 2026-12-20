@@ -213,6 +213,22 @@ class DragMeasurement {
     const rects=element.getClientRects();
     if(!Number.isSafeInteger(rects.length)||rects.length<0||rects.length>256-this.rects)throw limited;
     this.rects+=rects.length;
+    // Firefox reports a table and its own caption as two rectangles.
+    // Combine only the verified adjoining caption, never arbitrary fragments.
+    if (rects.length === 2 && element.localName === 'table') {
+      const caption = (element as HTMLTableElement).caption;
+      if (!caption || this.view.geometryOwner(caption)?.outer !== element
+          || this.style(caption).display !== 'table-caption') throw unsupported;
+      const body = this.rawRect(rects[0]), label = this.rawRect(rects[1]);
+      if (body.height <= 0 || !equalRect(label, this.fragment(caption))) throw unsupported;
+      const [top, bottom] = body.y < label.y ? [body, label] : [label, body];
+      if (Math.abs(top.y + top.height - bottom.y) >= 1) throw unsupported;
+      const x = Math.min(body.x, label.x);
+      const width = Math.max(body.x + body.width, label.x + label.width) - x;
+      const height = bottom.y + bottom.height - top.y;
+      if (!Number.isFinite(width) || !Number.isFinite(height)) throw unsupported;
+      return Object.freeze({ x, y: top.y, width, height });
+    }
     if(rects.length!==1)throw unsupported;
     const rect=this.rawRect(rects[0]);if(rect.height<=0)throw unsupported;
     return rect;
