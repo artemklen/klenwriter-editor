@@ -89,7 +89,15 @@ export interface DomView {
   boundedText(element: Node): string | DomRefusal;
   destroy(options?: { readonly retainRegion?: boolean }): void;
 }
-interface Row { view: DeepReadonly<NodeViewDto>; prepared: PreparedNode; outer: HTMLElement; content: HTMLElement; wrappers: readonly HTMLElement[]; texts: readonly Text[]; signature: string; placeholder: HTMLBRElement | null }
+interface CaptionPresentation { element: HTMLTableCaptionElement; text: Text; label: string }
+function intactCaption(row: Row): boolean {
+  const caption = row.caption;
+  return !!caption && row.outer.childNodes.length === 2 && row.outer.firstChild === caption.element
+    && row.outer.lastChild === row.content && caption.element.contentEditable === 'false'
+    && caption.element.childNodes.length === 1 && caption.element.firstChild === caption.text
+    && caption.text.data === caption.label;
+}
+interface Row { caption?: CaptionPresentation; view: DeepReadonly<NodeViewDto>; prepared: PreparedNode; outer: HTMLElement; content: HTMLElement; wrappers: readonly HTMLElement[]; texts: readonly Text[]; signature: string; placeholder: HTMLBRElement | null }
 interface AssociatedRange { readonly selection: Selection; readonly range: Range; readonly parkingPoint: HTMLElement }
 const noText: readonly Text[] = Object.freeze([]);
 interface Provisional { stamp: DeepReadonly<StampDto>; ids: readonly string[]; originals: ReadonlyMap<string, string>; retained: HTMLElement; composing: boolean; protected: ReadonlySet<string>; window: { parent: HTMLElement; before: ChildNode | null; after: ChildNode | null } | null; composition?: CompositionWindow; forceTransfer?: boolean }
@@ -182,6 +190,10 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       {node:selection.focusNode,offset:selection.focusOffset}));
   }
   const correspondence = createCompositionCorrespondence({host,limits:domRegionLimits,row:id=>rows.get(id),ownedId:node=>authority.get(node),
+    ownsCaption: (id, node) => {
+      const row = rows.get(id);
+      return row?.caption?.element === node && intactCaption(row);
+    },
     placeholder:node=>placeholders.has(node),point:domPoint,selection:readSelection,generation:()=>compositionGeneration});
   const refusal = (code: 'dom.renderer_missing' | 'dom.presentation_unsupported' | 'dom.composition_conflict' | 'dom.reconcile_limit' | 'dom.disposed',
     node: string | null = null, publication: DomDiagnostic['publication'] = 'none') => domRefusal(code, 'render', currentStamp, node, node ? rows.get(node)?.view.type_id || null : null, publication);
@@ -274,15 +286,20 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       const wrapper = doc.createElement(mark.tag); applyPresentation(wrapper, mark); content.appendChild(wrapper);
       bindings.set(wrapper, view.id); wrappers.push(wrapper); content = wrapper;
     }
+    let caption: CaptionPresentation | undefined;
     const { tag, label } = prepared.presentation;
     if (tag === 'table' && label) {
       // A caption is table metadata, never an editable child. Keep native
       // row offsets relative to the body, starting at zero.
-      const caption = doc.createElement('caption');
-      caption.contentEditable = 'false';
-      caption.textContent = label;
+      const element = doc.createElement('caption');
+      const text = doc.createTextNode(label);
+      caption = { element, text, label };
+      element.contentEditable = 'false';
+      element.appendChild(text);
       content = doc.createElement('tbody');
-      outer.append(caption, content);
+      outer.append(element, content);
+      bindings.set(element, view.id);
+      bindings.set(text, view.id);
       bindings.set(content, view.id);
     } else if (prepared.presentation.image) {
       // Native child offsets (including caption paragraphs) index only this content element.
@@ -302,7 +319,7 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     } else if (label !== undefined && tag !== 'table') {
       throw new Error('dom.presentation_unsupported');
     }
-    return { view, prepared, outer, content, wrappers:Object.freeze(wrappers), texts, signature: signature(prepared), placeholder: null };
+    return { view, prepared, outer, content, ...(caption && { caption }), wrappers:Object.freeze(wrappers), texts, signature: signature(prepared), placeholder: null };
   }
   function ownedTexts(row: Row, expected: string | null = row.view.text): boolean {
     return expected !== null && matchesTextFragments(row.content,row.texts,expected)
@@ -485,12 +502,15 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     let id = authority.get(node);
     if (!id && placeholders.has(node) && node.parentNode) id = authority.get(node.parentNode);
     const row = id ? rows.get(id) : undefined;
-    return row && (node === row.outer || node === row.content || row.texts.includes(node as Text) || node === row.placeholder || row.wrappers.includes(node as HTMLElement))
+    if (row?.caption && !intactCaption(row)) return null;
+    return row && (node === row.outer || node === row.content || node === row.caption?.element || node === row.caption?.text
+      || row.texts.includes(node as Text) || node === row.placeholder || row.wrappers.includes(node as HTMLElement))
       ? geometryRow(row.view.id) : null;
   }
   function positionAt(node: Node, offset: number): DeepReadonly<PositionDto> | DomRefusal | null {
     const id = authority.get(node), row = id ? rows.get(id) : undefined;
     if (!row || !host.contains(node) && node !== host) return null;
+    if (node === row.caption?.element || node === row.caption?.text) return null;
     if (row.view.primitive === 'text') {
       if (!Number.isSafeInteger(offset) || offset < 0 || !ownedTextChain(row)) return refusal('dom.presentation_unsupported', id!);
       let nativeOffset = fragmentOffset(row.texts,row.content,node,offset);

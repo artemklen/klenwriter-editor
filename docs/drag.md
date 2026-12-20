@@ -48,6 +48,9 @@ objects, copied NodeViews, a catalog or schema permission. Source and target
 share limits of 1,024 distinct objects/child slots, 128 ancestors and 256 raw
 rectangles, including final validation. Unsupported, clipped, foreign, cloned,
 detached, fragmented or incoherent objects do not become fallback destinations.
+Firefox can report two adjoining rectangles for one table with a caption.
+The adapter includes the caption in the table bounds only when it verifies
+that the second rectangle belongs to the table's own caption.
 Existing geometry request types and behavior remain available.
 An owned hit less than one CSS pixel outside a positive measured rectangle on
 each axis can retain source-only transit while remaining strictly inside its

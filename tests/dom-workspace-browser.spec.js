@@ -3899,7 +3899,7 @@ test('OSR-318 OSR-353 visible mounted set_table_caption keeps the preceding text
       ] },
     ],
   }));
-  const points = await page.evaluate(async ({ source, registry }) => {
+  const { checkpoints: points, lifecycle, clone } = await page.evaluate(async ({ source, registry }) => {
     const { sdkBuildId } = await import('@klenwriter/editor-sdk');
     const { mountEditor } = await import('@klenwriter/editor-dom');
     const { kwdjCommand } = await import('@klenwriter/editor-kwdj');
@@ -3942,7 +3942,12 @@ test('OSR-318 OSR-353 visible mounted set_table_caption keeps the preceding text
         const rendered = element.querySelector('table');
         const caption = rendered.caption;
         const rect = caption?.getBoundingClientRect();
+        const drag = editor.geometry.read({ kind: 'drag', stamp: editor.capture(), context: editor.context(),
+          source: table, point: null, insideParent: null });
         checkpoints.push({ label, canonical: saved.canonical_json, state: state(),
+          geometry: editor.geometry.read({ kind: 'block', stamp: editor.capture(), node: table }).status,
+          drag: drag.status,
+          dragHeight: drag.sourceBox?.rect.height, tableHeight: rendered.getBoundingClientRect().height,
           ariaLabel: rendered.getAttribute('aria-label'),
           captions: rendered.querySelectorAll('caption').length,
           captionText: caption?.textContent ?? null,
@@ -3980,7 +3985,28 @@ test('OSR-318 OSR-353 visible mounted set_table_caption keeps the preceding text
       replay('undo');
       replay('redo');
       edit({ kind: 'set_table_caption', node: table, caption: '<em>Чай & кофе</em>' });
-      return checkpoints;
+      // Controlled IME sequence. A caption is immutable presentation within
+      // the neighboring subtree, outside the composing paragraph.
+      element.focus();
+      const leaf = document.createTreeWalker(element.querySelector('p'), NodeFilter.SHOW_TEXT).nextNode();
+      getSelection().collapse(leaf, 5);
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+      if (editor.lifecycle === 'ready') {
+        leaf.insertData(5, 'Ж');
+        getSelection().collapse(leaf, 6);
+        element.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: 'Ж' }));
+        element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'Ж' }));
+        const revision = checkpoints.at(-1).state.stamp.revision;
+        for (let i = 0; i < 60 && editor.lifecycle === 'ready' && editor.capture()?.revision === revision; i++) {
+          await new Promise(requestAnimationFrame);
+        }
+      }
+      const lifecycle = editor.lifecycle;
+      if (lifecycle === 'ready') save('adjacent composition');
+      const caption = element.querySelector('caption');
+      caption.replaceWith(caption.cloneNode(true));
+      const clone = editor.geometry.read({ kind: 'block', stamp: editor.capture(), node: table });
+      return { checkpoints, lifecycle, clone };
     } finally {
       editor.destroy();
       element.remove();
@@ -4004,12 +4030,18 @@ test('OSR-318 OSR-353 visible mounted set_table_caption keeps the preceding text
     ['Hello!', 'After', 2, 1],
     ['Hello!', '', 3, 0],
     ['Hello!', '<em>Чай & кофе</em>', 4, 0],
+    ['HelloЖ!', '<em>Чай & кофе</em>', 5, 0],
   ];
+  expect(clone).toMatchObject({ status: 'dom_refused', diagnostic: { code: 'dom.selection_geometry_unsupported' } });
+  expect(lifecycle).toBe('ready');
   expect(points).toHaveLength(expected.length);
   expected.forEach(([text, caption, undo, redo], i) => {
     const point = points[i];
     expect(point.canonical, point.label).toBe(chapter(text, caption));
     expect(point.ariaLabel, point.label).toBe(caption || null);
+    expect(point.geometry, point.label).toBe('measured');
+    expect(point.drag, point.label).toBe('drag_measured');
+    expect(point.dragHeight, point.label).toBeCloseTo(point.tableHeight, 1);
     expect(point.captions, point.label).toBe(caption ? 1 : 0);
     expect(point.captionText, point.label).toBe(caption || null);
     expect(point.captionVisible, point.label).toBe(Boolean(caption));

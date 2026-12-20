@@ -27,8 +27,8 @@
     },
     {
       "path": "packages/dom/dist/composition-view.js",
-      "bytes": 45153,
-      "sha256": "29424dfb441e55ceddce46f1ddf6e84056aa9d0b9bc20a1f9235624e84f8bec7"
+      "bytes": 45490,
+      "sha256": "a19821f448ae3309501eb0e96c7bfda4ee7de23b96b84af47bb6b39e2c6bd2b2"
     },
     {
       "path": "packages/dom/dist/composition.js",
@@ -37,8 +37,8 @@
     },
     {
       "path": "packages/dom/dist/drag-geometry.js",
-      "bytes": 25910,
-      "sha256": "6333e23800035fd3666ae0b35a2b63d06e184bfdd49a28252bbe477f8a517b3a"
+      "bytes": 27112,
+      "sha256": "779d17639eb2ff5eaf39902017d9f979ca37859644338f473a50868d3e5149e8"
     },
     {
       "path": "packages/dom/dist/geometry.js",
@@ -122,8 +122,8 @@
     },
     {
       "path": "packages/dom/dist/view.js",
-      "bytes": 91483,
-      "sha256": "7f917b0b405f21599ba1c9743e7a84786cfd5a28784f2474924c556f97e04235"
+      "bytes": 92529,
+      "sha256": "e3e1d30d68c8cfc8a82d1b9130834a54c02887c8a78962456982cbe043bfc3db"
     },
     {
       "path": "packages/kwdj/dist/clipboard-decode.js",
@@ -776,13 +776,13 @@
     },
     {
       "path": "packages/dom/src/composition-view.ts",
-      "bytes": 41969,
-      "sha256": "61eca3d1b2199d72f7494ed0f921821d610897d1ed37733b0fe9ab6bb0d2894f"
+      "bytes": 42325,
+      "sha256": "dbbc2299b46d0409228d00129a664a82f711f217521b1d43ed3a8439a6ff9a4f"
     },
     {
       "path": "packages/dom/src/drag-geometry.ts",
-      "bytes": 23433,
-      "sha256": "93a2059df0642700d26620de418de205ca8bb54f6b56750ac37fb7e7393d14af"
+      "bytes": 24505,
+      "sha256": "f7fda269e33db14878354ef489deb708d4d31c36d544d121491b0c7da7fdaca7"
     },
     {
       "path": "packages/dom/src/geometry.ts",
@@ -806,8 +806,8 @@
     },
     {
       "path": "packages/dom/src/view.ts",
-      "bytes": 88847,
-      "sha256": "7841783d4bb3474d92eec536da535bec5614163a5c30f47b498f6a4301162417"
+      "bytes": 89963,
+      "sha256": "a912100f045956e1f142a084e3f6bb59933485b07b5b04057a6ac3a6a5ff2273"
     },
     {
       "path": "packages/dom/tsconfig.json",
