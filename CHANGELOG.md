@@ -14,15 +14,15 @@ This build is for CMS integration testing. The public release remains
 
 ## 1.3.0
 
-- Hosts can enable live [word and character counts](docs/text-stats.md)
-  with an optional [word goal](docs/word-goal.md) for each chapter.
-- [Find](docs/find.md) highlights matches across formatting boundaries.
-  [Replace](docs/replace.md) skips protected references and commits all
+- Hosts can enable live [word and character counts](docs/text-stats.en.md)
+  with an optional [word goal](docs/word-goal.en.md) for each chapter.
+- [Find](docs/find.en.md) highlights matches across formatting boundaries.
+  [Replace](docs/replace.en.md) skips protected references and commits all
   accepted matches in one undoable change. A batch can touch up to 256
   text nodes. An over-limit attempt leaves the document unchanged.
-- [Focus mode](docs/focus-mode.md) keeps the selected paragraphs clear.
-  [Typewriter mode](docs/typewriter-mode.md) centers the caret line.
-  The [chapter outline](docs/chapter-outline.md) navigates to headings.
+- [Focus mode](docs/focus-mode.en.md) keeps the selected paragraphs clear.
+  [Typewriter mode](docs/typewriter-mode.en.md) centers the caret line.
+  The [chapter outline](docs/chapter-outline.en.md) navigates to headings.
 - `@klenwriter/editor-ui` adds optional `createEditorUi` settings
   `textStats` (including `wordGoal`), `find`, `focusMode`, `typewriter`
   and `outline`, with helper functions and types exported from the package

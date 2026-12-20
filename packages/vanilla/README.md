@@ -1,4 +1,22 @@
-# KlenWriter Editor
+# KlenWriter Editor · Vanilla browser editor
+
+Mount KlenWriter Editor in a browser page with `mount`, export KWDJ JSON
+and release the editor with `destroy`. Your application owns the document
+store and decides when to save.
+
+## Install
+
+```sh
+npm install --save-exact @klenwriter/editor
+```
+
+Keep all `@klenwriter/editor` packages and the WASM binary on the same release.
+
+Follow the [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/main/docs/quickstart-vanilla.md) to open a
+document, edit text and reopen the saved JSON. The example serves the
+prebuilt WASM and a local image with a small development server.
+
+## Editor surface
 
 Load `@klenwriter/editor/style.css` as a stylesheet through the host's asset resolver. The stylesheet applies to the mounted editor surface.
 
@@ -41,3 +59,8 @@ The public `alphaBlockTypes` map lists the authored node types accepted at mount
 | `org.example.notes` | `org.example.notes/hard_break` |
 | `org.example.notes` | `org.example.notes/paragraph` |
 | `org.example.notes` | `org.example.notes/text` |
+
+## License
+
+MIT OR Apache-2.0. Choose the [MIT license](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE-MIT) or the
+[Apache License 2.0](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE-APACHE). Both files are included in the package.

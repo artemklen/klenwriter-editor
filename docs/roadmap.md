@@ -1,29 +1,34 @@
 # Roadmap
 
-## Available in local packages
+## Released
 
-- Generic Rust session core with a versioned, declarative extension boundary.
-  KWDJ v1 and Generic Notes are independent profiles.
-- Prebuilt browser WASM, a framework-free DOM editor and an Angular binding.
-  Hosts supply saving, reference resolution, media and dialog behavior.
-- Local installer examples, canonical JSON import/export and a public
-  [corpus contribution path](corpus-contributor.md).
+The editor ships as a coordinated set of Rust crates, npm packages and
+prebuilt WebAssembly. Start with the [Vanilla](quickstart-vanilla.md),
+[Angular](quickstart-angular.md) or [Rust](quickstart-rust.md) guide.
+The [changelog](../CHANGELOG.md) lists the changes in each distribution.
 
-See the [compatibility matrix](support.md) for browser tiers and the limitations
-of the current preview.
+| Release | What became available |
+| --- | --- |
+| 1.0.0 | A generic Rust editing session, a versioned extension interface, KWDJ and Generic Notes profiles, a browser editor and Angular bindings. The [extension tutorial](extension-tutorial.md) covers saving and reopening. Releases include a manifest, provenance and clean installation checks. |
+| 1.1.0 | Optional table captions with KWDJ profile 1.1.0, and image rendering from host-provided URLs. The original 1.0.0 profile remains available. |
+| 1.1.1 | Captions travel with whole tables during copy and paste. The toolbar and block controls adapt to narrow spaces. |
+| 1.2.0 | Hosts can add, edit or remove a table caption in one undoable command. |
+| 1.3.0 | Hosts can opt into [counts](text-stats.en.md), [word goals](word-goal.en.md), [find](find.en.md), [replace](replace.en.md), [focus mode](focus-mode.en.md), [typewriter mode](typewriter-mode.en.md) and a [chapter outline](chapter-outline.en.md). |
 
-## Planned for 1.0
+## Work toward 1.4.0
 
-- Coordinated native and web packages, with an external clean-install check and
-  versioned provenance.
-- Release-specific operating-system and browser results, a changelog, and
-  migration, support and deprecation guidance.
-- An independent walkthrough that adds an extension, saves a document and
-  opens it again.
+The internal 1.3.1 build covers focus after the final replacement and checks
+how older readers preserve documents with newer KWDJ versions. It has no
+separate public distribution. The next public release also targets verse
+indent commands, a shorter npm setup and a clear message when a replacement
+would exceed the limit of 256 text nodes.
 
-## Deferred
+## Compatibility and longer-term work
 
-- Promotion of Firefox from experimental compatibility after the installed
-  production-adapter checks described in the [support matrix](support.md).
-- Mobile authoring, CJK composition acceptance, collaborative editing and
-  real screen-reader acceptance.
+Desktop Firefox and Chrome on Linux remain experimental. Promotion requires
+installed-browser qualification on the production adapter. See the
+[compatibility matrix](support.md) and [maintenance policy](support-policy.md).
+
+Mobile authoring, CJK composition qualification, collaborative editing and
+testing with real screen readers have no scheduled release. You can
+[contribute a document case](corpus-contributor.md) to the public corpus.
