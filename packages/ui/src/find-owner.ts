@@ -491,11 +491,16 @@ export class FindOwner {
   }
 
   async #applyReplace(all: boolean): Promise<void> {
-    if (this.#destroyed || this.#applying || !this.#open || !this.#query || !this.#matches.length) return;
+    if (this.#destroyed || this.#applying || !this.#open || !this.#query) return;
+    // A publication can precede the next UI frame. Rebuild hits before choosing
+    // ranges, but never carry a click across a chapter/session replacement.
+    const previous = this.#stamp;
+    this.sync();
+    if (!this.#matches.length || !previous || previous.session !== this.#stamp?.session ||
+        previous.generation !== this.#stamp.generation) return;
     if (this.#editBlock()) { this.#renderStatus(); return; }
     const stamp = this.#editor.capture();
     if (!stamp || !sameDocument(this.#stamp, stamp)) {
-      this.sync();
       this.#feedback = 'failed';
       this.#renderStatus();
       return;

@@ -1115,6 +1115,91 @@ test('OSR-367 protected hits stay visible alongside unchanged hits', async ({ pa
   expect(state.canonical).toBe(opened.canonical);
 });
 
+// Activate before the UI's next animation frame, while the displayed hits are stale.
+async function replaceBeforeRefresh(host, action, edit) {
+  await host[action].evaluate(async (button, { id, edit }) => {
+    const api = window.findHost;
+    if (edit.history) await api.history(id, edit.history);
+    else {
+      await api.selectRange(id, edit.from, edit.to);
+      await api.command(id, edit.intent);
+    }
+    button.focus();
+    button.click();
+  }, { id: host.id, edit });
+  return host.read();
+}
+
+for (const action of ['one', 'all']) {
+  test(`OSR-368 first replace ${action} after typing, Undo and Redo uses fresh matches`, async ({ page }) => {
+    const host = await openReplacement(page, prose([paragraph('cat')]), 'cat', 'dog');
+    const state = await replaceBeforeRefresh(host, action, {
+      from: 0, to: 0, intent: { kind: 'insert_text', text: 'new cat ' },
+    });
+    const expected = action === 'one' ? 'new dog cat' : 'new dog dog';
+    expect(leaves(state.canonical)[0].text).toBe(expected);
+    expect(state.find.resultText).toBe(action === 'one' ? 'Replaced 1' : 'Replaced 2');
+    expect(state.find.count).toBe(action === 'one' ? '1' : '0');
+    expect(state.insideFind).toBe(true);
+    expect(state.history.undo_entries).toBe('2');
+    await call(page, 'history', host.id, 'undo');
+    expect(leaves((await host.read()).canonical)[0].text).toBe('new cat cat');
+    const afterUndo = await replaceBeforeRefresh(host, action, { history: 'undo' });
+    expect(leaves(afterUndo.canonical)[0].text).toBe('dog');
+    expect(afterUndo.find.resultText).toBe('Replaced 1');
+    expect(afterUndo.find.count).toBe('0');
+    expect(afterUndo.insideFind).toBe(true);
+    await call(page, 'history', host.id, 'undo');
+    expect((await host.read()).canonical).toBe(host.canonical);
+    await call(page, 'selectRange', host.id, 0, 0);
+    await call(page, 'command', host.id, { kind: 'insert_text', text: 'new cat ' });
+    await call(page, 'history', host.id, 'undo');
+    expect((await host.read()).canonical).toBe(host.canonical);
+    const afterRedo = await replaceBeforeRefresh(host, action, { history: 'redo' });
+    expect(leaves(afterRedo.canonical)[0].text).toBe(expected);
+    expect(afterRedo.find.resultText).toBe(state.find.resultText);
+    expect(afterRedo.find.count).toBe(state.find.count);
+    expect(afterRedo.insideFind).toBe(true);
+  });
+
+  test(`OSR-368 first replace ${action} after deletion ignores obsolete positions`, async ({ page }) => {
+    const host = await openReplacement(page, prose([paragraph('cat and cat')]), 'cat', 'dog');
+    const state = await replaceBeforeRefresh(host, action, {
+      from: 0, to: 3, intent: { kind: 'delete_selection', scope: 'profile_body' },
+    });
+    expect(leaves(state.canonical)[0].text).toBe(' and dog');
+    expect(state.find.resultText).toBe('Replaced 1');
+    expect(state.insideFind).toBe(true);
+    await call(page, 'history', host.id, 'undo');
+    expect(leaves((await host.read()).canonical)[0].text).toBe(' and cat');
+    const gone = await replaceBeforeRefresh(host, action, {
+      from: 5, to: 8, intent: { kind: 'delete_selection', scope: 'profile_body' },
+    });
+    expect(leaves(gone.canonical)[0].text).toBe(' and ');
+    expect(gone.find.count).toBe('0');
+    expect(gone.find.state).toBe('none');
+    expect(gone.find.resultText).toBe('');
+    expect(gone.insideFind).toBe(true);
+    expect(gone.history.undo_entries).toBe('2');
+    await page.keyboard.press('Control+z');
+    expect(leaves((await host.read()).canonical)[0].text).toBe(' and cat');
+  });
+}
+
+test('OSR-368 a pending click cannot replace matches in a different chapter', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('cat')]), 'cat', 'dog');
+  await host.all.evaluate(async (button, { id, source }) => {
+    await window.findHost.replace(id, source);
+    button.click();
+  }, { id: host.id, source: prose([paragraph('another cat')]) });
+  const next = await host.read();
+  expect(leaves(next.canonical)[0].text).toBe('another cat');
+  expect(next.find.count).toBe('1');
+  expect(next.history.undo_entries).toBe('0');
+  await host.one.click();
+  expect(leaves((await host.read()).canonical)[0].text).toBe('another dog');
+});
+
 test('OSR-348 256 edited nodes can contain more than 256 matches and undo in one step', async ({ page }) => {
   const host = await openReplacement(page, prose(Array.from({ length: 256 }, () => paragraph('cat cat'))), 'cat', 'dog');
   await host.all.click();
