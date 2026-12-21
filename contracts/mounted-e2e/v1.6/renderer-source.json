@@ -247,8 +247,8 @@
     },
     {
       "path": "packages/ui/dist/style.css",
-      "bytes": 13035,
-      "sha256": "e421a68b9a238336f4bc5174ad1a5d9c466a8a44d33990842c7236c3a44f3e45"
+      "bytes": 13238,
+      "sha256": "01753d18d6a0965727d9b534ae1457aac1b8f36627edc2dfc263bb3f43f143fd"
     },
     {
       "path": "packages/ui/dist/types.js",
