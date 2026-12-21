@@ -45,7 +45,8 @@ function boundary(primitive: string): boolean {
 export function findFold(text: string): string {
   let out = '';
   for (const unit of text) {
-    const lower = unit.toLowerCase();
+    // Unicode simple folding maps both final sigma (ς) and capital sigma (Σ) to σ.
+    const lower = unit === 'ς' ? 'σ' : unit.toLowerCase();
     out += lower.length === unit.length ? lower : unit;
   }
   return out;

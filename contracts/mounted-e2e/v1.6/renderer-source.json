@@ -302,8 +302,8 @@
     },
     {
       "path": "packages/ui/dist/find.js",
-      "bytes": 6983,
-      "sha256": "efcc8c53181ab6c32f36c33673f34154cb379c50323340140fa335eed44c77c7"
+      "bytes": 7097,
+      "sha256": "9d9c543da58ac5903f4dfa784f632e685d8878d170f622d7f28f59fca6eb022d"
     },
     {
       "path": "packages/ui/dist/find-owner.js",
