@@ -21,6 +21,8 @@ export interface MountedPopupPresentation {
 export type MountedLifecycle = 'loading' | 'ready' | 'recoveryRequired' | 'disposing' | 'destroyed' | 'fatal';
 export type DomCode = 'dom.invalid_options' | 'dom.invalid_utf8' | 'dom.replace_failed' | 'dom.not_ready' | 'dom.disposed' | 'dom.renderer_binding_mismatch' | 'dom.renderer_missing' | 'dom.presentation_unsupported' | 'dom.command_unsupported' | 'dom.explicit_method_required' | 'dom.composition_conflict' | 'dom.mode_blocked' | 'dom.native_read_only' | 'dom.busy' | 'dom.stale_replace' | 'dom.reconcile_limit' | 'dom.recovery_required' | 'dom.recovery_callback_failed' | 'dom.invalid_bookmark' | 'dom.stale_selection' | 'dom.selection_unsynchronized' | 'dom.selection_missing' | 'dom.selection_limit' | 'dom.clipboard_unavailable' | 'dom.clipboard_write_failed' | 'dom.clipboard_timeout' | 'dom.clipboard_decode_failed' | 'dom.clipboard_recovery_pending' | 'dom.selection_geometry_unsupported' | 'dom.invalid_host_request' | 'dom.stale_host_request' | CompositionDomCode;
 export interface DomDiagnostic {
+  /** The selected structure has no lossless representation in the requested block. */
+  readonly reason?: 'lossy_transform';
   readonly code: DomCode;
   readonly phase: 'mount' | 'command' | 'render' | 'replace' | 'mode' | 'destroy' | 'selection' | 'clipboard' | 'composition' | 'geometry' | 'host_request';
   readonly stamp: DeepReadonly<StampDto> | null;
@@ -74,12 +76,20 @@ export interface MarkRendererDefinition { readonly attributes: readonly string[]
 export interface InputCommandBindings { readonly insertText?: (text: string) => CommandDto; readonly enter?: () => CommandDto; readonly lineBreak?: () => CommandDto; readonly deleteBackward?: () => CommandDto; readonly deleteForward?: () => CommandDto; readonly deleteSelection?: () => CommandDto;
   readonly insertTypedText?:(data:Readonly<{text:string;origin:'ordinary_insert_text'|'composition_commit'}>)=>CommandDto;
   readonly restoreTypedText?:(data:DeepReadonly<RawInputRestoreV2>)=>CommandDto }
+export interface RendererCommandView {
+  readonly root: DeepReadonly<NodeViewDto>;
+  readonly selection: DeepReadonly<SelectionDto> | null;
+  /** Mounted model rows only. Access expires when commandGate returns. */
+  node(id: string): DeepReadonly<NodeViewDto> | null;
+}
 export interface RendererCatalogDefinition {
   readonly binding: Readonly<{ buildId: string; profile: DeepReadonly<ProfileDto>; registryDigest: string }>;
   readonly inventory: TrustedRegistryInventory;
   readonly nodes: Readonly<Record<string, NodeRendererDefinition>>;
   readonly marks: Readonly<Record<string, MarkRendererDefinition>>;
-  readonly commandGate: (request: DeepReadonly<QueryRequestV2 | MountedMutationV2>) => DomRefusal | null;
+  /** A mounted host supplies a lazy read-only view for content-dependent refusals. */
+  readonly commandGate: (request: DeepReadonly<QueryRequestV2 | MountedMutationV2>,
+    inspect?: () => RendererCommandView | null) => DomRefusal | null;
   readonly input?: InputCommandBindings;
 }
 /** Created only by defineRendererCatalog; opaque trusted capability witness. */

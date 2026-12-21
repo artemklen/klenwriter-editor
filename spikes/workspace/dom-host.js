@@ -73,9 +73,15 @@ export async function mount(config = {}) {
   let resolveLoader,resolveTemporary,loaderCalls=0;
   const temporaryDelay=config.delayReplacement?new Promise(resolve=>{resolveTemporary=resolve;}):null;
   const delayed = config.delayed ? new Promise(resolve => {resolveLoader=resolve;}) : null;
-  const editor = mountEditor({element,...config.renderOptions,editor:{input:encode(source),options:await options(profile,config.access ?? 'editable',config.registry ?? 'D0',config.admission ?? 'validate',config.mediaIds,config.referenceId),loader:() => {loaderCalls++;return config.failLoad ? Promise.reject(new Error('controlled loader rejection')) : config.delayReplacement&&loaderCalls===2 ? temporaryDelay : delayed ?? Promise.resolve(loaded);}},
+  const editorOptions = await options(profile,config.access ?? 'editable',config.registry ?? 'D0',config.admission ?? 'validate',config.mediaIds,config.referenceId);
+  const modern = config.captionRegistry && createKwdjRenderers({profileVersion:'1.1.0', locale: config.locale});
+  if (modern) {
+    editorOptions.profile = modern.definition.binding.profile;
+    editorOptions.registry_json = config.captionRegistry;
+  }
+  const editor = mountEditor({element,...config.renderOptions,editor:{input:encode(source),options:editorOptions,loader:() => {loaderCalls++;return config.failLoad ? Promise.reject(new Error('controlled loader rejection')) : config.delayReplacement&&loaderCalls===2 ? temporaryDelay : delayed ?? Promise.resolve(loaded);}},
     renderers:config.badBinding ? defineRendererCatalog({...kwdjBasicRenderers.definition,binding:{...kwdjBasicRenderers.definition.binding,registryDigest:'0'.repeat(64)}}) : profile === 'notes' ? notesD0Renderers
-      : config.locale ? createKwdjRenderers({ locale: config.locale }) : kwdjBasicRenderers,
+      : modern || (config.locale ? createKwdjRenderers({ locale: config.locale }) : kwdjBasicRenderers),
     ...(config.observeClipboard ? {clipboard:{
       writeText:async text => { clipboardWrites.push(text); },
       onResult:result => { clipboardResults.push(copy(result)); },

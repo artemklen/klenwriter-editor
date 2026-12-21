@@ -209,6 +209,25 @@ the document and history intact. SDK1 and KWDJ 1.0.0 omit the command
 from their catalogs. The native and WASM SDKs reject its payload there
 with `sdk.invalid_dto`, as they do for malformed caption requests.
 
+## Converting paragraphs and verse
+
+In a poetry document, the standard KWDJ renderers accept the existing
+`transform_block` command with a closed target of `{ kind: 'poetry' }` or
+`{ kind: 'paragraph' }`. The earlier root block of the selection is converted.
+Hard breaks in a paragraph become line boundaries. Going back produces a
+paragraph per stanza with hard breaks between lines. Leading spaces, links,
+reference IDs and formatting survive. The caret starts at the beginning of the
+result. One Undo restores every stanza and the original selection.
+
+The headless SDK follows the target grammar, which drops line indents and
+treats internal hard breaks like line boundaries. To protect authored layout,
+a mounted editor checks both query and execution. An indent or internal
+line break returns `dom_refused` with `diagnostic.reason` set to
+`lossy_transform`. The native command refuses wide stanza breaks and
+incompatible paragraph layout with `kwdj.command_lossy_transform`.
+If you wrap the shipped renderer gate, forward both `request` and its
+optional `inspect` argument. The inspection is scoped to that call.
+
 ## Poetry admission and line editing
 
 The poetry profile admits `verse`, `verse_line`, and `stanza_break`. A

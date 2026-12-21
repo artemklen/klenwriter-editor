@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Optional trusted KWDJ presentation. No document semantics live in this module. */
 import { defineRendererCatalog } from '@klenwriter/editor-dom';
-import type { DomPresentation, DomRefusal, MarkRendererDefinition, MountedMutationV2, NodeRendererDefinition, RendererCatalog } from '@klenwriter/editor-dom';
+import type { DomPresentation, DomRefusal, MarkRendererDefinition, MountedMutationV2, NodeRendererDefinition, RendererCatalog, RendererCommandView } from '@klenwriter/editor-dom';
 import { createCommand, sdkBuildId } from '@klenwriter/editor-sdk';
 import type { AttributeDto, DeepReadonly, KwdjUiLocaleV2, MarkDto, NodeViewDto, QueryRequestV2 } from '@klenwriter/editor-sdk';
 import { kwdjCommand, kwdjTypedTextCommand, kwdjRestoreTypedTextCommand } from './index.js';
@@ -352,7 +352,8 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'set-container-label': return closed(payload, ['kind', 'node', 'label']) && typeof payload.node === 'string' && smallString(payload.label);
     case 'toggle-mark': return closed(payload, ['kind', 'mark']) && coveredMark(payload.mark);
     case 'set-link': return closed(payload, ['kind', 'href', 'title']) && safeHref(payload.href) && (payload.title === null || smallString(payload.title));
-    case 'transform-block': return closed(payload, ['kind', 'target']) && coveredTarget(payload.target);
+    case 'transform-block': return closed(payload, ['kind', 'target']) && (coveredTarget(payload.target)
+      || closed(payload.target, ['kind']) && payload.target.kind === 'poetry');
     case 'insert-block': return closed(payload, ['kind', 'target']) && (coveredTarget(payload.target)
       || coveredTableTarget(payload.target, tableCaptions)
       || closed(payload.target, ['kind', 'locale'])
@@ -377,6 +378,56 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     default: return false;
   }
 }
+// Match the native transform's root_owner. A structural edge after a
+// verse belongs to the following block, except at the end of the document.
+function rootIndex(view: RendererCommandView, point: NonNullable<RendererCommandView['selection']>['anchor']): number {
+  const { root } = view;
+  if (point.kind === 'child' && point.parent === root.id) return Math.min(point.index, root.children.length - 1);
+  let id = point.kind === 'child' ? point.parent : point.node;
+  for (let depth = 0; depth <= 128; depth++) {
+    const row = view.node(id);
+    if (!row || !row.parent) return -1;
+    if (row.parent === root.id) {
+      const index = root.children.indexOf(id);
+      if (index >= 0 && depth === 0 && point.kind === 'edge' && point.side === 'after' && row.primitive !== 'text_block') {
+        return Math.min(index + 1, root.children.length - 1);
+      }
+      return index;
+    }
+    id = row.parent;
+  }
+  return -1;
+}
+
+// The headless command follows the target grammar: it can discard line
+// indents and turn both line boundaries and inline breaks into hard breaks.
+// Refuse those conversions on the mounted writing surface before dispatch.
+function paragraphGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, view: RendererCommandView | null): DomRefusal | null {
+  if (!view) return commandRefusal(request);
+  if (!view.selection) return null;
+  const { anchor, focus } = view.selection;
+  const index = Math.min(rootIndex(view, anchor), rootIndex(view, focus));
+  const source = index < 0 ? null : view.node(view.root.children[index]!);
+  if (!source) return commandRefusal(request);
+  if (source.type_id !== prefix + 'verse') return null;
+  const lossy = (node: DeepReadonly<NodeViewDto>): DomRefusal => ({
+    status: 'dom_refused', diagnostic: { ...commandRefusal(request).diagnostic,
+      reason: 'lossy_transform', typeId: node.type_id, node: node.id },
+  });
+  for (const id of source.children) {
+    const line = view.node(id);
+    if (!line) return commandRefusal(request);
+    if (line.type_id !== prefix + 'verse_line') continue;
+    if (Object.hasOwn(line.attributes, 'indent')) return lossy(line);
+    for (const child of line.children) {
+      const inline = view.node(child);
+      if (!inline) return commandRefusal(request);
+      if (inline.primitive === 'hard_break') return lossy(inline);
+    }
+  }
+  return null;
+}
+
 /**
  * Closed output coverage: starting with admitted nodes/marks, insert/Enter/delete
  * preserve those kinds, structural targets are checked here, and native KWDJ
@@ -389,7 +440,8 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
  * presentation refuses; this gate must not pretend that native publication failed.
  * Unknown recipes/compositions cannot enter this catalog even if IDs look similar.
  */
-function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, tableCaptions: boolean): DomRefusal | null {
+function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, tableCaptions: boolean,
+  inspect?: () => RendererCommandView | null): DomRefusal | null {
   if (request.kind === 'set_stored_marks') {
     return request.marks === null || Array.isArray(request.marks) && request.marks.length <= 128 && request.marks.every(coveredMark)
       ? null : commandRefusal(request);
@@ -409,7 +461,11 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, 
     || typeof command.payload_json !== 'string' || command.payload_json.length > 2_097_152) return commandRefusal(request);
   try {
     const payload: unknown = JSON.parse(command.payload_json);
-    return object(payload) && coveredCommand(command.id, payload, tableCaptions) ? null : commandRefusal(request);
+    if (!object(payload) || !coveredCommand(command.id, payload, tableCaptions)) return commandRefusal(request);
+    if (inspect && payload.kind === 'transform_block' && object(payload.target) && payload.target.kind === 'paragraph') {
+      return paragraphGate(request, inspect());
+    }
+    return null;
   } catch { return commandRefusal(request); }
 }
 function warningRenderer(english: boolean): NodeRendererDefinition {
@@ -444,7 +500,7 @@ export function createKwdjRenderers(options: KwdjRendererOptions = {}): Renderer
       marks: binding.inventory.marks.map(({ id, owner, attributes }) => ({ id, owner, attributes })),
       commands: binding.inventory.commands,
     },
-    nodes: rendererNodes(options), marks, commandGate: request => commandGate(request, binding.profile.profile_version === '1.1.0'),
+    nodes: rendererNodes(options), marks, commandGate: (request, inspect) => commandGate(request, binding.profile.profile_version === '1.1.0', inspect),
     input: {
       deleteSelection: () => kwdjCommand({ kind: 'delete_selection', scope: 'profile_body' }),
       insertText: text => kwdjCommand({ kind: 'insert_text', text }),
@@ -462,8 +518,8 @@ export const kwdjBasicRenderers: RendererCatalog = createKwdjRenderers();
 /** Explicit optional compiled typing inventory; typing rules and their locale remain native. */
 export function createKwdjTypingRenderers(options: KwdjRendererOptions = {}):RendererCatalog {
   const typedId=`${prefix}command/insert-typed-text`,restoreId=`${prefix}command/restore-typed-text`;
-  const gate=(request:DeepReadonly<QueryRequestV2|MountedMutationV2>):DomRefusal|null=>{
-    if(request.kind!=='input_command'&&request.kind!=='query_input_command')return commandGate(request,binding.profile.profile_version==='1.1.0');
+  const gate: RendererCatalog['definition']['commandGate'] = (request, inspect) => {
+    if(request.kind!=='input_command'&&request.kind!=='query_input_command')return commandGate(request,binding.profile.profile_version==='1.1.0',inspect);
     const {command}=request;
     if(![typedId,restoreId].includes(command.id)||typeof command.payload_json!=='string'||command.payload_json.length>2097152)return commandRefusal(request);
     try{
