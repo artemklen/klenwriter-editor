@@ -7,9 +7,11 @@ export interface FindPiece {
   readonly from: number;
   readonly to: number;
   readonly text: string;
+  /** Count between this leaf and its predecessor, never included in text offsets. */
+  readonly hardBreaksBefore?: number;
 }
 
-/** Text that find may match. A hard break, atom, or block edge starts a new run. */
+/** Text that find may match. An atom or block edge starts a new run. */
 export interface FindSegment {
   readonly text: string;
   readonly pieces: readonly FindPiece[];
@@ -78,27 +80,37 @@ function spansFor(segment: FindSegment, from: number, to: number): FindSpan[] {
 
 /**
  * Walk a native node map. Consecutive text leaves stay one run, including text
- * split only by marks. `hard_break` and atoms end the run, so the two sides are
- * not one word. A block edge does the same.
+ * split by marks or by hard breaks within one text block. Keep break counts
+ * so a replacement can distinguish a crossed break from an adjacent one.
  */
 export function collectFindSegments(root: string, nodes: ReadonlyMap<string, FindSourceNode>): FindSegment[] | null {
   const segments: FindSegment[] = [];
   let pieces: FindPiece[] = [];
+  let breaks = 0;
   const visiting = new Set<string>();
   const flush = () => {
+    breaks = 0;
     if (!pieces.length) return;
     const text = pieces.map(piece => piece.text).join('');
     if (text.length) segments.push(Object.freeze({ text, pieces: Object.freeze(pieces) }));
     pieces = [];
   };
-  const walk = (id: string, depth: number): boolean => {
+  const walk = (id: string, depth: number, inline = false): boolean => {
     if (depth > MAX_DEPTH || visiting.has(id)) return false;
     const node = nodes.get(id);
     if (!node || node.id !== id) return false;
     if (node.primitive === 'text') {
       if (typeof node.text === 'string' && node.text.length) {
-        pieces.push(Object.freeze({ node: id, from: 0, to: node.text.length, text: node.text }));
+        pieces.push(Object.freeze({
+          node: id, from: 0, to: node.text.length, text: node.text,
+          ...(breaks ? { hardBreaksBefore: breaks } : {}),
+        }));
+        breaks = 0;
       }
+      return true;
+    }
+    if (inline && node.primitive === 'hard_break') {
+      if (pieces.length) breaks++;
       return true;
     }
     if (boundary(node.primitive)) {
@@ -108,7 +120,7 @@ export function collectFindSegments(root: string, nodes: ReadonlyMap<string, Fin
     visiting.add(id);
     flush();
     for (const child of node.children) {
-      if (!walk(child, depth + 1)) return false;
+      if (!walk(child, depth + 1, node.primitive === 'text_block')) return false;
     }
     flush();
     visiting.delete(id);

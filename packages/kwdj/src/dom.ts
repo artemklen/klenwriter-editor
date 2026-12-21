@@ -336,7 +336,11 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'replace-ranges': {
       const { edits } = payload;
       return closed(payload, ['kind', 'edits']) && Array.isArray(edits) && edits.length > 0 && edits.length <= 256
-        && edits.every(edit => closed(edit, ['node', 'from', 'to', 'text']) && smallString(edit.node, 128)
+        && edits.every(edit => (closed(edit, ['node', 'from', 'to', 'text'])
+          || closed(edit, ['node', 'from', 'to', 'text', 'hard_breaks_before'])
+            && typeof edit.hard_breaks_before === 'number' && Number.isSafeInteger(edit.hard_breaks_before)
+            && edit.hard_breaks_before >= 0 && edit.hard_breaks_before <= 0xffffffff)
+          && smallString(edit.node, 128)
           && typeof edit.from === 'number' && Number.isSafeInteger(edit.from) && edit.from >= 0
           && typeof edit.to === 'number' && Number.isSafeInteger(edit.to) && edit.to > edit.from && edit.to <= 0xffffffff
           && typeof edit.text === 'string');

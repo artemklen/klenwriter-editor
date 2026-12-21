@@ -9,7 +9,7 @@ import {
 
 const node = (id, primitive, text, children = []) => [id, { id, primitive, text, children }];
 
-test('OSR-333 find matches across mark boundaries and not across hard_break', () => {
+test('OSR-333 / OSR-365 find matches across mark boundaries and inline hard breaks', () => {
   const marked = collectFindSegments('root', new Map([
     node('root', 'root', null, ['p']),
     node('p', 'text_block', null, ['a', 'b']),
@@ -30,7 +30,9 @@ test('OSR-333 find matches across mark boundaries and not across hard_break', ()
     node('br', 'hard_break', null),
     node('b', 'text', 'ён'),
   ]));
-  assert.equal(findMatches(broken, 'клён', false).length, 0);
+  assert.deepEqual(findMatches(broken, 'клён', false), across);
+  assert.equal(findMatches(broken, 'кл ён', false).length, 0);
+  assert.equal(findMatches(broken, 'кл\nён', false).length, 0);
   assert.equal(findMatches(broken, 'кл', false).length, 1);
   assert.equal(findMatches(broken, 'ён', false).length, 1);
   assert.deepEqual(findMatches(broken, 'кл', false)[0].spans, [{ node: 'a', from: 0, to: 2 }]);
@@ -144,4 +146,19 @@ test('OSR-334 replace labels, protected spans, and the announced result', () => 
   assert.equal(formatReplaceResult('en', 1, 0), 'Replaced 1');
   assert.equal(formatReplaceResult('en', 0, 1), 'Skipped 1');
   assert.equal(formatReplaceResult('ru', 0, 0), 'Нечего заменять');
+});
+
+test('OSR-365 keeps source offsets through consecutive breaks and resets at a block edge', () => {
+  const segments = collectFindSegments('root', new Map([
+    node('root', 'root', null, ['p', 'q']),
+    node('p', 'text_block', null, ['start', 'a', 'one', 'two', 'b', 'end']),
+    node('q', 'text_block', null, ['c']),
+    ...['start', 'one', 'two', 'end'].map(id => node(id, 'hard_break', null)),
+    node('a', 'text', '🌿кл'), node('b', 'text', 'ён!'), node('c', 'text', 'дальше'),
+  ]));
+  assert.deepEqual(segments.map(s => s.text), ['🌿клён!', 'дальше']);
+  assert.deepEqual(findMatches(segments, 'клён', true)[0].spans, [
+    { node: 'a', from: 2, to: 4 }, { node: 'b', from: 0, to: 2 },
+  ]);
+  assert.equal(findMatches(segments, '!дальше', true).length, 0);
 });

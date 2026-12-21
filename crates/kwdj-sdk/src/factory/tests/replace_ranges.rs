@@ -255,3 +255,64 @@ fn whole_graphemes_cross_marks_without_losing_adjacent_text_or_undo() {
     assert_eq!(undone["value"]["effect"], "changed", "{undone}");
     assert_eq!(snapshot(&mut session), original);
 }
+
+#[test]
+fn hard_breaks_are_removed_only_between_verified_text_endpoints() {
+    use editor_kwdj::KwdjProfileVersion::{V1_0, V1_1};
+    let input = osr183_literal(json!([
+        {"type":"paragraph","content":[
+            {"type":"text","text":"🌿кл"},{"type":"hard_break"},{"type":"hard_break"},
+            {"type":"text","text":"ён!"},{"type":"text","text":"Б","marks":[{"type":"strong"}]}
+        ]},
+        {"type":"paragraph","content":[{"type":"text","text":"Я"}]}
+    ]));
+    for version in [V1_0, V1_1] {
+        let mut session = open_profile(&input, version, "editable");
+        let ids = leaves(&mut session);
+        let before = state(&mut session);
+        let left = json!({"node":ids[0],"from":2,"to":4,"text":"дуб"});
+        let right = json!({"node":ids[3],"from":0,"to":2,"text":"","hard_breaks_before":2});
+        let mut short = left.clone();
+        short["to"] = json!(3);
+        for edits in [
+            vec![right.clone()],
+            vec![short, right.clone()],
+            vec![
+                left.clone(),
+                json!({"from":1,"to":2,"node":ids[3],"text":"","hard_breaks_before":2}),
+            ],
+            vec![
+                left.clone(),
+                json!({"from":0,"to":1,"node":ids[3],"text":"","hard_breaks_before":1}),
+            ],
+            vec![
+                left.clone(),
+                json!({"from":0,"to":1,"node":ids[4],"text":"","hard_breaks_before":3}),
+            ],
+            vec![
+                left.clone(),
+                json!({"from":0,"to":1,"node":ids[5],"text":"","hard_breaks_before":2}),
+            ],
+            vec![
+                left.clone(),
+                json!({"from":0,"to":1,"node":ids[3],"text":"","hard_breaks_before":4294967295u32}),
+            ],
+        ] {
+            let reply = call(&mut session, request(&before, &edits));
+            assert_eq!(reply["status"], "refused", "{reply}");
+            assert_eq!(state(&mut session), before);
+            assert_eq!(snapshot(&mut session), input);
+        }
+        let reply = call(&mut session, request(&before, &[left, right]));
+        assert_eq!(reply["value"]["effect"], "changed", "{reply}");
+        assert_eq!(state(&mut session)["history"]["undo_entries"], "1");
+        let result: Value = serde_json::from_str(&snapshot(&mut session)).unwrap();
+        assert_eq!(
+            result["content"][0]["content"],
+            json!([
+                {"type":"text","text":"🌿дуб!"},{"type":"text","text":"Б","marks":[{"type":"strong"}]}
+            ])
+        );
+        osr183_history(&mut session, "undo", &input);
+    }
+}

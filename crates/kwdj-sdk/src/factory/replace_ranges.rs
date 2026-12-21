@@ -38,6 +38,8 @@ enum Edit {
         from: u32,
         to: u32,
         text: String,
+        #[serde(default)]
+        hard_breaks_before: u32,
     },
 }
 
@@ -61,7 +63,8 @@ impl CheckedEdit<'_> {
 
 // A grapheme may span a change in marks. Splice touching sibling edits
 // together so the engine validates just the two outer endpoints. Never
-// bridge an unedited leaf (in particular an atom or a protected link).
+// bridge an unedited text leaf, atom or protected link. A hard break is
+// included only after checking the exact intervening siblings below.
 fn splice(run: &mut [CheckedEdit<'_>]) -> Operation<NodeRef> {
     if let [edit] = run {
         return Operation::ReplaceText {
@@ -115,12 +118,13 @@ impl KwdjEndpoint {
         }
         let key = session.key();
         let mut touched = BTreeSet::new();
-        let mut checked = Vec::with_capacity(edits.len());
+        let mut checked: Vec<CheckedEdit<'_>> = Vec::with_capacity(edits.len());
         for Edit::Range {
             node,
             from,
             to,
             text,
+            hard_breaks_before,
         } in edits
         {
             let leaf = key
@@ -141,6 +145,39 @@ impl KwdjEndpoint {
                 .any(|mark| mark.type_id == "org.klenwriter.kwdj/reference_link")
             {
                 return Err(diagnostic("command.protected_text", "command.edits.node"));
+            }
+            if hard_breaks_before != 0 {
+                // The left endpoint must touch the end of the preceding edit.
+                // Its cached next sibling exists only when that leaf was
+                // edited to its end. Never infer a join just from adjacency:
+                // two independent hits on different lines retain the break.
+                let invalid = || diagnostic("command.invalid_target", "command.edits");
+                let previous = checked.last_mut().ok_or_else(invalid)?;
+                let first = previous.next.ok_or_else(invalid)?;
+                if from != 0 || previous.node.parent() != node.parent() {
+                    return Err(invalid());
+                }
+                let siblings = session
+                    .node(key, node.parent().ok_or_else(invalid)?)
+                    .map_err(|_| invalid())?
+                    .children();
+                let end = siblings
+                    .iter()
+                    .position(|id| *id == leaf)
+                    .ok_or_else(invalid)?;
+                let start = end
+                    .checked_sub(hard_breaks_before as usize)
+                    .ok_or_else(invalid)?;
+                if siblings[start] != first
+                    || !siblings[start..end].iter().all(|id| {
+                        session
+                            .node(key, *id)
+                            .is_ok_and(|n| n.type_id() == Some("org.klenwriter.kwdj/hard_break"))
+                    })
+                {
+                    return Err(invalid());
+                }
+                previous.next = Some(leaf);
             }
             let next = if node
                 .text()
