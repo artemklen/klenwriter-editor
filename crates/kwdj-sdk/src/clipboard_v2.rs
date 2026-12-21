@@ -134,6 +134,7 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
         key: SessionKey,
         command: &CommandDto,
     ) -> Result<clipboard::SdkIntent<NodeId>, DiagnosticDto> {
+        super::require_insert_objects(command)?;
         if command.id == CLIPBOARD_COMMAND_ID {
             let KwdjClipboardIntentV2::InsertFragment { fragment_json } =
                 editor_bridge::decode(&command.payload_json)?;

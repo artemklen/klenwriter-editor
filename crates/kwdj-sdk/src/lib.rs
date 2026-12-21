@@ -221,6 +221,21 @@ impl KwdjAdapter {
         Ok(())
     }
 }
+// Serde also accepts positional arrays for internally tagged commands.
+// Reject those before either SDK interprets the target. Arrays *inside*
+// an object target (e.g. table headers) still go through the typed decoder.
+fn require_insert_objects(command: &CommandDto) -> Result<(), DiagnosticDto> {
+    if command.id == editor_kwdj::commands::KWDJ_COMMANDS[9].id
+        && command.payload_json.contains('[')
+    {
+        let payload: serde_json::Value = decode(&command.payload_json)?;
+        if !payload.is_object() || !payload["target"].is_object() {
+            return Err(diagnostic("sdk.invalid_dto", ""));
+        }
+    }
+    Ok(())
+}
+
 impl BridgeAdapter<KwdjProfile<'static>> for KwdjAdapter {
     fn selection_text<V: editor_core::candidate::CandidateRead<Id = NodeId>>(
         &self,
@@ -256,6 +271,7 @@ impl BridgeAdapter<KwdjProfile<'static>> for KwdjAdapter {
         key: SessionKey,
         command: &CommandDto,
     ) -> Result<editor_kwdj::commands::KwdjIntent<NodeId>, DiagnosticDto> {
+        require_insert_objects(command)?;
         intent_in(decode::<KwdjIntentDto>(&command.payload_json)?, key)
     }
     fn profile_error(error: &editor_kwdj::KwdjProfileError) -> DiagnosticDto {

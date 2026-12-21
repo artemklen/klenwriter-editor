@@ -115,6 +115,15 @@ IME, UI focus, public extension registration, CMS host integration and user-faci
 undo retain their own tasks. Corpus codec authority/expectations and persisted
 schema remain unchanged. Rollback is a source revert.
 
+## KWDJ insert_block payloads
+
+In SDK1 and SDK2, pass both the command and its target as objects.
+For example, use `{"kind":"insert_block","target":{"kind":"heading","level":1}}`.
+A positional array such as `["heading",1]` in place of the target returns
+`sdk.invalid_dto` for both availability and execution. The document, selection
+and history stay unchanged. Arrays inside supported fields such as SDK2 table
+headers remain valid.
+
 ## SDK2 table insertion
 
 Use `insert_block` with the `table` target for a 2×2 table in KWDJ 1.0.0
