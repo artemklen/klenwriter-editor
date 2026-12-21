@@ -75,6 +75,25 @@ test('OSR-333 find ignores case unless the author asks, and keeps offsets', () =
   assert.equal(findMatches(segments, 'клён и', false).length, 1);
 });
 
+test('OSR-383 both lowercase sigmas match uppercase across marks without shifting UTF-16 offsets', () => {
+  const segments = collectFindSegments('p', new Map([
+    node('p', 'text_block', null, ['a', 'b']),
+    node('a', 'text', '🎵κόσμο'),
+    node('b', 'text', 'ς ΚΌΣΜΟΣ'),
+  ]));
+  for (const query of ['κόσμος', 'κόσμοσ', 'ΚΌΣΜΟΣ']) {
+    const matches = findMatches(segments, query, false);
+    assert.deepEqual(matches.map(hit => [hit.from, hit.to]), [[2, 8], [9, 15]]);
+    assert.deepEqual(matches[0].spans, [
+      { node: 'a', from: 2, to: 7 },
+      { node: 'b', from: 0, to: 1 },
+    ]);
+    assert.deepEqual(matches[1].spans, [{ node: 'b', from: 2, to: 8 }]);
+  }
+  assert.equal(findMatches(segments, 'κόσμοσ', true).length, 0);
+  assert.equal(replacementKeepsQuery('κόσμος', 'ΚΌΣΜΟΣ', false), true);
+});
+
 test('OSR-333 find status and case labels are Russian and English', () => {
   assert.equal(formatFindStatus('ru', 0, 0), 'Ничего не найдено');
   assert.equal(formatFindStatus('en', 0, 0), 'Nothing found');

@@ -1074,6 +1074,22 @@ test('OSR-367 a native unchanged reply overrides the planned replacement count',
   expect(state.history).toEqual(host.history);
 });
 
+test('OSR-383 final sigma matches both words only in case-insensitive mode, with one undo', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('κόσμος ΚΌΣΜΟΣ')]), 'κόσμος', 'γη');
+  const toggle = page.locator(`#${host.id} [data-editor-ui-find-case]`);
+  expect((await host.read()).find.count).toBe('2');
+  await toggle.click();
+  expect((await host.read()).find.count).toBe('1');
+  await toggle.click();
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 2');
+  expect(leaves(state.canonical)).toEqual([{ text: 'γη γη', marks: [] }]);
+  expect(state.history.undo_entries).toBe('1');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
 test('OSR-367 mixed case counts changes only and preserves identical formatted hits', async ({ page }) => {
   const split = paragraph([text('ca'), text('t', [{ type: 'strong' }])]);
   const host = await openReplacement(page, prose([paragraph('Cat cat CAT'), split]), 'cat', 'cat');
