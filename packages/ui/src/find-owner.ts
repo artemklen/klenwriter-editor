@@ -173,6 +173,8 @@ export class FindOwner {
   #marks = new Map<string, readonly string[]>();
   #index = 0;
   #unavailable = false;
+  #drift = false;
+  #observer: MutationObserver;
   #replacementText = '';
   #applying = false;
   #feedback: { replaced: number | 'unchanged'; skipped: number } | 'failed' | 'node-limit' | null = null;
@@ -292,13 +294,30 @@ export class FindOwner {
         void this.#applyReplace(control === this.#replaceAll, source ?? this.#stamp);
       });
     }
-    const mode = new MutationObserver(() => this.#renderStatus());
-    mode.observe(this.#editorElement, { attributes: true, attributeFilter: ['contenteditable', 'aria-readonly', 'aria-disabled'] });
-    this.#removals.push(() => mode.disconnect());
+    this.#observer = new MutationObserver(records => {
+      if (this.#open && this.#query && records.some(record => record.type !== 'attributes')) {
+        // Only repair the current view. Advancing the stamp here would let
+        // a pending click target a new chapter before the UI has refreshed.
+        const stamp = this.#editor.capture();
+        if (!stamp) this.#fail();
+        else if (sameDocument(this.#stamp, stamp)) this.#paint(this.#revealFrame !== null);
+      } else if (records.some(record => record.target === this.#editorElement && record.type === 'attributes')) {
+        this.#renderStatus();
+      }
+    });
+    this.#observeEditor();
+    this.#removals.push(() => this.#observer.disconnect());
     this.#listen(this.#root, 'keydown', event => this.#barKey(event as KeyboardEvent));
     this.#listen(this.#editorElement, 'keydown', event => this.#editorKey(event as KeyboardEvent));
     this.#labels();
     this.#installSheet();
+  }
+
+  #observeEditor(): void {
+    this.#observer.observe(this.#editorElement, {
+      attributes: true, attributeFilter: ['contenteditable', 'aria-readonly', 'aria-disabled'],
+      subtree: this.#open, childList: this.#open, characterData: this.#open,
+    });
   }
 
   listeners(): number { return this.#removals.length; }
@@ -331,11 +350,11 @@ export class FindOwner {
   open(): void {
     if (this.#destroyed) return;
     this.#open = true;
+    this.#observeEditor();
     this.#bar.hidden = false;
     this.#openButton.hidden = true;
     this.#root.dataset.open = 'true';
     this.sync();
-    this.#renderStatus();
     this.#paint(true);
     this.#input.focus();
     this.#input.select();
@@ -344,6 +363,7 @@ export class FindOwner {
   close(): void {
     if (this.#destroyed || !this.#open) return;
     this.#open = false;
+    this.#observeEditor();
     this.#bar.hidden = true;
     this.#openButton.hidden = false;
     delete this.#root.dataset.open;
@@ -417,6 +437,7 @@ export class FindOwner {
 
   #fail(): void {
     this.#unavailable = true;
+    this.#drift = false;
     this.#segments = [];
     this.#matches = [];
     this.#marks = new Map();
@@ -433,18 +454,18 @@ export class FindOwner {
     this.#matches = findMatches(this.#segments, this.#query, this.#caseSensitive);
     this.#index = !this.#matches.length || reset ? 0 : Math.min(previous, this.#matches.length - 1);
     this.#labels();
-    this.#renderStatus();
     this.#paint(true);
   }
 
   #renderStatus(): void {
-    const count = this.#matches.length;
-    const text = this.#unavailable ? (this.#locale === 'ru' ? 'Поиск недоступен' : 'Search unavailable')
+    const unavailable = this.#unavailable || this.#drift;
+    const count = unavailable ? 0 : this.#matches.length;
+    const text = unavailable ? (this.#locale === 'ru' ? 'Поиск недоступен' : 'Search unavailable')
       : this.#query ? formatFindStatus(this.#locale, count, this.#index) : '';
     if (this.#count.textContent !== text) this.#count.textContent = text;
     this.#root.dataset.count = String(count);
     this.#root.dataset.index = count ? String(this.#index + 1) : '0';
-    this.#root.dataset.state = this.#unavailable ? 'unavailable' : !this.#query ? 'idle' : count ? 'matches' : 'none';
+    this.#root.dataset.state = unavailable ? 'unavailable' : !this.#query ? 'idle' : count ? 'matches' : 'none';
     const block = this.#editBlock();
     const enabled = this.#open && count > 0 && !this.#applying;
     this.#previous.disabled = !enabled;
@@ -478,9 +499,8 @@ export class FindOwner {
   }
 
   #step(delta: number): void {
-    if (!this.#matches.length) return;
+    if (this.#drift || !this.#matches.length) return;
     this.#index = (this.#index + delta + this.#matches.length) % this.#matches.length;
-    this.#renderStatus();
     this.#paint(true);
   }
 
@@ -512,7 +532,8 @@ export class FindOwner {
     // A publication can precede the next UI frame. Rebuild hits before choosing
     // ranges, but never carry a click across a chapter/session replacement.
     this.sync();
-    if (!this.#matches.length || !previous || previous.session !== this.#stamp?.session ||
+    if (this.#observer.takeRecords().length) this.#paint(this.#revealFrame !== null);
+    if (this.#drift || !this.#matches.length || !previous || previous.session !== this.#stamp?.session ||
         previous.generation !== this.#stamp.generation) return;
     if (this.#editBlock()) { this.#renderStatus(); return; }
     const stamp = this.#editor.capture();
@@ -658,7 +679,12 @@ export class FindOwner {
 
   #paint(revealMatch: boolean): void {
     this.#clearPaint();
+    // Consume pending records for the view we are about to measure. Keep
+    // the matches and index for recovery, but never offer a blind replacement.
+    this.#observer.takeRecords();
     const ranges = this.#ranges();
+    this.#drift = this.#open && ranges.length !== this.#matches.length;
+    this.#renderStatus();
     const current = ranges[this.#index];
     if (!current) return;
     const others = ranges.filter((_, index) => index !== this.#index);
