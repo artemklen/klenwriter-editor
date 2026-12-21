@@ -16,7 +16,7 @@ import type { InputOwner, InputResources } from './input.js';
 import { InputObservationOwner } from './input-observations.js';
 import { PopupPresentationOwner } from './popup-presentation.js';
 import { unprojectableTableSelection } from './table-navigation.js';
-import type { ClipboardOutcome, CompositionRecovery, MountedClipboardController, DestroyReceipt, DomDiagnostic, DomLayoutPolicy, DomPatchPolicy, DomRefusal, DomTextRepresentation, InteractionMode, MountedEditor, MountedLifecycle, MountedMutation, MountedMutationV2, MountedReady, MountedResourceCounts, MountEditorOptions, RecoveryPacket, RecoveryRegion, RendererCatalog, SelectionReadFailure, TypedInputRecovery } from './types.js';
+import type { ClipboardOutcome, CompositionRecovery, MountedClipboardController, DestroyReceipt, DomDiagnostic, DomLayoutPolicy, DomPatchPolicy, DomRefusal, DomTextRepresentation, InteractionMode, MountedEditor, MountedLifecycle, MountedMutation, MountedMutationV2, MountedReady, MountedResourceCounts, MountEditorOptions, RecoveryPacket, RecoveryRegion, RendererCatalog, RendererCommandView, SelectionReadFailure, TypedInputRecovery } from './types.js';
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isFailure = (value: unknown): value is DomRefusal => !!value && (value as DomRefusal).status === 'dom_refused';
 const emptyDestroyed = (): Submission => Object.freeze({ status: 'completed', response: { status: 'ok' as const, value: { kind: 'destroyed' as const } } });
@@ -564,12 +564,30 @@ class MountedOwner implements MountedEditor {
   read(request: TextWindowRequestV2): ResponseV2 | DomRefusal;
   read(request: ReadRequestV2): ResponseV2 | DomRefusal;
   read(request: ReadRequestV2): ResponseV2 | DomRefusal { const guard = this.#lifecycle === 'recoveryRequired' && this.#controller?.lifecycle === 'ready' ? null : this.#guard(); return guard ? this.#report(guard) : this.#nativeRead(request); }
+  #commandGate(request: QueryRequestV2 | MountedMutationV2): DomRefusal | null {
+    // Keep ordinary commands free of extra state reads. A renderer cannot
+    // retain the reader and observe a later document through the same mount.
+    let owner: MountedOwner | null = this;
+    const inspect = (): RendererCommandView | null => {
+      if (!owner || !owner.#view) return null;
+      const state = owner.#state();
+      if (!state || !same(owner.#view.geometryStamp(), state.stamp) || !('stamp' in request)) return null;
+      // A queued command must refer to the selection inspected right now.
+      const keys = Object.keys(state.stamp) as (keyof StampDto)[];
+      if (!request.stamp || keys.some(key => request.stamp[key] !== state.stamp[key])) return null;
+      const node = (id: string) => owner && owner.#view ? owner.#view.geometryRow(id)?.view ?? null : null;
+      const root = node(state.root);
+      return root && { root, selection: state.selection, node };
+    };
+    try { return this.#catalog!.definition.commandGate(request, inspect); }
+    catch { return this.#failure('dom.command_unsupported'); }
+    finally { owner = null; }
+  }
   query(request: QueryRequestV2): Response | DomRefusal {
     try { request = ownConfiguration(request); if (!request || typeof request !== 'object' || Array.isArray(request) || typeof request.kind !== 'string') throw new TypeError(); } catch { return this.#report(this.#failure('dom.invalid_options')); }
     const lifecycle = this.#lifecycle === 'recoveryRequired' && this.#controller?.lifecycle === 'ready' ? null : this.#guard();
     if (lifecycle) return this.#report(lifecycle);
-    let gate: DomRefusal | null;
-    try { gate = this.#catalog!.definition.commandGate(request); } catch { gate = this.#failure('dom.command_unsupported'); }
+    const gate = this.#commandGate(request);
     return gate ? this.#report(gate) : this.#reflectFatal(this.#controller!.query(request));
   }
   submit(request:InputCommandRequestV2):InputSubmissionV2|DomRefusal;
@@ -606,9 +624,7 @@ class MountedOwner implements MountedEditor {
     if ((kind as string) === 'update_facts') return this.#report(this.#failure('dom.command_unsupported'));
     if (input && kind !== 'set_selection' && this.#mode !== 'editable') return this.#report(this.#failure('dom.mode_blocked'));
     if ((this.#composing && !this.#view?.hasProvisional() || this.#view?.conflicts(request)) && !this.#outsideTyping(request)) return this.#report(this.#failure('dom.composition_conflict'));
-    let capability: DomRefusal | null;
-    try { capability = this.#catalog!.definition.commandGate(request); }
-    catch { capability = this.#failure('dom.command_unsupported'); }
+    const capability = this.#commandGate(request);
     if (capability) return this.#report(capability);
     if (!input && request.kind === 'set_selection' && this.#view && request.stamp && Object.keys(request).length === 3) {
       const current = this.#controller?.capture(), presented = this.#view.geometryStamp();

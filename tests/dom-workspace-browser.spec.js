@@ -4452,3 +4452,224 @@ for (const path of ['@klenwriter/editor-dom/style.css', '@klenwriter/editor/styl
     expect(await positions()).toEqual(changed);
   });
 }
+
+for (const profileVersion of ['1.0.0', '1.1.0']) {
+  test.describe('OSR-388 stock KWDJ ' + profileVersion, () => {
+    const referenceId = '550e8400-e29b-41d4-a716-446655440006';
+    const options = { referenceId, ...(profileVersion === '1.1.0' && {
+      captionRegistry: readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8'),
+    }) };
+    const chapter = (content, profile = 'poetry') => canonicalizeRaw(JSON.stringify({
+      schema: 'klenwriter.document', schema_version: 1, profile, content,
+    }));
+    const text = (text, marks) => ({ type: 'text', text, ...(marks && { marks }) });
+    const br = { type: 'hard_break' };
+    const line = (content, indent) => ({ type: 'verse_line', content, ...(indent && { attrs: { indent } }) });
+    const stanza = blank_lines => ({ type: 'stanza_break', attrs: { blank_lines } });
+    const verse = (...content) => ({ type: 'verse', content });
+    const paragraph = (...content) => ({ type: 'paragraph', content });
+    const linked = text('лес', [{ type: 'link', attrs: { href: 'https://example.org/tree', title: 'Лес' } }]);
+    const reference = text('луна', [{ type: 'reference_link', attrs: { reference_entity_id: referenceId } }]);
+    const transform = kind => ({ kind: 'transform_block', target: { kind } });
+    const open = async (page, source) => {
+      const mounted = await call(page, 'mount', { ...options, source });
+      expect(mounted.ready).toBe('ready');
+      return mounted.id;
+    };
+
+    test('two-way transform, caret, typing, undo, redo and reopen', async ({ page }) => {
+      const left = value => text(value + '  Утро 🌿');
+      const right = [text('Сон ', [{ type: 'strong' }]), linked, reference];
+      const prose = value => chapter([paragraph(left(value), br, ...right)]);
+      const poem = value => chapter([verse(line([left(value)]), line(right))]);
+      const id = await open(page, prose(''));
+      await call(page, 'select', id, '/0/0', 3);
+      const before = await call(page, 'inspect', id);
+      const apply = async (kind, expected, caretPath) => {
+        const intent = transform(kind);
+        const initial = await call(page, 'inspect', id);
+        expect(await call(page, 'queryCommand', id, intent)).toMatchObject({ status: 'ok', value: { available: true, effect: 'changed' } });
+        expect((await call(page, 'inspect', id)).state).toEqual(initial.state);
+        expect((await call(page, 'command', id, intent)).response).toMatchObject({ status: 'ok', value: { effect: 'changed' } });
+        const point = await checkpoint(page, id, kind);
+        expect(point.canonical).toBe(expected);
+        caret(point, stateRow(point, caretPath).id, 0);
+        expect(point.actualSelection).toMatchObject({ inside: true, anchorOffset: 0, focusOffset: 0 });
+        await expect(page.locator('#' + id)).toBeFocused();
+      };
+      await apply('poetry', poem(''), '/0/0/0');
+      await page.keyboard.type('Z');
+      const typed = await call(page, 'inspect', id);
+      expect(typed.canonical).toBe(poem('Z'));
+      caret(typed, stateRow(typed, '/0/0/0').id, 1);
+      await apply('paragraph', prose('Z'), '/0/0');
+      for (const [index, expected] of [poem('Z'), poem(''), prose(''), poem(''), poem('Z'), prose('Z')].entries()) {
+        await call(page, 'history', id, index < 3 ? 'undo' : 'redo');
+        const point = await call(page, 'inspect', id);
+        expect(point.canonical).toBe(expected);
+        const count = Math.abs(index - 2);
+        history(point, count, 3 - count);
+        if (index === 2) expect(point.state.selection).toEqual(before.state.selection);
+      }
+      const saved = await call(page, 'snapshot', id);
+      await call(page, 'dispose', id);
+      const reopened = await open(page, saved);
+      expect(await call(page, 'snapshot', reopened)).toBe(prose('Z'));
+      const again = await open(page, poem('Z'));
+      expect(await call(page, 'snapshot', again)).toBe(poem('Z'));
+    });
+
+    test('one paragraph per compatible stanza preserves empty lines and references', async ({ page }) => {
+      const source = chapter([verse(line([linked]), line([]), stanza(1), line([reference]))]);
+      const id = await open(page, source);
+      await call(page, 'select', id, '/0/0/0', 1);
+      expect((await call(page, 'command', id, transform('paragraph'))).response.status).toBe('ok');
+      const changed = await call(page, 'inspect', id);
+      expect(changed.canonical).toBe(chapter([paragraph(linked, br), paragraph(reference)]));
+      history(changed, 1, 0);
+      await call(page, 'history', id, 'undo');
+      expect(await call(page, 'snapshot', id)).toBe(source);
+    });
+
+    test('refuses lossy conversions and unsupported contexts before publishing', async ({ page }) => {
+      const first = line([text('А')]), next = text('Б');
+      const body = paragraph(next);
+      for (const [source, path, kind, reason] of [
+        [chapter([verse(first, line([next], 3))]), '/0/0/0', 'paragraph', 'lossy_transform'],
+        [chapter([verse(line([next, br, linked]))]), '/0/0/0', 'paragraph', 'lossy_transform'],
+        [chapter([verse(first, stanza(2), line([next]))]), '/0/0/0', 'paragraph', 'kwdj.command_lossy_transform'],
+        [chapter([{ ...body, attrs: { align: 'center' } }]), '/0/0', 'poetry', 'kwdj.command_lossy_transform'],
+        [chapter([body], 'prose'), '/0/0', 'poetry', 'kwdj.command_poetry_unavailable'],
+        [chapter([{ type: 'blockquote', content: [body] }]), '/0/0/0', 'poetry', 'kwdj.command_unsupported_context'],
+      ]) {
+        const id = await open(page, source);
+        await call(page, 'select', id, path, 1);
+        const before = await call(page, 'inspect', id);
+        const query = await call(page, 'queryCommand', id, transform(kind));
+        const ticket = await call(page, 'command', id, transform(kind));
+        if (reason === 'lossy_transform') {
+          expect(query).toMatchObject({ status: 'dom_refused', diagnostic: { reason, publication: 'none' } });
+          expect(ticket).toEqual(query);
+          expect((await call(page, 'queryCommand', id, transform('poetry'))).value.effect).toBe('unchanged');
+        } else {
+          expect(query.value).toMatchObject({ available: false, diagnostic: { code: reason } });
+          expect(ticket.response).toMatchObject({ status: 'refused', diagnostic: { code: reason } });
+        }
+        const after = await call(page, 'inspect', id);
+        expect(after.state).toEqual(before.state);
+        expect(after.canonical).toBe(source);
+        expect(after.events).toEqual(before.events);
+        await call(page, 'dispose', id);
+      }
+    });
+
+    test('selection direction and the gap after a verse use the native root owner', async ({ page }) => {
+      const source = chapter([verse(line([text('  Свет')], 2)), paragraph(text('Сон'))]);
+      const id = await open(page, source);
+      await call(page, 'select', id, '/1/0', 1, '/0/0/0', 2);
+      const initial = await call(page, 'inspect', id);
+      const reverse = await call(page, 'command', id, transform('paragraph'));
+      expect(reverse).toMatchObject({ status: 'dom_refused', diagnostic: {
+        reason: 'lossy_transform', node: stateRow(initial, '/0/0').id, typeId: 'org.klenwriter.kwdj/verse_line',
+      } });
+      const edge = { kind: 'edge', node: stateRow(initial, '/0').id, side: 'after' };
+      const gap = { kind: 'child', parent: initial.state.root, index: 1, affinity: 'after' };
+      for (const at of [gap, edge]) {
+        const selected = await call(page, 'rawSelection', id, at);
+        expect(selected.response.status).toBe('ok');
+        const query = await call(page, 'queryCommand', id, transform('paragraph'));
+        expect(query.value).toMatchObject({ available: true, effect: 'unchanged' });
+        const result = await call(page, 'command', id, transform('paragraph'));
+        expect(result.response.value.effect).toBe('unchanged');
+      }
+      expect(await call(page, 'snapshot', id)).toBe(source);
+      const applied = await call(page, 'command', id, transform('poetry'));
+      expect(applied.response.value.effect).toBe('changed');
+      expect(await call(page, 'snapshot', id)).toBe(chapter([verse(line([text('  Свет')], 2)), verse(line([text('Сон')]))]));
+    });
+
+    test('allows only a closed poetry transform, without opening insert or slash', async ({ page }) => {
+      const source = chapter([paragraph(text('Сон'))]);
+      const id = await open(page, source);
+      await call(page, 'select', id, '/0/0', 1);
+      const target = { kind: 'poetry' };
+      for (const intent of [
+        { kind: 'transform_block', target: { ...target, content: [] } },
+        { kind: 'transform_block', target, extra: null },
+        { kind: 'transform_block', target: { kind: 'verse' } },
+        { kind: 'insert_block', target },
+        { kind: 'accept_slash', target, range: {}, literal: '/verse' },
+      ]) {
+        const query = await call(page, 'queryCommand', id, intent);
+        expect(query).toMatchObject({ status: 'dom_refused', diagnostic: { code: 'dom.command_unsupported' } });
+        expect(await call(page, 'command', id, intent)).toEqual(query);
+      }
+      const point = await call(page, 'inspect', id);
+      expect(point.canonical).toBe(source);
+      history(point, 0, 0);
+    });
+  });
+}
+
+test('OSR-388 renderer inspection expires and cannot admit a transform for a different selection', async ({ page }) => {
+  const registry = readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8');
+  const result = await page.evaluate(async registry => {
+    const { sdkBuildId } = await import('@klenwriter/editor-sdk');
+    const { defineRendererCatalog, mountEditor } = await import('@klenwriter/editor-dom');
+    const { kwdjCommand } = await import('@klenwriter/editor-kwdj');
+    const { createKwdjRenderers, createKwdjTypingRenderers } = await import('@klenwriter/editor-kwdj/dom');
+    const { definition } = createKwdjRenderers({ profileVersion: '1.1.0' });
+    const typing = createKwdjTypingRenderers({ profileVersion: '1.1.0' }).definition;
+    let captured, reader, typingReason;
+    const renderers = defineRendererCatalog({ ...definition, commandGate(request, inspect) {
+      if (request.kind === 'query_command') {
+        reader = inspect;
+        captured = inspect();
+        typingReason = typing.commandGate(request, inspect)?.diagnostic.reason;
+      }
+      return definition.commandGate(request, inspect);
+    } });
+    const element = document.createElement('div');
+    document.getElementById('mounts').append(element);
+    const source = { schema: 'klenwriter.document', schema_version: 1, profile: 'poetry', content: [
+      { type: 'verse', content: [{ type: 'verse_line', attrs: { indent: 1 }, content: [] }] },
+      { type: 'paragraph', content: [] },
+    ] };
+    const editor = mountEditor({ element, renderers, editor: {
+      input: new TextEncoder().encode(JSON.stringify(source)),
+      options: {
+        abi: 'editor-sdk/2', build_id: sdkBuildId, profile: definition.binding.profile,
+        admission: 'validate', access: 'editable', registry_json: registry,
+        profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+      },
+    } });
+    try {
+      const ready = await editor.ready;
+      if (ready.status !== 'ready') throw new Error(JSON.stringify(ready));
+      const state = () => editor.read({ kind: 'state' }).value.state;
+      const select = index => {
+        const at = { kind: 'child', parent: state().root, index, affinity: 'after' };
+        const ticket = editor.submit({ kind: 'set_selection', stamp: editor.capture(), selection: { anchor: at, focus: at } });
+        if (ticket.response?.status !== 'ok') throw new Error(JSON.stringify(ticket));
+      };
+      const command = kwdjCommand({ kind: 'transform_block', target: { kind: 'paragraph' } });
+      select(0);
+      const stamp = editor.capture();
+      const blocked = editor.query({ kind: 'query_command', stamp, command });
+      select(1);
+      const before = state();
+      const stale = editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } });
+      return { blocked, typingReason, stale, before, after: state(),
+        viewExpired: reader() === null, rowsExpired: captured.node(captured.root.children[1]) === null };
+    } finally {
+      editor.destroy();
+      element.remove();
+    }
+  }, registry);
+  expect(result.blocked.diagnostic.reason).toBe('lossy_transform');
+  expect(result.typingReason).toBe('lossy_transform');
+  expect(result.viewExpired).toBe(true);
+  expect(result.rowsExpired).toBe(true);
+  expect(result.stale).toMatchObject({ status: 'dom_refused', diagnostic: { publication: 'none' } });
+  expect(result.after).toEqual(result.before);
+});
