@@ -70,6 +70,12 @@ and Angular edit/save/reopen, and the WASM bytes loaded by each browser
 example. The Angular example also runs its production build. Installed
 browser qualification has its own checks in the [support matrix](support.md).
 
+Check the [Vite quickstart](../examples/vite-quickstart/README.md) separately
+with `node scripts/test-vite.mjs --candidate "$output_parent/candidate"`.
+After npm publication, run `node scripts/test-vite.mjs` to install from the
+public registry. Both runs exercise development and production at `/` and
+`/cms/`, then remove the built snippets to verify the load failure.
+
 ## Look up a WASM stack frame
 
 The builder saves the function names emitted by wasm-bindgen, removes only the

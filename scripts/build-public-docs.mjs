@@ -12,6 +12,7 @@ import { alphaVersion } from './vanilla-alpha/pack.mjs';
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const sources = [
   'docs/quickstart-vanilla.md',
+  'examples/vite-quickstart/README.md',
   'docs/quickstart-rust.md',
   'docs/quickstart-angular.md',
   'docs/extension-tutorial.md',
@@ -191,18 +192,19 @@ function requireVersion(page, version) {
   assert(read(page).includes(token), page + ' must state the example version ' + version);
 }
 
-function webEvidence(path, roles, version, page) {
+function webEvidence(path, roles, version, page, source = 'archive') {
   const dependencies = json(path).dependencies;
   const declared = Object.keys(dependencies).filter(name => name.startsWith('@klenwriter/editor')).sort();
   const packages = roles.map(role => identity.web[role].name);
   assert.deepEqual(declared, packages.toSorted(), path + ' has a different editor package closure');
   requireVersion(page, version);
-  const archives = packages.map(name => {
+  const pins = packages.map(name => {
     const archive = name.slice(1).replace('/', '-') + '-' + version + '.tgz';
-    assert.equal(dependencies[name], 'file:./vendor/' + archive, path + ' has an incorrect version for ' + name);
+    const expected = source === 'npm' ? version : 'file:./vendor/' + archive;
+    assert.equal(dependencies[name], expected, path + ' has an incorrect version for ' + name);
     return { name, version };
   });
-  return { manifest: path, version, packages: archives };
+  return { manifest: path, version, packages: pins };
 }
 
 function versions() {
@@ -228,6 +230,9 @@ function versions() {
     assert.equal(version, identity.versions.angularPeer, angular + ' has a mismatched pin for ' + name);
   }
   requireVersion('docs/quickstart-angular.md', identity.versions.angularPeer);
+  const vite = 'examples/vite-quickstart/package.json';
+  const vitePage = 'examples/vite-quickstart/README.md';
+  requireVersion(vitePage, json(vite).devDependencies.vite);
   const vanillaRoles = ['vanilla', 'dom', 'kwdj', 'sdk', 'ui', 'wasm'];
   return {
     packageMap: 'package-map.json',
@@ -235,6 +240,7 @@ function versions() {
     bootstrap,
     vanilla: webEvidence('examples/vanilla-quickstart/package.json', vanillaRoles, candidate,
       'docs/quickstart-vanilla.md'),
+    vite: webEvidence(vite, vanillaRoles, candidate, vitePage, 'npm'),
     playground: webEvidence('examples/vanilla-alpha/package.json', vanillaRoles, alphaVersion,
       'examples/vanilla-alpha/README.md'),
     angular: { angularVersion: identity.versions.angularPeer,

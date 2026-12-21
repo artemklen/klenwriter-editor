@@ -5,6 +5,9 @@ Use Bash, curl, Node.js 24.22.0 and npm 11.14.0. You only need five example file
 The editor packages include prebuilt WASM. You can skip the repository checkout,
 Rust toolchain and release bundle.
 
+For an app built with Vite, follow the [Vite quickstart](../examples/vite-quickstart/README.md)
+to serve WASM and the JavaScript helpers at the site root or under a path such as `/cms/`.
+
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs
