@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored finite installed66 keyboard chain; no capture or replay.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';

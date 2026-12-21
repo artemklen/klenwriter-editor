@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-first, finite verification. Platform keyboard/AT/zoom remain separate lanes.
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';

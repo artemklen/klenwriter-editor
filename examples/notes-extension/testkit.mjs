@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Public-API author test kit. Inputs/expected bytes are supplied frozen literals;
 // this runner neither implements a codec nor derives an expected document.
 const check = (condition, message) => { if (!condition) throw new Error(message); };

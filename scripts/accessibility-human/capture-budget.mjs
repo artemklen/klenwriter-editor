@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Proposed human-only evidence-budget erratum. Requires the owner's explicit
 // approval before opt-in. The frozen plan, semantic checks and all raw wires stay.
 export const HUMAN_COMPLETE_WIRE_ID='human-complete-wire/1';

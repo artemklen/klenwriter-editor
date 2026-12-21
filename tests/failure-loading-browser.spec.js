@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual mounted SDK/DOM with a held loader of the verified packaged module.
 // This proves mounted timeout/fencing, not a network or installed-input failure.
 import {test,expect} from '@playwright/test';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled host actions over the isolated source-bound SDK/DOM composition.
 import { createEditor, loadSdkV2, sdkBuildId, mountEditor, kwdjBasicRenderers, kwdjCommand } from '/failure-runtime/sdk.js';
 import { failureArmTrap, SdkSessionV2 as RawFixtureSession } from '/failure-runtime/editor_wasm.js';

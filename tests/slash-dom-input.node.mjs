@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual private owners with controlled native/view/event doubles; not browser/OS/native semantics evidence.
 import test from 'node:test';
 import assert from 'node:assert/strict';

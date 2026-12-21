@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use editor_core::document::{Attribute, Attributes, Document, Mark, Node, Primitive};
 use editor_core::json::key_path;
 use editor_core::transaction::{WorkMeter, WorkPhase};

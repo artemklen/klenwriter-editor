@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Persistence only: this rolling sidecar never grants input or acceptance authority.
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';

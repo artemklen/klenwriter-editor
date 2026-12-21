@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled transport43 only. Every guard/run callback is a stub; this file
 // executes no helper, AppleScript, browser, clipboard, input or permission API.
 import test from 'node:test';

@@ -15,13 +15,15 @@ The standalone `tests/fixtures/fuzz-native` workspace carries its own lock and
 `rust-toolchain.toml` pinning `nightly-2026-10-17` (rustc
 `1.101.0-nightly (5d8fec066…)`). The orchestrator requires
 `cargo-fuzz 0.13.2` in `.tools` (`cargo install cargo-fuzz --version 0.13.2
---locked --root .tools`) and the lock pins `libfuzzer-sys =0.4.13`
-(`(MIT OR Apache-2.0) AND NCSA`, bundled libFuzzer runtime notice in `NOTICE`
-scope: test-only, never shipped). Every invocation performs an explicit
-`cargo fetch --locked` first and then builds only with `CARGO_NET_OFFLINE`;
-the lock hash may not change. The production root lock and the ordinary
-native fixture lock must not contain `libfuzzer-sys`/`cargo-fuzz`; the
-published proptest/dhat closure proofs remain in the dependency inventory.
+--locked --root .tools`) and the lock pins `libfuzzer-sys =0.4.13`.
+These test tools retain their upstream licenses. The [fixture notice](../tests/fixtures/fuzz-native/NOTICE.md)
+records `(MIT OR Apache-2.0) AND NCSA` for `libfuzzer-sys`, including its
+bundled libFuzzer runtime. The editor packages ship neither tool.
+
+Every invocation runs `cargo fetch --locked` first and then builds with
+`CARGO_NET_OFFLINE`. The lock hash must stay unchanged. Keep `libfuzzer-sys`
+and `cargo-fuzz` out of the production root lock and the ordinary native
+fixture lock. The dependency inventory retains the proptest and dhat checks.
 
 ## Families and envelope
 

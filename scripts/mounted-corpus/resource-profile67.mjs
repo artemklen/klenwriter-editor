@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Explicit strict resource policy and source-snapshot guard; no I/O at import.
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';

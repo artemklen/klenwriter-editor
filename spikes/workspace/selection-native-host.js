@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed installed-input fixture. Setup alone may select/scroll; a gesture never
 // receives endpoint, scrolling or keyboard assistance from this module.
 import * as host from '/selection-host.js';

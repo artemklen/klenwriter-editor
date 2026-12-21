@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Generic operation algebra and trusted profile phases, independent of engine.
 
 use crate::candidate::CandidateRead;

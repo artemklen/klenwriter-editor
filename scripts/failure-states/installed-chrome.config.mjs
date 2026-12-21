@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Same finite oracles, installed Chrome; programmatic fixture calls, no OS input.
 import {defineConfig} from '@playwright/test';
 import {fileURLToPath} from 'node:url';

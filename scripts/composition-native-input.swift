@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed composition fixture input. No arbitrary app, URL, keys, eval or screen coordinates.
 import Foundation
 import AppKit

@@ -1,10 +1,11 @@
 # KlenWriter Editor: identity and version namespaces
 
-Decision: OSR-54, 2026-10-17. The owner explicitly confirmed **KlenWriter Editor**
-and the `klenwriter-editor-*` / `@klenwriter/editor*` families in the task discussion.
-Original source remains **MIT OR Apache-2.0**, at the recipient's option, under
-the accepted D10/D11 ownership/transfer decision. This identity decision does not
-publish packages or declare the bootstrap a usable alpha.
+On 2026-10-17 the owner confirmed **KlenWriter Editor** and the
+`klenwriter-editor-*` and `@klenwriter/editor*` families in OSR-54.
+The [D10/D11 decisions](m0/decision-register.md) record the original
+license and the owner's approval to transfer selected CMS materials.
+Published releases through [1.4.0](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0)
+retain **MIT OR Apache-2.0** for the project's original work.
 
 ## Distribution map
 
@@ -86,12 +87,19 @@ so this rollback does not require withdrawing a public package.
 
 ## License and packaging evidence
 
-Each native/web package carries both license texts, copyright NOTICE and an exact
-`SOURCE-PROVENANCE.json` copy of the root transfer record. Manifest metadata points
-to that included record. It contains source paths/hashes/grants/exclusions, not
-private authored documents. WASM artifacts additionally include actual upstream
-third-party license texts generated from the locked dependency closure. The
-repository license does not relicense third-party code or design assets.
+The current source uses [MIT + NO CLAUDE (MITNC-1.0)](../LICENSE), based on
+[the-shop/mitnc at c60939f](https://github.com/the-shop/mitnc/blob/c60939f0d38bcd3368c16680de33d2cf96adb87a/LICENSE).
+Copyright (c) 2026 Artem Klen and contributors. The custom SPDX identifier
+is `LicenseRef-MITNC-1.0`. Cargo packages point to `LICENSE` with
+`license-file`. npm packages declare `SEE LICENSE IN LICENSE`.
+
+Each native and web package includes `LICENSE`, `NOTICE` and an exact
+`SOURCE-PROVENANCE.json` copy of the [transfer record](../provenance/source-files.json).
+The record preserves the original grants, source paths, hashes and exclusions.
+See [NOTICE](../NOTICE) for the scope of the current terms. The KWDJ v1
+corpus retains its [own terms](../contracts/kwdj/v1/NOTICE). Third-party code
+and assets retain their licenses. The WASM package also includes license texts
+from the locked Rust dependency graph.
 
 `npm run check:metadata` checks identities, SPDX, independent version namespaces,
 license bytes and provenance copies. After reviewing a root ownership-manifest

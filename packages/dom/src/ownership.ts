@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Adapter configuration ownership, not a model/semantic serializer. */
 const MAX_BYTES = 16 * 1024 * 1024;
 export function ownInput(input: Uint8Array): Uint8Array {

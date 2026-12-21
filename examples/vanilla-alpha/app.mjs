@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { destroy, export as exportDocument, mount, subscribe, update } from '@klenwriter/editor';
 import { createCommand, loadSdkV2 } from '@klenwriter/editor-sdk';
 import { createCalloutEditor, profiles } from './profile.mjs';

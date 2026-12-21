@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Slash-specific copy of the unchanged42 semantic assertions. Preserve genuine
 // original and created bindings across retirement so history must revive IDs.
 import assert from 'node:assert/strict';

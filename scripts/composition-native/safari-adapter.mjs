@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Installed composition41 Safari fixture adapter. Safari page Apple Events end at bootstrap.
 import {appendFileSync,mkdtempSync,writeFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';

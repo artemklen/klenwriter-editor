@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Fixture-profile isolation tests; real KWDJ composition has separate witnesses.
 
 mod transactions {

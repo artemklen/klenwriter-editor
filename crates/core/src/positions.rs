@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Coordinate units and boundary checks independent of a document profile.
 //!
 //! A typed offset identifies its unit, not an admitted position in a particular

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed acceptance fixture. Model edits use only the actual public SDK/WASM.
 import { createEditor, loadSdkV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import { mountEditor } from '@klenwriter/editor-dom';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed installed clipboard lane. Source-authored oracles precede all execution.
 import assert from 'node:assert/strict';
 import {chromium} from '@playwright/test';

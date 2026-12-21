@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './tests', testMatch: ['**/failure-dom-browser.spec.js', '**/failure-runtime-browser.spec.js', '**/failure-loading-browser.spec.js'],

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
@@ -7,9 +7,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { checkCrateLicense, projectLicenseRef } from './licenses.mjs';
 
 const registrySource = 'registry+https://github.com/rust-lang/crates.io-index';
-const licenseFiles = ['LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
+const licenseFiles = ['LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
 const run = (cwd, program, args) => execFileSync(program, args, {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024,
 });
@@ -53,6 +54,8 @@ function dependencyShape(dependency) {
 
 function checkCatalogue(source, packageMap, packages) {
   const { packageSemver: version } = packageMap.versions;
+  assert.equal(packageMap.license, projectLicenseRef);
+  const license = readFileSync(join(source, 'LICENSE'));
   const catalogue = new Map(Object.values(packageMap.rust).map(item => [item.name, item.path]));
   assert.deepEqual(packages.map(pkg => pkg.name).sort(), [...catalogue.keys()].sort(),
     'Rust workspace must match the release package map');
@@ -62,7 +65,8 @@ function checkCatalogue(source, packageMap, packages) {
     assert.equal(pkg.manifest_path, join(crateDirectory, 'Cargo.toml'));
     assert.equal(pkg.version, version, pkg.name + ' must use the coordinated release version');
     assert.deepEqual(pkg.publish, ['crates-io'], pkg.name + ' must allow crates.io in the package stage');
-    assert.equal(pkg.license, packageMap.license);
+    checkCrateLicense(pkg);
+    assert.deepEqual(readFileSync(join(crateDirectory, 'LICENSE')), license, pkg.name + ' license drift');
     assert(pkg.description?.trim(), pkg.name + ' needs a description for crates.io');
     for (const dependency of pkg.dependencies.filter(dep => dep.path)) {
       assert(catalogue.has(dependency.name), pkg.name + ' has an unpackaged path dependency');
@@ -165,7 +169,7 @@ function inspectArchive(scratch, pkg, archive, unpacked, locked, packageMap, fix
   assert.equal(normalized.name, pkg.name);
   assert.equal(normalized.version, pkg.version);
   assert.deepEqual(normalized.publish, ['crates-io']);
-  assert.equal(normalized.license, packageMap.license);
+  checkCrateLicense(normalized);
   assert.equal(normalized.repository, packageMap.repository);
   assert.equal(normalized.description, pkg.description);
   assert(normalized.dependencies.every(dep => !dep.path && dep.source === registrySource),

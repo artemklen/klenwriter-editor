@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Profile-owned guards for metadata that normalization can retire. The
 //! mandatory KWDJ registration is immutable; only the composer's text mark set
 //! can introduce a stricter metadata rule. Existing domain guards still run first.

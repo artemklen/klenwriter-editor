@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Frozen native literals, then exact public packaged sealed SDK2/WASM replay.
 // This headless lane makes no browser, event-order, composition or OS-input claim.
 import assert from 'node:assert/strict';

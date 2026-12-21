@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Passive preparation only; never authorizes or submits an input.
 import assert from 'node:assert/strict';
 const proofKeys=['format','status','delivery','browser','nonce','title','fixtureUrl','frontBundle','frontPid','expectedAxWindowTitle','observedAxWindowTitle','axWindowCount','axMatchCount','visitedNodes','maximumDepth','axWindow','axViewport','contained','elapsedMs'];

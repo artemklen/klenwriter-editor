@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Trusted compiled command providers and metered, publication-free plans.
 
 use crate::admission::{PreflightBudget, preflight_node_fields};

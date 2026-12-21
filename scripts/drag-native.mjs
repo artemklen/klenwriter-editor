@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual native Bridge2 and sealed public SDK2, each against source literals.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';

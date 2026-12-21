@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Independent frozen-data witness. No production result constructs an expectation.
 use crate::kwdj_sdk;
 use editor_bridge::{Distribution, DistributionSession, Endpoint};

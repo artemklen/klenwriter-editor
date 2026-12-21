@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled transport/controller only. Frozen literals are not native rule evidence.
 import test from 'node:test';
 import assert from 'node:assert/strict';

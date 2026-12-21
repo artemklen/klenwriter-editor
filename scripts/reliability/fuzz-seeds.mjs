@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Deterministic committed seed corpus for the four coverage-guided families.
 // Regenerating never silently replaces retained bytes: an existing seed file
 // with different content refuses. Importing this module writes nothing.

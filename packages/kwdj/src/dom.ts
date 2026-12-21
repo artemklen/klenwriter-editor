@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Optional trusted KWDJ presentation. No document semantics live in this module. */
 import { defineRendererCatalog } from '@klenwriter/editor-dom';
 import type { DomPresentation, DomRefusal, MarkRendererDefinition, MountedMutationV2, NodeRendererDefinition, RendererCatalog } from '@klenwriter/editor-dom';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // OSR66 derivative of ui-native/guard.swift: construction-only pointer receipts.
 // Original event programs, ownership guards and deadlines are retained.
 // Closed UI42 fixture input. No arbitrary app, URL, keys, eval or screen coordinates.

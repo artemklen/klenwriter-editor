@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Temporary, versioned codec transport. No editing/session or host I/O.
 use std::{cell::Cell, collections::BTreeMap};
 

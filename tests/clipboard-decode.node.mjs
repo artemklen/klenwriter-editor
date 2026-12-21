@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored pure adapter expectations. No editor, native admission, browser or OS execution.
 import test from 'node:test';
 import assert from 'node:assert/strict';

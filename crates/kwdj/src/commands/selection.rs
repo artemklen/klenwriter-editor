@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Native selected-range order, bounded text projection and context-preserving erase.
 use super::inline;
 use crate::{

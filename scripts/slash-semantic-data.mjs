@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Frozen-literal transport projection. Never derives an expected outcome from
 // a candidate result; incomplete authoring seeds stay qualified separately.
 import assert from 'node:assert/strict';

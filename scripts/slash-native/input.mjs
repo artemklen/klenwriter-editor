@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Same strict AX/System Events ownership model as composition41, separate43 API.
 import assert from 'node:assert/strict';
 import {caseIds,caseActions,keySpecs,keyText,pointerTargets,limits} from './protocol.mjs';

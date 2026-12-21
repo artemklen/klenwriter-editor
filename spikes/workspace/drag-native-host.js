@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed44 observation facade over actual packaged public UI/DOM/SDK. No input synthesis.
 export function installDragNativeHost(config,programs){
   const check=(condition,message)=>{if(!condition)throw Error(message);},clone=value=>structuredClone(value);

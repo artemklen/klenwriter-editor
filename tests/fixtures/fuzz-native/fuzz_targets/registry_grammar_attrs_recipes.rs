@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Family: registry/attrs/grammar/recipe descriptors. The whole input is the
 //! raw closed-descriptor compiler payload; there is no context envelope.
 #![no_main]

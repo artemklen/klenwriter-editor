@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #[cfg(feature = "allocator-profile")]
 #[global_allocator]
 static ALLOCATOR: dhat::Alloc = dhat::Alloc;

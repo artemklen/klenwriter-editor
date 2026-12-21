@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only actual KWDJ Session witnesses. Independent input/expectations are
 //! fixed in delta_literals.json; no production SDK/callback implementation.
 // Native/test/probe entry points intentionally use different exported subsets.

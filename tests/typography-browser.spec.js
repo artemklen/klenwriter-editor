@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-first expectations. Actual browser keyboard != installed physical input;
 // synthetic composition/declared preedit remains a separately labelled lane.
 import {test,expect} from '@playwright/test';

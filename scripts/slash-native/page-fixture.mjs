@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Installed43 instrumentation around the shared public UI fixture; not product code.
 import {actions,caseIds,caseActions,pointerTargets,setupIds,boundedJson} from './protocol.mjs';
 const response=await fetch(new URL('oracles.json',import.meta.url));if(!response.ok)throw Error('Frozen slash oracle route unavailable');

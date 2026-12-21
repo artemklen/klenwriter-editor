@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed installed clipboard fixture transport. No launch, focus, pointer or permission requests.
 import Foundation
 import AppKit

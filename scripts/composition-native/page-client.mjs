@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import {limits,validCall,boundedJson} from './protocol.mjs';
 const base=new URL('.',import.meta.url),response=await fetch(new URL('config',base),{signal:AbortSignal.timeout(5000)});
 if(!response.ok)throw Error('Composition fixture broker config unavailable');

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Fresh owned fixture only. No arbitrary evaluation or synthetic editor input.
 import {limits,validCall,boundedJson} from './protocol.mjs';
 const moduleBase = new URL('.',import.meta.url);

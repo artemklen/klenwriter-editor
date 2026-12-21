@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Finite installed43 protocol. Browser setup/RPC is never labelled physical input.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { mountEditor, refuseInvalidMount } from '@klenwriter/editor-dom';
 import type {
   DomRefusal, InteractionMode, MountEditorOptions, MountedEditor, MountedMutation, MountedSubmission,

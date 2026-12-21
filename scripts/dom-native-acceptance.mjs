@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // One ordinary installed-browser RU/EN run. No retry, settings or authentication flow.
 import {chromium} from '@playwright/test';
 import {createSafariAdapter} from './dom-native/safari-adapter.mjs';

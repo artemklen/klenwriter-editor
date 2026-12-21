@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use editor_bridge::{Distribution, DistributionSession, Endpoint};
 use klenwriter_editor_kwdj_sdk as editor_kwdj_sdk;
 use serde_json::{Value, json};

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 export interface SearchChoice {
   readonly id:string;
   readonly label:Readonly<{ru:string;en:string}>;

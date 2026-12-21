@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Internal SDK2 find action. All offsets refer to the same stamped document.
 //! Replacing at most one range per leaf avoids any address rebasing in the draft.
 

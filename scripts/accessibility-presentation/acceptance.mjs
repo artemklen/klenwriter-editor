@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored installed66 presentation supplement. No capture or semantic acceptance.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';

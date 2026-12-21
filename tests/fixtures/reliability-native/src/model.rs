@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only scenario DTOs. Expected bytes are consumed verbatim, never rebuilt
 //! from production exports. This module has no engine dependency.
 use serde::{Deserialize, Serialize};

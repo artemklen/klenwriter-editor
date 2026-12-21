@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Additive ABI2 input transport. Legacy mutation replies remain closed.
 use crate::{Bridge, BridgeAdapter, convert::*};
 use editor_core::commands::{CommandProvider, InputOrigin, InputTextRun};

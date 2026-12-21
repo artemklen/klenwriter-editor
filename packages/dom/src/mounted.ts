@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { createEditor, EditorController } from '@klenwriter/editor-sdk';
 import type { CreateEditorOptionsV2, DeepReadonly, EditorControllerV2, EventDto, HostRequest, InputCommandRequestV2, InputSubmissionV2, KwdjMediaIdentityEditor, MutationRequestV2, QueryRequestV2, ReadRequest, ReadRequestV2, Response, ResponseV2, SelectionTextRequestV2, SessionContextV2, StampDto, StateDto, Submission, TextWindowRequestV2 } from '@klenwriter/editor-sdk';
 import { admitCatalog, isRendererCatalog } from './catalog.js';

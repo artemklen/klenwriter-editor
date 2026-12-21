@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Native stage ownership for unchanged clipboard corpus literals. TS conversion
 //! and browser presentation have separate evidence; no generated native goldens.
 use editor_bridge::{Distribution, DistributionSession, Endpoint};

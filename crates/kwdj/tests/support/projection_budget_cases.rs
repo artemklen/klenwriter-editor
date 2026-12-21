@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Synthetic regression cases shared by native tests and a test-only WASM example.
 use super::profile;
 use profile::{

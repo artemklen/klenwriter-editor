@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Packaged WASM exports, with explicit class ownership and no JS callbacks.
 
 use wasm_bindgen::prelude::*;

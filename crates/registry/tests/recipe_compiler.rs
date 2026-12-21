@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Frozen independent phase5 compiler literals; no execution oracle is inferred.
 use editor_core::transaction::{WorkLimits, WorkMeter};
 use klenwriter_editor_registry::{CompilerLimits, ExtensionDescriptor, compile_json};

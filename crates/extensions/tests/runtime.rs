@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Independent recipe literals executed through the production generic Session.
 //! This trusted synthetic profile uses the public registry schema authority;
 //! it is neither the Notes codec nor a private-engine allocator/cache witness.

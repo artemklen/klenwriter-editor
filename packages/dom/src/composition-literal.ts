@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type {DeepReadonly, EventDto, MarkDto, NodeViewDto, SelectionDto, StampDto, StateDto} from '@klenwriter/editor-sdk';
 
 /** Internal source references captured under the original registered window. */

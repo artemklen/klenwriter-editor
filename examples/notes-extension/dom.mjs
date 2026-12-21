@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Independent Notes D0 binding. Generic DOM imports neither Notes nor KWDJ. */
 import { defineRendererCatalog } from '@klenwriter/editor-dom';
 import { createCommand, sdkBuildId } from '@klenwriter/editor-sdk';

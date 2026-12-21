@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Eight frozen admission observations through the actual packaged SDK2/WASM.
 // This lane does not mount a DOM editor or claim native browser observation.
 import test, { after } from 'node:test';

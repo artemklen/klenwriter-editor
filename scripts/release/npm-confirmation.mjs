@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Preload only in the pinned npm CLI. Its normal output and logs can contain
 // private challenge URLs. Pass only fixed events to the publisher on fd 3.
 import { writeSync } from 'node:fs';

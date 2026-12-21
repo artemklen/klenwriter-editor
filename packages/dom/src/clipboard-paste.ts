@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, SelectionDto, SessionContextV2, StampDto, Submission } from '@klenwriter/editor-sdk';
 import type { ClipboardDecodeOutcome, ClipboardPasteOutcome, ClipboardRecovery, ClipboardRecoveryTransfer, DomCode, DomRefusal } from './types.js';
 import type { ClipboardOwnerConfiguration } from './clipboard.js';

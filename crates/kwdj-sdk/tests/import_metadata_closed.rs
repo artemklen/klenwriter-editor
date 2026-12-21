@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Independent regressions frozen before the raw import header repair. The
 //! public profile factory may normalize documented defaults, never malformed
 //! metadata hidden in a retired text leaf or an absent-token mark.

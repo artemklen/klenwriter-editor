@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Public packaged SDK/DOM and production sealed WASM. No matcher or DOM repair.
 import {loadSdkV2,sdkBuildId} from '@klenwriter/editor-sdk';
 import {mountEditor} from '@klenwriter/editor-dom';

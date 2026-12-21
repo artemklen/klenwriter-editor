@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, PositionDto, SelectionDto, TextWindowReplyV2 } from '@klenwriter/editor-sdk';
 import type { OrdinaryInputObservation } from '@klenwriter/editor-dom';
 import type { UiSlashRange } from './types.js';

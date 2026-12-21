@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { ClipboardCapture } from './clipboard-capture.js';
 // OSR-40 adds selection/clipboard capabilities; the OSR-39 contract snapshot remains frozen.
 import type { CommandDto, CreateEditorOptionsV2, DeepReadonly, EditorControllerV2, EventDto, HostMediaIdentity, HostServiceContext, HostServiceReply, InputCommandRequestV2, InputSubmissionV2, MarkDto, MutationRequestV2, NodeViewDto, ProfileDto, QueryRequestV2, RawInputRestoreV2, ReadRequest, ReadRequestV2, Response, ResponseV2, SelectionDto, SelectionTextRequestV2, SessionContextV2, StampDto, Submission, TextWindowRequestV2, TextWindowReplyV2 } from '@klenwriter/editor-sdk';

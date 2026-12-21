@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual owner, controlled scheduler/native/view doubles. Not real DOM or native typography evidence.
 import test from 'node:test';
 import assert from 'node:assert/strict';

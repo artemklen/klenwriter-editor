@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled DOM-brand/MutationObserver boundary doubles; actual DOM/AT evidence belongs to browser lanes.
 import test from 'node:test';
 import assert from 'node:assert/strict';

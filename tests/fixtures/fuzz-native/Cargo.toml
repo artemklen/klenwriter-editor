@@ -2,7 +2,7 @@
 name = "editor-reliability-fuzz"
 version = "0.0.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license-file = "../../../LICENSE"
 publish = false
 description = "Standalone coverage-guided fuzz consumer of the public native reliability harness"
 

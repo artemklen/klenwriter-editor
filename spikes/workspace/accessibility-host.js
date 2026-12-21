@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed public-API host. All content is an authored test literal, never user data.
 import {loadSdkV2,sdkBuildId,createCommand} from '@klenwriter/editor-sdk';
 import {mountEditor} from '@klenwriter/editor-dom';
@@ -7,7 +7,7 @@ import {kwdjCommand} from '@klenwriter/editor-kwdj';
 import {kwdjBasicRenderers} from '@klenwriter/editor-kwdj/dom';
 import {notesD0Renderers} from '/notes-dom.mjs';
 // BEGIN HUMAN_COMPLETE_WIRE_BUDGET_ERRATUM
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Proposed human-only evidence-budget erratum. Requires the owner's explicit
 // approval before opt-in. The frozen plan, semantic checks and all raw wires stay.
 export const HUMAN_COMPLETE_WIRE_ID='human-complete-wire/1';

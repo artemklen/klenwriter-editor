@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -62,7 +62,7 @@ try {
   const notes = join(directory, 'notes-package-source');
   mkdirSync(vendor);
   mkdirSync(notes);
-  for (const name of ['package.json', 'd0.json', 'd1.json', 'dom.mjs', 'dom-inventory.mjs']) {
+  for (const name of ['package.json', 'LICENSE', 'd0.json', 'd1.json', 'dom.mjs', 'dom-inventory.mjs']) {
     copyFileSync(join(example, name), join(notes, name));
   }
   const [extension] = JSON.parse(npmCommand(notes, ['pack', '--offline', '--ignore-scripts', '--json', '--pack-destination', vendor]));

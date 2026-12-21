@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! KWDJ command decoding and exact diagnostic projection.
 use crate::wire::*;
 pub use editor_bridge::convert::*;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! A transport capability refusal must precede every profile decoder callback.
 use editor_core::candidate::CandidateRead;
 use editor_core::commands::{

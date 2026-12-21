@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only replay retry against changed synchronous reference identity facts.
 //! Resolver state and target-local diagnostics never become portable DTO fields.
 

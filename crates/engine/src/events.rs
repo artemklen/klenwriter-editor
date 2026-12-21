@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Immutable, bounded notifications. Preparation never changes retained delivery.
 //! The owner publishes a prepared append with the other Session facets; this
 //! module stores no callbacks, document snapshots or history restoration data.

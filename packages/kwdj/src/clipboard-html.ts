@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Closed, escaped clipboard HTML serialization. Unsupported semantics are refused, never flattened. */
 import {isSafeClipboardUrl} from './clipboard-decode.js';
 import type {ClipboardProfileBinding,ClipboardUrlPolicy} from './clipboard-types.js';

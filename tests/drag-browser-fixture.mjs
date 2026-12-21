@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Shared only by the lifecycle spec; importing root pointer specs would register
 // their tests. Actual packages/native traces remain the authority in this lane.
 import {test,expect} from '@playwright/test';

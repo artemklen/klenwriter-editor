@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Test-only bounded reduction. Runtime probes must own an external watchdog.
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! The composition root exercises the actual Session<KwdjProfile>, not a mock
 //! profile or the independent M0 JavaScript operation interpreter.
 #[path = "../examples/support/session_observer.rs"]

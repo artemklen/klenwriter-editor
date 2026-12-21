@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed acceptance fixture. Only public packaged SDK2/DOM and actual sealed WASM.
 import {loadSdkV2,sdkBuildId} from '@klenwriter/editor-sdk';
 import {defineRendererCatalog,mountEditor} from '@klenwriter/editor-dom';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Data/validator controls only. Synthetic observations below execute no editor,
 // native module, WASM, browser, input or model. Actual semantics are a separate pair lane.
 import test from 'node:test';

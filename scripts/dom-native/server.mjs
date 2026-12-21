@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Opt-in installed-browser fixture broker. Ordinary workspace routes stay unchanged.
 import http from 'node:http';
 import {randomBytes} from 'node:crypto';

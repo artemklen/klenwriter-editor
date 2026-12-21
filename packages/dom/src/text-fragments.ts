@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 const fragmentUnits = 512;
 const graphemeContinuation = /^[\p{Grapheme_Extend}\p{M}\p{Emoji_Modifier}\u200d]/u;
 

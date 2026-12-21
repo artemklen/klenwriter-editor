@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Synthetic collector controls. These are not browser or product observations.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

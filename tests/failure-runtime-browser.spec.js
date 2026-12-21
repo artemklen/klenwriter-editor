@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Genuine compiled traps in an isolated fixture composition, not production WASM
 // or physical input. Recovery is an explicit host action in a fresh document.
 import { test, expect } from '@playwright/test';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Data-only source and collector controls; none is product/browser acceptance.
 import { readFileSync } from '../scripts/mounted-corpus/retained-source-fixture.mjs';
 import test from 'node:test';

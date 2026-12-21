@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, EventDto, SessionContextV2, StampDto, TextWindowReplyV2 } from '@klenwriter/editor-sdk';
 import type { MountedEditor, MountedHostRequest, MountedPopupPresentationHandle, OrdinaryInputObservation } from '@klenwriter/editor-dom';
 import type { UiActionContext, UiFailure, UiLocale, UiResult, UiSlashChoice, UiSlashProfile, UiSlashRange } from './types.js';

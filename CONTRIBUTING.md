@@ -15,6 +15,11 @@ Use the [security policy](SECURITY.md) for suspected vulnerabilities and the
 [support policy](docs/support-policy.md) explains how versions and deprecations
 are handled.
 
+Before submitting original code or documentation, check that you can offer
+your contribution under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
+Use `LicenseRef-MITNC-1.0` in SPDX headers for new project files. Preserve
+third-party notices and check [NOTICE](NOTICE) for separately licensed material.
+
 Start a focused branch from `main` and open a pull request against `main`.
 Link the issue when one exists. Describe the observable change and record the
 exact revision, environment, applicable check commands and results. The local
@@ -289,9 +294,11 @@ runtime dependency требует основания из ADR; Angular толь�
 только после clipboard browser proof, test/generation tools не в browser runtime.
 Перед переносом CMS исходников/fixtures нужны per-file provenance и сохранение
 notices; пользовательские документы/секреты не входят в grant владельца.
-Пакеты включают точную копию `provenance/source-files.json`. После отдельной
-проверки изменения owner grant выполните `npm run sync:provenance`; metadata lint
-отказывает при stale копии или расхождении лицензий с корнем.
+Пакеты включают [лицензию проекта](LICENSE), [уведомления](NOTICE) и точную
+копию `provenance/source-files.json`. В этом файле сохраняются исходные условия
+переноса материалов из CMS. Если меняется сам реестр происхождения файлов,
+проверьте правки и выполните `npm run sync:provenance`. Команда
+`npm run check:metadata` проверяет лицензии и копии реестра в пакетах.
 
 `npm run test:typography` проверяет [опциональные input rules](docs/typography.md):
 независимые native/compiled-WASM goldens, контролируемые SDK/DOM owners и sealed

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Deterministic regression replay of retained corpus inputs through the same
 //! four family entries the fuzz targets drive, with aggregated per-context
 //! phase reachability. Any harness panic fails the replay; no outcome is

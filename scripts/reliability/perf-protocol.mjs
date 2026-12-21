@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Frozen before runtime capture. Numbers are measurement policy, not product SLA.
 export const PROTOCOL = Object.freeze({
   format: 'editor-reliability-performance/1',

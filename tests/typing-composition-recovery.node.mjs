@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored accepted-frame regression. Actual CompositionOwner with controlled
 // scheduler/view/native-ticket doubles; not native, real DOM or OS IME evidence.
 import test from 'node:test';

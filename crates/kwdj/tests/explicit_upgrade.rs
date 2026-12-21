@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! OSR-240. This private test target exercises D13 on a synthetic note format.
 //! It does not register any conversion for KWDJ or implement DOC-024.
 

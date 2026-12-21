@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Resolve the single setting with the pinned npm's own loader. The "config"
 // subcommand rejects workspaces, and forcing --prefix changes globalconfig.
 // A fresh process preserves the actual cwd, relative npmrc paths and env.

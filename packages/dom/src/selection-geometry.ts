@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DomPoint, DomView } from './view.js';
 export interface VisibleBox { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 export interface EdgeGeometry { readonly clip: VisibleBox; readonly scroller: HTMLElement; readonly viewportScroller: boolean }

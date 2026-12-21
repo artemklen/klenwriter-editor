@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-first actual InputResultOwner + CompositionOwner controls, with
 // explicitly controlled native/view/scheduler doubles. No OS/browser claim.
 import test from 'node:test';

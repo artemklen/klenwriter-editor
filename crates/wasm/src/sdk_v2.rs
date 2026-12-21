@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Explicit compiled distribution. Generic dispatch lives in editor_bridge;
 //! adding/removing a trusted module changes this composition and its build ID.
 use editor_bridge::{Distribution, DistributionSession, Endpoint, SessionFactory};

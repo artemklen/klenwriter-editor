@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Shared test-only envelope decoding for the four coverage-guided families.
 #![forbid(unsafe_code)]
 

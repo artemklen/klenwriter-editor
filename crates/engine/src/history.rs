@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Bounded action history. Plans own all cursor/retention changes before publish.
 //!
 //! Chronological maps remain in the commit journal. A projection borrows its

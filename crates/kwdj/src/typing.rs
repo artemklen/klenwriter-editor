@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Immutable opt-in KWDJ input policy. This is never import normalization.
 //! RU predicates are independently ported from the owner-granted CMS baseline;
 //! see contracts/typography/v1/provenance.json and docs/typography.md.

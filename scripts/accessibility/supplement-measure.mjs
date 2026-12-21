@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Test-only observations. No editor geometry/normalizer or authored DOM writes.
 export function observeNonColorCue(element){
   const s=getComputedStyle(element),pseudo=which=>{const p=getComputedStyle(element,which);return {content:['none','normal','""',"''"].includes(p.content)?null:p.content,display:p.display,width:p.width,height:p.height,borderStyle:[p.borderTopStyle,p.borderRightStyle,p.borderBottomStyle,p.borderLeftStyle],borderWidth:[p.borderTopWidth,p.borderRightWidth,p.borderBottomWidth,p.borderLeftWidth]};};

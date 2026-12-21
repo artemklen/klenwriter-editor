@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, InputCommandRequestV2, InputSubmissionV2, ResponseV2, SelectionDto, SessionContextV2, StampDto, StateDto } from '@klenwriter/editor-sdk';
 import type { CompositionObservation, CompositionWindow, CompositionTerminalTicket } from './composition-view.js';
 import type { DomView } from './view.js';

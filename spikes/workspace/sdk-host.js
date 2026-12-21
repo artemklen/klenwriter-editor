@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { createEditor, loadSdk, sdkBuildId } from '@klenwriter/editor-sdk';
 import { kwdjCommand } from '@klenwriter/editor-kwdj';
 import { exercisePackagedSdk } from './sdk-scenario.js';

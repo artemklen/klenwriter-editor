@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Additive native generation; the original 36 ABI1 declarations stay separate.
 #[cfg(all(not(target_arch = "wasm32"), feature = "sdk-types"))]
 fn main() {

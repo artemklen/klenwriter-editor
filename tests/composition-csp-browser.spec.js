@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import {test,expect} from '@playwright/test';
 
 test('composition CSP admits the exact native wrapper declaration and blocks other inline styles',async({page,request},info)=>{

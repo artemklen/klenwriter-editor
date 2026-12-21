@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** An opt-in host field for a named KWDJ container. Model children stay in the mounted editor. */
 import type { MountedEditor, MountedHostRequest } from '@klenwriter/editor-dom';
 import type { DeepReadonly, NodeViewDto, PositionDto, SelectionDto, StampDto, StateDto } from '@klenwriter/editor-sdk';

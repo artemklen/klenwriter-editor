@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Ordered local position maps. These do not mutate a document or implement undo.
 //!
 //! The tree owner supplies admitted before/after dimensions and complete retired

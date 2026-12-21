@@ -1,10 +1,11 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { defaultSdkCargoFeatures } from '../sdk-distribution.mjs';
+import { checkCrateLicense, npmLicense, projectLicenseRef, readArtifactLicenses } from './licenses.mjs';
 
 const digest = (bytes, algorithm = 'sha256', encoding = 'hex') =>
   createHash(algorithm).update(bytes).digest(encoding);
@@ -12,7 +13,6 @@ const parse = bytes => JSON.parse(bytes.toString('utf8'));
 const packageKey = ({ name, version }) => `${name}@${version}`;
 const spdxId = key => `SPDXRef-Package-${digest(key)}`;
 const byText = (a, b) => a < b ? -1 : a === b ? 0 : 1;
-const archiveLicenses = ['LICENSE-APACHE', 'LICENSE-MIT'];
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -34,6 +34,11 @@ function readArchive(bytes, artifact) {
   const prefix = artifact.kind === 'npm' ? 'package/' : `${artifact.name}-${artifact.version}/`;
   const names = new Set(members);
   assert.equal(members.length, names.size, 'Duplicate archive member');
+  if (artifact.kind !== 'corpus') {
+    for (const legacy of ['LICENSE-APACHE', 'LICENSE-MIT']) {
+      assert(!names.has(prefix + legacy), `${artifact.name}: unexpected top-level ${legacy}`);
+    }
+  }
   return name => {
     assert(names.has(prefix + name), `Archive is missing ${name}`);
     return tar(['-xOzf', '-', '--', prefix + name]);
@@ -112,10 +117,13 @@ function readCargoFacts(sourceRoot, lock) {
     if (pkg.source) {
       assert.equal(pkg.source, 'registry+https://github.com/rust-lang/crates.io-index');
       assert(checksum, `Missing Cargo.lock checksum for ${key}`);
+      assert(pkg.license, `Missing Cargo license for ${key}`);
+    } else {
+      assert(metadata.workspace_members.includes(pkg.id), `Unexpected local dependency ${key}`);
+      checkCrateLicense(pkg);
     }
-    assert(pkg.license, `Missing Cargo license for ${key}`);
     return inventory.add(`cargo:${key}`, {
-      ...pkg, checksum, purl: `pkg:cargo/${key}`,
+      ...pkg, license: pkg.source ? pkg.license : projectLicenseRef, checksum, purl: `pkg:cargo/${key}`,
       location: pkg.source ? `https://static.crates.io/crates/${pkg.name}/${pkg.name}-${pkg.version}.crate` : undefined,
     });
   };
@@ -187,7 +195,7 @@ function npmPurl(name, version) {
   return `pkg:npm/${name.split('/').map(encodeURIComponent).join('/')}@${version}`;
 }
 
-function addNpmGraph(inventory, lock, entry, pkg) {
+function addNpmGraph(inventory, lock, entry, pkg, workspacePaths) {
   const visited = new Set();
   const dependencyFields = [
     ['dependencies', 'DEPENDENCY_OF'],
@@ -219,8 +227,14 @@ function addNpmGraph(inventory, lock, entry, pkg) {
         assert(targetPath, `Missing locked npm dependency ${name} from ${path}`);
         const target = lock[targetPath];
         assert(target?.version && target.license, `Missing npm identity/license for ${name}`);
+        const workspace = workspacePaths.has(name);
+        if (workspace) {
+          assert.equal(targetPath, workspacePaths.get(name), `Unexpected workspace dependency path for ${name}`);
+          assert.equal(target.license, npmLicense, `Unexpected workspace license for ${name}`);
+        }
         const id = inventory.add(`npm:${name}@${target.version}`, {
-          name, version: target.version, license: target.license, purl: npmPurl(name, target.version),
+          name, version: target.version, license: workspace ? projectLicenseRef : target.license,
+          purl: npmPurl(name, target.version),
           location: target.resolved, integrity: target.integrity,
         });
         inventory.attach(id, optional ? 'OPTIONAL_DEPENDENCY_OF' : relation, parent,
@@ -269,6 +283,8 @@ function parserNotices(read, lock) {
 
 export function writeReleaseProvenance({ sourceRoot, outputDirectory, manifest, packageMap }) {
   const input = path => readFileSync(resolve(sourceRoot, path));
+  assert.equal(packageMap.license, projectLicenseRef);
+  const workspacePaths = new Map(Object.values(packageMap.web).map(entry => [entry.name, entry.path]));
   const lock = input('Cargo.lock');
   const npmLockBytes = input('package-lock.json');
   const sourceProvenance = input('provenance/source-files.json');
@@ -314,32 +330,27 @@ export function writeReleaseProvenance({ sourceRoot, outputDirectory, manifest, 
       kind === 'wasm' || kind === 'corpus', `Unknown release artifact: ${kind} ${name}`);
     const purl = kind === 'crate' ? `pkg:cargo/${packageKey(artifact)}`
       : kind === 'npm' ? npmPurl(name, version) : undefined;
-    const inventory = newInventory(artifact, packageMap.license, purl,
-      'Checksums identify the candidate artifact. Dependency relationships record producer inputs and package requirements.');
     const licenseArchive = kind === 'wasm' ? wasmArchive.read : read;
     const sourceDirectory = kind === 'wasm' ? packageMap.web.wasm.path : kind === 'corpus' ? 'contracts/kwdj/v1'
       : kind === 'crate' ? cargoEntry.path : npmEntry.path;
-    const notices = new Map();
-    for (const file of [...archiveLicenses, 'NOTICE']) {
-      const bytes = licenseArchive(file);
-      assert(bytes.length > 0);
-      assert.deepEqual(bytes, input(`${sourceDirectory}/${file}`), `${name}: packaged ${file} drift`);
-      notices.set(file, bytes);
-    }
+    const { license, notices, extracted } = readArtifactLicenses(artifact, licenseArchive, input, sourceDirectory);
+    const inventory = newInventory(artifact, license, purl,
+      'Checksums identify the candidate artifact. Dependency relationships record producer inputs and package requirements.');
     if (kind === 'crate' || kind === 'npm') {
       assert.deepEqual(read('SOURCE-PROVENANCE.json'), sourceProvenance);
     }
     if (kind === 'crate') {
       const pkg = read('Cargo.toml').toString('utf8').split(/^\[(?!package\])[\w\s'".-]+\]/m)[0];
-      for (const [key, value] of Object.entries({ name, version, license: packageMap.license })) {
+      assert.doesNotMatch(pkg, /^license\s*=/m, `${name}: conflicting Cargo license`);
+      for (const [key, value] of Object.entries({ name, version, 'license-file': 'LICENSE' })) {
         assert.equal(new RegExp(`^${key} = "([^"\\n]+)"$`, 'm').exec(pkg)?.[1], value, `${name}: packaged Cargo ${key}`);
       }
       addCargoSourceGraph(inventory, cargo, artifact);
     } else if (kind === 'npm') {
       const pkg = parse(read('package.json'));
-      assert.deepEqual([pkg.name, pkg.version, pkg.license], [name, version, packageMap.license]);
+      assert.deepEqual([pkg.name, pkg.version, pkg.license], [name, version, npmLicense]);
       assert.deepEqual(pkg.bundleDependencies ?? pkg.bundledDependencies ?? [], []);
-      assert.deepEqual([npmLock[npmEntry.path].version, npmLock[npmEntry.path].license], [version, packageMap.license]);
+      assert.deepEqual([npmLock[npmEntry.path].version, npmLock[npmEntry.path].license], [version, npmLicense]);
       if (name === packageMap.web.kwdj?.name) {
         const parser = parserNotices(read, npmLock);
         for (const item of parser.related.values()) {
@@ -351,7 +362,7 @@ export function writeReleaseProvenance({ sourceRoot, outputDirectory, manifest, 
         }
         notices.set(parser.path, parser.bytes);
       }
-      addNpmGraph(inventory, npmLock, npmEntry, pkg);
+      addNpmGraph(inventory, npmLock, npmEntry, pkg, workspacePaths);
       if (row === wasmArchive) {
         const id = inventory.add(`binary:${wasm.artifact.sha256}`, {
           ...wasm.artifact, license: packageMap.license, checksum: wasm.artifact.sha256,
@@ -373,9 +384,11 @@ export function writeReleaseProvenance({ sourceRoot, outputDirectory, manifest, 
     const sbom = `${stem}.spdx.json`;
     const notice = `${stem}.NOTICE.txt`;
     assert(!files.has(sbom), `Duplicate sidecar path: ${sbom}`);
-    files.set(sbom, json(inventory.document(manifest, packageMap.repository)));
+    const document = inventory.document(manifest, packageMap.repository);
+    if (extracted) document.hasExtractedLicensingInfos = [extracted];
+    files.set(sbom, json(document));
     const heading = [`${name} ${version} (${kind})`, `Artifact SHA-256: ${artifact.sha256}`,
-      `Source commit: ${manifest.source.commit}`, `Project license: ${packageMap.license}`, ''].join('\n');
+      `Source commit: ${manifest.source.commit}`, `Project license: ${license}`, ''].join('\n');
     const sections = [...notices.entries()].flatMap(([path, bytes]) =>
       [Buffer.from(`\n===== ${path} =====\n`), bytes, Buffer.from('\n')]);
     files.set(notice, Buffer.concat([Buffer.from(heading), ...sections]));
@@ -398,6 +411,7 @@ export function writeReleaseProvenance({ sourceRoot, outputDirectory, manifest, 
     kwdjProfiles: manifest.kwdjProfiles,
     inputs: [fileRecord('Cargo.lock', lock), fileRecord('package-lock.json', npmLockBytes),
       fileRecord('package-map.json', input('package-map.json')),
+      fileRecord('LICENSE', input('LICENSE')),
       fileRecord('provenance/source-files.json', sourceProvenance)],
     subjects,
   }));

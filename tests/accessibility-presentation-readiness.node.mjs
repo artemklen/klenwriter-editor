@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled process/clock receipts only. No helper/AX/CG/OS/browser/network invocation.
 // Expected geometry is synthetic and source-authored, not learned from candidate output.
 import test from 'node:test';

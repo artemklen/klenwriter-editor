@@ -39,10 +39,15 @@ native dependency closure и фиксирует фактические raw/gzip/
 `wasm-bindgen-cli` закреплён тем же exact version, что Rust ABI crate, и устанавливается
 с upstream `--locked`; это build tool, не импорт DOM runtime.
 
-Оригинальный код лицензирован MIT OR Apache-2.0; root/crate/npm LICENSE и NOTICE
-входят в source/distributable layout. Runtime dependency notices генерируются при
-сборке и включаются в WASM package. OSR-28 не копировал CMS код; OSR-29 переносит owner-controlled semantics с
-[per-file provenance](../provenance/source-files.json), сохраняя audit/reading-time и renderer в CMS.
+Для собственного кода и документации в текущей ветке действует
+[MIT + NO CLAUDE (MITNC-1.0)](../LICENSE). Область действия и исключения
+описаны в [NOTICE](../NOTICE). Для уже опубликованных версий вплоть до 1.4.0
+сохраняется выбор между MIT и Apache-2.0.
+
+Пакеты Cargo и npm включают `LICENSE` и `NOTICE`. В пакет WASM также входят
+лицензии сторонних зависимостей. [Реестр происхождения файлов](../provenance/source-files.json)
+сохраняет условия переноса кода из CMS в OSR-29. Аудит, оценка времени чтения
+и серверный рендерер остались в CMS.
 Выбранная схема workspace опирается на [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html),
 web glue — на [wasm-bindgen deployment](https://wasm-bindgen.github.io/wasm-bindgen/reference/deployment.html).
 

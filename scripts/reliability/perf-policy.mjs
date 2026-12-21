@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Explicit technical adoption after measured calibration; never auto-increases
 // floors in response to noise or candidate timings.
 import assert from 'node:assert/strict';

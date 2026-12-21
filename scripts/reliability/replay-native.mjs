@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Ordinary deterministic public native replay. Imports never build or execute.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

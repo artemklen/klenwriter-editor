@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! The KWDJ compiled module's V2 factory; common distribution has no KWDJ policy.
 mod replace_ranges;
 use crate::convert::{diagnostic, profile_error, profile_in};

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Functional subset of the frozen AC1/AC3 assertions. Network/early-observer
 // assertions remain unobserved, never weakened or replaced by this module.
 import assert from 'node:assert/strict';

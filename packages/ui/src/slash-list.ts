@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 export interface SlashListItem {
   readonly id:string;readonly label:string;readonly available:boolean;readonly reason:string;
 }

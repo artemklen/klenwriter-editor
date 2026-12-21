@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! One request and one JSON response per line; original nested JSON remains text.
 use std::io::{self, BufRead, Write};
 

@@ -203,6 +203,10 @@ landing page at `wasm.aklen.me` over HTTPS. This includes patch releases.
    sync, including release highlights, limitations, package tables, archive
    URLs, checksums link and install commands. Update `llms.txt`, JSON-LD,
    the Open Graph image URL (`preview.png?v=<version>`) and its alt text.
+   Match the license name and links in all these surfaces to the tagged
+   revision and its packaged notices. Releases through 1.4.0 retain their
+   original terms. For the first release under MITNC-1.0, explain the change
+   in the release notes and link to Section 2 of the tagged license.
 2. **Check the PR.** From the repository root with the release tag fetched,
    the pinned dependencies installed and Playwright Chromium available,
    regenerate the preview. Use the approved version and manifest digest.

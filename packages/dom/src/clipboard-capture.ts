@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Synchronous raw capture only; parser, target fencing and retained-slot ownership are external. */
 export const clipboardCaptureLimits = Object.freeze({ metadataEntries: 16, mimeUtf16: 128,
   representationUtf16: 524288, aggregateUtf16: 1048576 });

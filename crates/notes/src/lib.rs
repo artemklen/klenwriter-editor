@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Independent notes codec and registry-backed profile. No KWDJ or engine
 //! dependency is present in the production closure. Registry schema validation
 //! is authoritative; notes deliberately uses a metered full fallback on edits.

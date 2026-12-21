@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use editor_reliability_native::{
     fuzz_admission, fuzz_stateful,
     model::{Context, Scenario},

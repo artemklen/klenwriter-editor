@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Trusted fixture observer, shared by native and a test-only WASM module.
 //! It is never included in the distributed WASM artifact or SDK.
 use editor_kwdj as profile;

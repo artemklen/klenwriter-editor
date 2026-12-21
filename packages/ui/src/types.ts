@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Public optional UI types; semantics remain in the mounted native editor.
 import type { CommandDto, DeepReadonly, NodeViewDto, SelectionDto, SessionContextV2, StampDto, StateDto, Submission } from "@klenwriter/editor-sdk";
 import type { BookmarkRestore, DomRefusal, DragDestination, DragNodeHeader, HostFocus, InteractionMode, MountedEditor, SelectionReadFailure } from "@klenwriter/editor-dom";

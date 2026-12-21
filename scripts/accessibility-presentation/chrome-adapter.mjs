@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Dedicated66 namespace copy of the guarded42 Chrome bootstrap; ownership/proofs retained.
 import assert from 'node:assert/strict';
 import {chromium} from '@playwright/test';

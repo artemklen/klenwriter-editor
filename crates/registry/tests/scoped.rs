@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use editor_core::{
     candidate::{BorrowedNode, CandidateChanges, CandidateRead, DirtyNode},
     document::{Attribute, Attributes, Mark, Primitive},

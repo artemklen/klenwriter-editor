@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Shared JS consumer assertions. Calls only installed/public SDK APIs, never native internals.
 export async function exercisePackagedSdk({ createEditor, kwdjCommand, module, loader }, cycles = 12) {
   const assert = (ok, label) => { if (!ok) throw new Error(`SDK consumer assertion: ${label}`); };

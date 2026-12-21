@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Frozen F67-L families. Injected-controller tests are controlled JS transport;
 // isolated loader probes use the actual packaged WASM, never a fabricated seal.
 import assert from 'node:assert/strict';

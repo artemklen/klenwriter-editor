@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Frozen source/data integrity only. Does not execute an editor.
 import assert from 'node:assert/strict';
 import {readFileSync,lstatSync,readdirSync,mkdirSync,writeFileSync} from 'node:fs';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only real Session history witnesses; independent literals remain authority.
 use editor_core::candidate::CandidateRead;
 use editor_core::commands::{

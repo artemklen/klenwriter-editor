@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual generated profile metadata versus frozen independent Rust target
 // literals. This is discovery evidence, never command availability evidence.
 import test from 'node:test';

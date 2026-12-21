@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored before the first42 physical attempt. No candidate output is
 // used to construct these expected canonical bytes, positions or paths.
 const point=offset=>Object.freeze({kind:'text',node:'T',offset,affinity:'after'});

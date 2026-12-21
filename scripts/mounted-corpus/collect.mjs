@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Offline data collector. This module never loads an editor, browser or native module.
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';

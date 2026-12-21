@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only native oracle transport. Never imported by a runtime package.
 use klenwriter_editor_core::json::canonical_value;
 use serde_json::{Value, json};

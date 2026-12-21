@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 export function createLinkService(scope) {
   const form = scope.querySelector('form');
   const input = scope.querySelector('#link-url');

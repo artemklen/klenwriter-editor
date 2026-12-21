@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Names identify original meaningful cases; importing this table runs no test.
 export const nodeResourceCases = [
   { row: 'A4-07', file: 'tests/sdk-controller.node.mjs', name: 'controller-only: queue/listener/request byte caps tighten and refusals never enqueue' },

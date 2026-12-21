@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Installed-browser fixture protocol: no arbitrary JavaScript, URLs, selectors or input.
 export const limits = Object.freeze({
   commands: 128, commandBytes: 4096, resultBytes: 2 * 1024 * 1024,

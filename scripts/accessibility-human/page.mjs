@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // A human supplies every semantic action. This observer has no input helper,
 // command/select/focus replay, browser protocol, screen or recording API.
 import {sdkBuildId} from '@klenwriter/editor-sdk';

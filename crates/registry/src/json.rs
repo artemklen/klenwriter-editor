@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Borrowed syntax/duplicate-key preflight before descriptor ownership.
 use crate::{RegistryDiagnostic, RegistryErrorCode as E, charge, error, pointer};
 use editor_core::transaction::{WorkMeter, WorkPhase};

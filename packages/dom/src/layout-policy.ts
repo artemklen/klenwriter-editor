@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, NodeViewDto } from '@klenwriter/editor-sdk';
 import type { PreparedNode } from './catalog.js';
 import type { DomRefusal } from './types.js';

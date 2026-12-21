@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Explicit extension negotiation; legacy SDK1 declarations remain unchanged.
 use crate::{AccessDto, AdmissionDto, ExtensionDto, ProfileDto};
 use serde::{Deserialize, Serialize};

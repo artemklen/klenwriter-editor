@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // SC01 controlled transport boundaries. run/guard are in-memory stubs only;
 // no helper, AppleScript, AX, clipboard, browser or physical event is executed.
 // Literals are authored from frozen SC01, independently of the implementation.

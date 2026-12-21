@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Independent frozen native literals and pure reader vectors, actual SDK2
 // native bridge versus the packaged sealed WASM through the public SDK2.
 import assert from 'node:assert/strict';

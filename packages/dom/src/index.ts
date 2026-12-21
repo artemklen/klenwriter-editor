@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 export { artifactStage } from '@klenwriter/editor-sdk';
 export { defineRendererCatalog } from './catalog.js';
 export { mountEditor, refuseInvalidMount } from './mounted.js';

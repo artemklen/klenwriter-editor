@@ -1,7 +1,7 @@
 {
   "name": "klenwriter-editor-workspace",
   "private": true,
-  "license": "MIT OR Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "start": "node spikes/editing-hosts/server.mjs",
@@ -27,7 +27,7 @@
     "test:deltas": "node scripts/test-deltas.mjs",
     "perf:deltas": "node scripts/benchmark-deltas.mjs",
     "test:workspace:browser": "playwright test --config playwright.workspace.config.js",
-    "check:metadata": "node scripts/check-package-metadata.mjs",
+    "check:metadata": "node scripts/check-package-metadata.mjs && node --test tests/release-license.node.mjs",
     "sync:provenance": "node scripts/sync-package-provenance.mjs",
     "test:canonical": "node --test tests/canonical.node.mjs",
     "test:codec": "node --test tests/codec.node.mjs",

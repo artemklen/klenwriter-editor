@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Borrowed operational accounting before copying an untrusted snapshot.
 //! No schema validity, Unicode scans, identity resolution or document mutation.
 

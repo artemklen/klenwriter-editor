@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Real Session bridge. No host callback runs inside a Rust borrow.
 
 use std::collections::BTreeMap;

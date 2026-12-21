@@ -1,7 +1,32 @@
 KlenWriter Editor
 Copyright 2026 Artem Klen and contributors
-Original code: MIT OR Apache-2.0, at your option.
-Owner-controlled CMS semantics were extracted under the D10/D11 grant.
-Per-file source revision, hashes and exclusions: provenance/source-files.json.
-No private/user documents or third-party editor implementation were copied.
-Dependency notices are generated during `npm run build`.
+
+The current original code and documentation use the MIT + NO CLAUDE License
+(MITNC-1.0, SPDX LicenseRef-MITNC-1.0). Read LICENSE, including Section 2,
+before using or redistributing the work. This is a source-available license.
+
+The change takes effect with the first revision carrying this notice, after
+c948739aaaf8c2acd3f2d15a03a29b73f1e1a55b. Earlier revisions and published
+versions through 1.4.0 retain their original terms. The distribution version
+alone does not identify a development checkout. Use the files accompanying
+the particular revision or archive.
+
+Materials with separate terms
+
+* LICENSE-MIT and LICENSE-APACHE identify the historical terms for existing
+  users. They do not offer an alternative license for new project work.
+* Versioned fixtures and contracts, including the KWDJ corpus and typography
+  vectors, retain their recorded terms. The same applies to the marked
+  canonical JSON and reliability test vectors, preserved native test helpers
+  with earlier SPDX identifiers, historical evidence and archived source.
+* Owner-controlled CMS source and synthetic fixtures were transferred under
+  the original D10/D11 grant. See docs/m0/licensing.md for that decision and
+  provenance/source-files.json for source revisions, hashes and exclusions.
+  SOURCE-PROVENANCE.json in each package records the transfer terms.
+* Third-party code, fonts, design assets and the contributor code of conduct
+  retain their own licenses and notices. Dependency notices are generated
+  during npm run build. No rights to user documents are granted.
+
+License template
+https://github.com/the-shop/mitnc/blob/c60939f0d38bcd3368c16680de33d2cf96adb87a/LICENSE
+Only the copyright line has been adapted for KlenWriter Editor.

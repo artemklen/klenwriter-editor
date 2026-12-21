@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! ABI2 projection copies only the engine's already bounded borrowed window.
 use crate::{
     Bridge, BridgeAdapter,

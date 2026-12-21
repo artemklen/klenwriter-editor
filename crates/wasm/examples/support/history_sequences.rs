@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Real KWDJ sequences driven by independently authored checkpoints, not replay output.
 use super::*;
 use editor_core::document::{Attribute, Node, Primitive};

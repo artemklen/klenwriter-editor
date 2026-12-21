@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { UiLocale } from './types.js';
 
 /** One native text leaf, or a slice of it, inside a searchable run. */

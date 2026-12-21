@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Independent fixed search vectors from the pre-candidate contract. No DOM,
 // native editor or browser/input claim. Built optional UI implementation only.
 import test from 'node:test';

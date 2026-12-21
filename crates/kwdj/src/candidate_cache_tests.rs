@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Independent native checkpoint and sparse-proof tests. Fixture diffing is a
 //! test oracle, deliberately separate from the production engine impact code.
 use super::*;

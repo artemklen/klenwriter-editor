@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 extern crate editor_notes as klenwriter_editor_notes;
 
 #[allow(dead_code)]

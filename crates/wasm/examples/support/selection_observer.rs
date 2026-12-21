@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Frozen literals through the actual public SDK2 endpoint, on native and WASM.
 use klenwriter_editor_wasm::{sdk, sdk_v2::BridgeSession};
 use serde_json::{Value, json};

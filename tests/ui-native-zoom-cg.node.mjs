@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // CZ transport boundaries only: every run/guard below is an in-memory stub.
 // No browser/helper/CGEvent/OS/input/clipboard/native editor is executed.
 import test from 'node:test';

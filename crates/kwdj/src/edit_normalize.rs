@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Metered editing normalization proposes operations; it never writes a tree.
 //!
 //! One deterministic local batch is returned per pass. Children reach a fixed

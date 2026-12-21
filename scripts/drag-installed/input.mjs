@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Dedicated closed44 held-input owner. All platform operations are dependency supplied.
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual as same} from 'node:util';

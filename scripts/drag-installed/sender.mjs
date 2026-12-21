@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-first OSR44 candidate. Private original-input pipe; no retries or respawn.
 import {spawn} from 'node:child_process';
 import {performance} from 'node:perf_hooks';

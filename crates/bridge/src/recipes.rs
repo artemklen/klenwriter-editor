@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Bounded typed recipe transport, sharing the profile's exact frozen registry.
 use crate::{
     BridgeAdapter,

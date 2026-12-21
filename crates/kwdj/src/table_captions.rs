@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! The original public Node::Table { content } is an exhaustive Rust DTO.
 //! Keep additive wire metadata on the immutable admitted snapshot. Editable
 //! trees carry the caption directly in the ordinary node attribute map.

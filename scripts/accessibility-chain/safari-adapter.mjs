@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // OSR-66 namespace adaptation of the existing guarded OSR-41 transport; separate evidence.
 // Installed A66 Safari fixture adapter. Safari page Apple Events end at bootstrap.
 import {appendFileSync,mkdtempSync,writeFileSync} from 'node:fs';

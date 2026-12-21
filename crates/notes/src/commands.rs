@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Small compiled notes commands. Runtime recipes use a separate generic
 //! provider wrapper; every plan still uses the engine's one preparation path.
 use editor_core::candidate::{BorrowedNode, CandidateRead};

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Source-authored flat-splice expectations. These generic fixture types are
 //! not KWDJ admission, clipboard decode or mounted/native-clipboard evidence.
 

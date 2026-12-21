@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Cross-facet publication and export tests with an explicitly full-fallback
 //! generic profile. Actual KWDJ incremental equivalence lives in its own lane.
 

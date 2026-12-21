@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Dedicated accessibility66 transport, scoped from the accepted UI42 owner; separate evidence.
 import assert from 'node:assert/strict';
 import {caseIds,caseActions,keySpecs,pointerTargets,limits} from './protocol.mjs';

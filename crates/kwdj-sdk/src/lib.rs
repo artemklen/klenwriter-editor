@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! KWDJ legacy SDK adapter over the same typed generic bridge used by other profiles.
 mod clipboard_v2;
 mod convert;

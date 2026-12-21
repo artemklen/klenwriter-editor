@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Shared closed wire values; no engine or concrete-profile dependency.
 
 use serde::{Deserialize, Deserializer, Serialize};

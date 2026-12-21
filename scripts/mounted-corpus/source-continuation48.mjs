@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source authority only: no editor, build, browser or product observations.
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';

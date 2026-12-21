@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Public schema registration complements the normative KWDJ validator. Context,
 //! identity services, normalization, URL policy and seven domain limits remain
 //! in that validator; schema admission cannot grant those capabilities.

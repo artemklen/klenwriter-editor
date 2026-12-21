@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-frozen independent native/compiled-WASM oracles. Equality is additional evidence.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

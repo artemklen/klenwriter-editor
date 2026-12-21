@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { identity } from './package-identity.mjs';

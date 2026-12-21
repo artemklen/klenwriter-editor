@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Bounded borrowed admission for transaction candidates. Only shallow metadata
 //! is decoded; text and child trees remain borrowed throughout validation.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Untrusted clipboard conversion data. Only native admission can validate or insert a candidate. */
 export const clipboardDiagnosticOrder = Object.freeze([
   'clipboard.rich_branch_rejected', 'clipboard.plain_fallback_used', 'clipboard.unsupported_semantics',

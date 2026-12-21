@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! An external composition of public generic bridge and optional profile crates.
 //! No codec, command, registry, or Session implementation is supplied here.
 

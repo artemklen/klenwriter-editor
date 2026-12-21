@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { runMountedHostService } from '@klenwriter/editor-dom';
 import type { MountedHostRequests, MountedHostServiceStart } from '@klenwriter/editor-dom';
 import type { HostLinkChoice, HostLinkRequest, HostServices } from '@klenwriter/editor-sdk';

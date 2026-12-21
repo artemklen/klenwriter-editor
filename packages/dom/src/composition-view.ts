@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Bounded DOM correspondence only. Native ranges, edit validity and history stay Rust-owned.
 import type { DeepReadonly, NodeViewDto, PositionDto, SelectionDto, StampDto } from '@klenwriter/editor-sdk';
 import type { DomRefusal, RecoveryRegion } from './types.js';

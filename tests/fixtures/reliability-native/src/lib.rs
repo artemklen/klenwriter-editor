@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Standalone public-API reliability consumer; no production/browser linkage.
 pub mod model;
 pub mod properties;

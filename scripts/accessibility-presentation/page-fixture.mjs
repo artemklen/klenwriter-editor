@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed, source-authored presentation carrier around actual public host methods.
 import {actions,caseIds,caseActions,pointerTargets,setupIds} from './protocol.mjs';
 import {observeSurface,observeLayout} from './measure.mjs';

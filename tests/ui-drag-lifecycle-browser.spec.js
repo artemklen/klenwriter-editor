@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual packaged mounted lifecycle proof. Dispatched composition/transfer and
 // explicit DOM/factory faults below are controlled, never installed/physical IME.
 import {test,expect} from '@playwright/test';

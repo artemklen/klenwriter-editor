@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Independent, test-only reference. No Rust/WASM import, runtime package or CMS input.
 const U64_MAX = (1n << 64n) - 1n;
 const I64_MIN_MAGNITUDE = 1n << 63n;

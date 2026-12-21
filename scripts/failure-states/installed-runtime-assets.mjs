@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Data-only producer. The URL graph comes from this recipe and static imports,
 // never a browser trace. Run only after the coherent fixture build has closed.
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Real public bridge witnesses shared byte-for-byte by native and WASM lanes.
 //! Expected documents/codes are independent literals, never profile-generated.
 

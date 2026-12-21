@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Derived from owner-controlled KlenWriter CMS source; see provenance/source-files.json.
 use serde_json::{Map, Value};
 
