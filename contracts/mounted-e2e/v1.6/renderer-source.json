@@ -257,8 +257,8 @@
     },
     {
       "path": "packages/ui/dist/ui.js",
-      "bytes": 104745,
-      "sha256": "2448ac970baee6e29e5e9581496b0a0c382fcec4c40dfe9a13e82cd14e2570df"
+      "bytes": 104789,
+      "sha256": "35df3c3497ac3978b19a9f9923a030b0ea094ff09774032aa98ba29627d975de"
     },
     {
       "path": "packages/kwdj/dist/container-label.js",
@@ -307,8 +307,8 @@
     },
     {
       "path": "packages/ui/dist/find-owner.js",
-      "bytes": 34148,
-      "sha256": "f2f493f3a548652851ea8e9491d426fdbc41fc3469f046311e0140f60950d5f0"
+      "bytes": 35459,
+      "sha256": "5e47a6cc0385ca69dde3244afa1b08b2be085e91c1bef4fae87208602c2d58c6"
     },
     {
       "path": "packages/ui/dist/focus.js",

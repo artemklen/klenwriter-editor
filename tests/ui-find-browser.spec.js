@@ -413,6 +413,7 @@ test.beforeEach(async ({ page }) => {
           current: contrast(root.style.getPropertyValue('--kw-find-current-ink'), root.style.getPropertyValue('--kw-find-current')),
         };
       },
+      resources(id) { return mounts.get(id).ui.resources(); },
       async destroy(id) {
         const record = mounts.get(id);
         if (!record) return null;
@@ -1398,4 +1399,84 @@ test('OSR-365 an actual hard break separates graphemes at a replacement edge', a
   const host = await openReplacement(page, prose([paragraph([text('e'), br, text('\u0301a')])]), 'e', 'z');
   await host.one.click();
   expect(JSON.parse((await host.read()).canonical)).toEqual(prose([paragraph([text('z'), br, text('\u0301a')])]));
+});
+
+for (const version of ['1.0.0', '1.1.0']) {
+  for (const scroll of [false, true]) {
+    test(`OSR-382 KWDJ ${version} reveals the current line in a tall paragraph (scroll: ${scroll})`, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 600 });
+      const query = 'Ищи меня';
+      const value = 'Ищи меня. ' + 'Летом трава зелёная. '.repeat(440) + 'Ищи меня.';
+      const { id } = await mount(page, prose([paragraph(value)]), {
+        locale: 'en', scroll,
+        captionRegistry: version === '1.1.0' ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : undefined,
+      });
+      const root = page.locator('#' + id);
+      const input = root.locator('[data-editor-ui-find-input]');
+      const next = root.locator('[data-editor-ui-find-next]');
+      const previous = root.locator('[data-editor-ui-find-previous]');
+      await root.locator('[data-editor-ui-find-open]').click();
+      const { canonical, revision, selection, history } = await call(page, 'read', id);
+      const visible = async (index, control) => {
+        await frames(page);
+        await expect(control).toBeFocused();
+        await expect(root.locator('[data-editor-ui-find-count]')).toHaveText(index + ' of 2');
+        const line = await root.evaluate(wrapper => {
+          const find = wrapper.querySelector('[data-editor-ui-find]');
+          const [range] = CSS.highlights?.get(find.dataset.highlightCurrent) ?? [];
+          const editor = document.getElementById(wrapper.id + '-editor');
+          const top = editor.getBoundingClientRect().top + editor.clientTop;
+          const rect = range.getBoundingClientRect();
+          const prefix = document.createRange();
+          prefix.selectNodeContents(editor);
+          prefix.setEnd(range.startContainer, range.startOffset);
+          return {
+            text: range.toString(), offset: prefix.toString().length, height: rect.height,
+            above: Math.max(0, top) - rect.top,
+            below: rect.bottom - Math.min(innerHeight, top + editor.clientHeight),
+          };
+        });
+        expect(line.text).toBe(query);
+        expect(line.offset).toBe(index === 1 ? 0 : value.lastIndexOf(query));
+        expect(line.height).toBeGreaterThan(0);
+        expect(line.above).toBeLessThanOrEqual(1);
+        expect(line.below).toBeLessThanOrEqual(1);
+      };
+      await input.fill(query);
+      await visible(1, input);
+      for (const key of ['Enter', 'Shift+Enter']) {
+        await page.keyboard.press(key);
+        await visible(2, input);
+        await page.keyboard.press(key);
+        await visible(1, input);
+      }
+      for (const button of [next, previous]) {
+        await button.click();
+        await visible(2, button);
+        await button.click();
+        await visible(1, button);
+      }
+      expect(await call(page, 'read', id)).toMatchObject({ canonical, revision, selection, history });
+    });
+  }
+}
+
+test('OSR-382 counts a pending reveal once and cancels it on close', async ({ page }) => {
+  const { id } = await mount(page, prose([paragraph('hit ' + 'word '.repeat(1600) + 'hit')]), { scroll: true });
+  const root = page.locator('#' + id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  const input = root.locator('[data-editor-ui-find-input]');
+  await input.fill('hit');
+  await expect.poll(async () => (await call(page, 'resources', id)).animationFrames).toBe(0);
+  const { counts, top } = await input.evaluate((field, id) => {
+    const press = key => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      return window.findHost.resources(id).animationFrames;
+    };
+    const counts = [press('Enter'), press('Enter'), press('Enter'), press('Escape')];
+    return { counts, top: document.getElementById(id + '-editor').scrollTop };
+  }, id);
+  expect(counts).toEqual([1, 1, 1, 0]);
+  await frames(page);
+  expect(await root.locator('#' + id + '-editor').evaluate(editor => editor.scrollTop)).toBe(top);
 });

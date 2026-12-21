@@ -98,29 +98,34 @@ function rangeFor(segment: DomSegment, from: number, to: number): Range | null {
   return range;
 }
 
-function scrollerOf(host: HTMLElement): HTMLElement | null {
-  const view = host.ownerDocument.defaultView;
-  if (!view) return null;
-  let node: HTMLElement | null = host;
-  for (let depth = 0; node && depth < 32; depth++, node = node.parentElement) {
-    const overflow = view.getComputedStyle(node).overflowY;
-    if (overflow === 'auto' || overflow === 'scroll') return node;
-  }
-  return null;
+function revealDelta(range: Range, top: number, height: number): number {
+  const rect = range.getBoundingClientRect();
+  if (height <= 0 || rect.height <= 0) return 0;
+  const pad = 8;
+  if (rect.top < top + pad || rect.height > height - 2 * pad) return rect.top - top - pad;
+  return Math.max(0, rect.bottom - (top + height - pad));
 }
 
 function reveal(range: Range, host: HTMLElement): void {
-  const target = range.startContainer instanceof host.ownerDocument.defaultView!.Element
+  const view = host.ownerDocument.defaultView;
+  if (!view) return;
+  const target = range.startContainer instanceof view.Element
     ? range.startContainer
     : range.startContainer.parentElement;
-  target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const scroller = scrollerOf(host);
-  const rect = range.getBoundingClientRect();
-  if (!scroller || rect.height <= 0) return;
-  const box = scroller.getBoundingClientRect();
-  const pad = 8;
-  if (rect.top < box.top + pad) scroller.scrollTop -= box.top + pad - rect.top;
-  else if (rect.bottom > box.bottom - pad) scroller.scrollTop += rect.bottom - (box.bottom - pad);
+  target?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+
+  // A paragraph can span several screens. Reveal the range inside each
+  // scrollport, remeasuring after inner scrolling before moving the page.
+  for (let node: HTMLElement | null = host; node; node = node.parentElement) {
+    if (node === host.ownerDocument.scrollingElement || node.scrollHeight <= node.clientHeight) continue;
+    const overflow = view.getComputedStyle(node).overflowY;
+    if (overflow !== 'auto' && overflow !== 'scroll') continue;
+    const top = node.getBoundingClientRect().top + node.clientTop;
+    const delta = revealDelta(range, top, node.clientHeight);
+    if (delta) node.scrollBy({ top: delta, behavior: 'instant' });
+  }
+  const delta = revealDelta(range, 0, view.innerHeight);
+  if (delta) view.scrollBy({ top: delta, behavior: 'instant' });
 }
 
 function paintApi(view: Window): PaintApi | null {
@@ -176,6 +181,7 @@ export class FindOwner {
   #matchName: string;
   #currentName: string;
   #overlays: HTMLElement | null = null;
+  #revealFrame: number | null = null;
   #destroyed = false;
 
   constructor(options: FindOwnerOptions) {
@@ -296,6 +302,7 @@ export class FindOwner {
   }
 
   listeners(): number { return this.#removals.length; }
+  animationFrames(): number { return this.#revealFrame === null ? 0 : 1; }
 
   setLocale(locale: UiLocale): void {
     if (this.#destroyed || locale === this.#locale) return;
@@ -663,8 +670,20 @@ export class FindOwner {
         api.registry.set(this.#matchName, highlights);
       }
       api.registry.set(this.#currentName, new api.ctor(current));
-    } else this.#overlay(others, current);
-    if (revealMatch) reveal(current, this.#editorElement);
+    }
+    const overlay = !api || !this.#sheet;
+    if (!revealMatch) {
+      if (overlay) this.#overlay(others, current);
+      return;
+    }
+    // Firefox scrolls the focused input back into view after the input event.
+    // Wait for that default action and measure any fallback marks after scrolling.
+    this.#revealFrame = this.#document.defaultView!.requestAnimationFrame(() => {
+      this.#revealFrame = null;
+      if (current.collapsed || !this.#editorElement.contains(current.commonAncestorContainer)) return;
+      reveal(current, this.#editorElement);
+      if (overlay) this.#overlay(others, current);
+    });
   }
 
   #overlay(others: readonly Range[], current: Range): void {
@@ -692,6 +711,10 @@ export class FindOwner {
   }
 
   #clearPaint(): void {
+    if (this.#revealFrame !== null) {
+      this.#document.defaultView?.cancelAnimationFrame(this.#revealFrame);
+      this.#revealFrame = null;
+    }
     const api = this.#document.defaultView ? paintApi(this.#document.defaultView) : null;
     api?.registry.delete(this.#matchName);
     api?.registry.delete(this.#currentName);

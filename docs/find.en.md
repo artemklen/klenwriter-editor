@@ -26,7 +26,7 @@ Click **Find** or press Ctrl/Cmd+F while focus is in the text or the find bar. T
 | Go forward | **Next** | Enter | F3 |
 | Go back | **Previous** | Shift+Enter | Shift+F3 |
 
-Navigation wraps in both directions. The editor highlights the current match and scrolls it into view, even in a long chapter.
+Navigation wraps in both directions. The editor highlights the current match and scrolls the page or the text area to its line, even when a single paragraph spans several screens.
 
 Press Escape or click **Close find** to remove the highlights, close the bar and return focus to the previous caret position.
 
