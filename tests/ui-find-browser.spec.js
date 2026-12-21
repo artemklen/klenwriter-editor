@@ -1548,3 +1548,111 @@ test('OSR-369 hides stale results during DOM drift and restores the same match w
   const { canonical, revision, history, selection } = initial;
   expect(await host.read()).toMatchObject({ canonical, revision, history, selection });
 });
+
+for (const scroll of [false, true]) {
+  test(`OSR-370 fallback marks follow page, container and resize (scroll: ${scroll})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1160, height: 640 });
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'Highlight', { configurable: true, value: undefined });
+      // Track actual listeners independently of the counters reported by the UI.
+      const active = { scroll: new Set(), resize: new Set() };
+      for (const name of ['addEventListener', 'removeEventListener']) {
+        const original = window[name];
+        window[name] = function (type, listener, ...rest) {
+          if (this === window && (type === 'scroll' || type === 'resize')) {
+            active[type][name === 'addEventListener' ? 'add' : 'delete'](listener);
+          }
+          return original.call(this, type, listener, ...rest);
+        };
+      }
+      window.overlayListeners = () => [active.scroll.size, active.resize.size];
+    });
+    const listeners = () => page.evaluate(() => window.overlayListeners());
+    const initial = await listeners();
+    const source = prose([
+      paragraph('Начало'), paragraph('Ещё строка'), paragraph('На крыше кот, рядом КОТ.'),
+      ...Array.from({ length: 30 }, () => paragraph('Длинная глава.')),
+    ]);
+    const host = await mount(page, source, { locale: 'en', scroll });
+    const before = await call(page, 'read', host.id);
+    const idle = await listeners();
+    const root = page.locator('#' + host.id);
+    const input = root.locator('[data-editor-ui-find-input]');
+    await root.locator('[data-editor-ui-find-open]').click();
+    await input.fill('кот');
+    await frames(page);
+    const editor = page.locator('#' + host.id + '-editor');
+    const measure = async () => {
+      await frames(page);
+      const pairs = await editor.evaluate(element => {
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode()) && !node.data.includes('кот')) {}
+        return ['кот', 'КОТ'].map((word, index) => {
+          const offset = node.data.indexOf(word);
+          const range = document.createRange();
+          range.setStart(node, offset);
+          range.setEnd(node, offset + word.length);
+          const rect = range.getBoundingClientRect();
+          const kind = index ? 'match' : 'current';
+          const mark = document.querySelector('[data-editor-ui-find-mark=' + kind + ']').getBoundingClientRect();
+          return {
+            x: rect.x, y: rect.y,
+            error: Math.max(...['left', 'top', 'right', 'bottom'].map(key => Math.abs(mark[key] - rect[key]))),
+          };
+        });
+      });
+      for (const pair of pairs) expect(pair.error).toBeLessThanOrEqual(1);
+      return pairs[0];
+    };
+    // A focused field below the chapter makes WebKit scroll to the bar on resize.
+    await input.blur();
+    await editor.evaluate(element => { element.scrollTop = 0; window.scrollTo(0, 0); });
+    const first = await measure();
+    if (scroll) await editor.evaluate(element => { element.scrollTop = 46; });
+    else await page.evaluate(() => window.scrollBy(0, 46));
+    const moved = await measure();
+    expect(first.y - moved.y).toBeGreaterThan(40);
+    await page.setViewportSize({ width: 790, height: 640 });
+    const resized = await measure();
+    expect(Math.abs(resized.x - moved.x)).toBeGreaterThan(30);
+    const { canonical, revision, history, selection } = before;
+    expect(await call(page, 'read', host.id)).toMatchObject({ canonical, revision, history, selection, find: { countText: '1 of 2' } });
+    const active = await listeners();
+    expect(active).toEqual(idle.map(count => count + 1));
+    await editor.evaluate((element, scroll) => {
+      if (scroll) element.scrollTop = element.scrollHeight;
+      else window.scrollTo(0, document.documentElement.scrollHeight);
+    }, scroll);
+    await frames(page);
+    await expect(page.locator('[data-editor-ui-find-mark]')).toHaveCount(0);
+    await input.press('Escape');
+    await frames(page);
+    expect(await listeners()).toEqual(idle);
+    await expect(page.locator('[data-editor-ui-find-layer]')).toHaveCount(0);
+    await root.locator('[data-editor-ui-find-open]').click();
+    await frames(page);
+    expect(await listeners()).toEqual(active);
+    await page.evaluate(id => {
+      window.dispatchEvent(new Event('resize'));
+      return window.findHost.destroy(id);
+    }, host.id);
+    await frames(page);
+    expect(await listeners()).toEqual(initial);
+    await expect(page.locator('[data-editor-ui-find-layer]')).toHaveCount(0);
+  });
+}
+
+test('OSR-370 native highlights need no fallback listeners or layer', async ({ page }) => {
+  const { id } = await mount(page, documents.cats, { locale: 'en' });
+  const { listeners } = await call(page, 'resources', id);
+  const root = page.locator('#' + id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('кот');
+  await frames(page);
+  await page.setViewportSize({ width: 760, height: 550 });
+  await frames(page);
+  expect((await call(page, 'resources', id)).listeners).toBe(listeners);
+  expect(await call(page, 'highlight', id)).toMatchObject({ current: ['кот'], others: ['кот'], overlays: [] });
+  await expect(page.locator('[data-editor-ui-find-layer]')).toHaveCount(0);
+});

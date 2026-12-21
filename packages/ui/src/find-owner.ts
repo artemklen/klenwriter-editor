@@ -182,7 +182,8 @@ export class FindOwner {
   #sheet: CSSStyleSheet | null = null;
   #matchName: string;
   #currentName: string;
-  #overlays: HTMLElement | null = null;
+  #removeOverlay: (() => void) | null = null;
+  #overlayFrame: number | null = null;
   #revealFrame: number | null = null;
   #destroyed = false;
 
@@ -320,8 +321,10 @@ export class FindOwner {
     });
   }
 
-  listeners(): number { return this.#removals.length; }
-  animationFrames(): number { return this.#revealFrame === null ? 0 : 1; }
+  listeners(): number { return this.#removals.length + (this.#removeOverlay ? 2 : 0); }
+  animationFrames(): number {
+    return Number(this.#revealFrame !== null) + Number(this.#overlayFrame !== null);
+  }
 
   setLocale(locale: UiLocale): void {
     if (this.#destroyed || locale === this.#locale) return;
@@ -383,8 +386,6 @@ export class FindOwner {
     this.#sheet = null;
     for (const remove of this.#removals.splice(0)) remove();
     this.#root.remove();
-    this.#overlays?.remove();
-    this.#overlays = null;
   }
 
   #listen(target: EventTarget, name: string, callback: EventListener): void {
@@ -713,27 +714,65 @@ export class FindOwner {
   }
 
   #overlay(others: readonly Range[], current: Range): void {
+    const view = this.#document.defaultView!;
     const layer = this.#document.createElement('div');
     layer.className = 'kw-ui-find-layer';
     layer.dataset.editorUiFindLayer = '';
-    const paint = (range: Range, kind: 'match' | 'current') => {
-      const rects = range.getClientRects();
-      for (const rect of rects) {
-        if (rect.width <= 0 || rect.height <= 0) continue;
-        const mark = this.#document.createElement('div');
-        mark.className = 'kw-ui-find-mark';
-        mark.dataset.editorUiFindMark = kind;
-        mark.style.left = `${rect.left}px`;
-        mark.style.top = `${rect.top}px`;
-        mark.style.width = `${rect.width}px`;
-        mark.style.height = `${rect.height}px`;
-        layer.append(mark);
+    const draw = () => {
+      this.#overlayFrame = null;
+      // Fixed marks are outside the editor. Clip them to its scrollports
+      // so offscreen matches cannot cover adjacent controls.
+      let left = 0, top = 0, right = view.innerWidth, bottom = view.innerHeight;
+      for (let node: HTMLElement | null = this.#editorElement; node; node = node.parentElement) {
+        if (node === this.#document.scrollingElement) break;
+        const style = view.getComputedStyle(node);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const box = node.getBoundingClientRect();
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, box.left + node.clientLeft);
+          right = Math.min(right, box.left + node.clientLeft + node.clientWidth);
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, box.top + node.clientTop);
+          bottom = Math.min(bottom, box.top + node.clientTop + node.clientHeight);
+        }
       }
+      const marks = this.#document.createDocumentFragment();
+      const paint = (range: Range, kind: 'match' | 'current') => {
+        for (const rect of range.getClientRects()) {
+          const x = Math.max(left, rect.left), y = Math.max(top, rect.top);
+          const width = Math.min(right, rect.right) - x, height = Math.min(bottom, rect.bottom) - y;
+          if (width <= 0 || height <= 0) continue;
+          const mark = this.#document.createElement('div');
+          mark.className = 'kw-ui-find-mark';
+          mark.dataset.editorUiFindMark = kind;
+          mark.style.left = `${x}px`;
+          mark.style.top = `${y}px`;
+          mark.style.width = `${width}px`;
+          mark.style.height = `${height}px`;
+          marks.append(mark);
+        }
+      };
+      for (const range of others) paint(range, 'match');
+      paint(current, 'current');
+      layer.replaceChildren(marks);
     };
-    for (const range of others) paint(range, 'match');
-    paint(current, 'current');
+    // Retain the live ranges. Scrolling should neither search again nor
+    // pull the reader back to the active match.
+    const schedule = () => {
+      if (this.#overlayFrame === null) this.#overlayFrame = view.requestAnimationFrame(draw);
+    };
+    draw();
     this.#document.body.append(layer);
-    this.#overlays = layer;
+    view.addEventListener('scroll', schedule, true);
+    view.addEventListener('resize', schedule);
+    this.#removeOverlay = () => {
+      view.removeEventListener('scroll', schedule, true);
+      view.removeEventListener('resize', schedule);
+      if (this.#overlayFrame !== null) view.cancelAnimationFrame(this.#overlayFrame);
+      this.#overlayFrame = null;
+      layer.remove();
+    };
   }
 
   #clearPaint(): void {
@@ -744,8 +783,8 @@ export class FindOwner {
     const api = this.#document.defaultView ? paintApi(this.#document.defaultView) : null;
     api?.registry.delete(this.#matchName);
     api?.registry.delete(this.#currentName);
-    this.#overlays?.remove();
-    this.#overlays = null;
+    this.#removeOverlay?.();
+    this.#removeOverlay = null;
   }
 
   #revealCaret(): void {

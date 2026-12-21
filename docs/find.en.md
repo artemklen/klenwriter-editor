@@ -30,6 +30,8 @@ Navigation wraps in both directions. The editor highlights the current match and
 
 When the editor cannot highlight every match, the bar shows “Search unavailable” in place of the count and pauses navigation and replacement. The highlights and count return automatically when the displayed text matches the document again.
 
+In browsers without the CSS Highlight API, the editor draws marks over visible matches and updates their positions as you scroll or resize the window.
+
 Press Escape or click **Close find** to remove the highlights, close the bar and return focus to the previous caret position.
 
 ## How matching works
