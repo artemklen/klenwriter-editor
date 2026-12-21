@@ -12,7 +12,11 @@ npm install --save-exact @klenwriter/editor-angular
 
 Keep all `@klenwriter/editor` packages and the WASM binary on the same release.
 
-Use Angular 22.3.0 to match the peer dependency. Import
+Use Angular 22.3.0. The exact peer matches the tested compiler and runtime.
+Check the [compatibility matrix](https://github.com/artemklen/klenwriter-editor/blob/main/docs/quickstart-angular.md#angular-compatibility)
+before upgrading Angular, including patch updates.
+
+Import
 `KlenwriterEditorDirective` in the component and bind `[kwEditor]` to your
 renderer and SDK options. The `editorReady` output signals when to check
 `mounted()`. Use `editorRevision` to observe document changes.

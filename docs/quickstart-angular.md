@@ -6,6 +6,33 @@ Angular and Angular CLI `22.3.0`, TypeScript 6.0.2 and RxJS 7.8.2 come from npm.
 The editor packages include prebuilt WASM. You can skip the repository checkout,
 Rust toolchain and release bundle.
 
+## Angular compatibility
+
+The adapter declares an exact `@angular/core` peer. The library compiler, host
+runtime and CLI example are tested together. The release builder checks the
+exact peer against the package map and lockfile. A range would claim support
+for combinations outside that test set.
+
+| Angular core | Support | Verification |
+| --- | --- | --- |
+| 22.3.0 | Supported | Clean install, AOT build, editor mount and teardown, IME input, chapter switch, save and reopen |
+| 22.0.8, 22.1.8, 22.2.3, 22.3.4 | Excluded by the peer | npm returns `ERESOLVE` before compilation. Runtime compatibility is unknown. |
+| Other versions | Untested and outside the peer | No support claim |
+
+Use the same Angular version across the application and keep all Editor
+packages on one release. When upgrading an Angular host, check the adapter
+peer first. If it differs, keep the tested combination until the adapter
+supports the target version. Avoid forcing npm to ignore peer conflicts.
+
+Maintainers can repeat the matrix from the repository root after
+`npm run check`. Run `npm run test:angular` for directive teardown and native
+session counts, then `node scripts/test-angular-peer.mjs` for the clean
+installation probes and AOT quickstart. The second command also accepts
+the path to an extracted candidate's `npm/` directory. The input check uses
+Chromium's DevTools composition events. Physical input methods need a
+separate device check. Retest these scenarios and the host before changing
+the peer, compiler pins, example or release checks.
+
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs
