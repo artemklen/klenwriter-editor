@@ -3,12 +3,12 @@ import type { MountedEditor } from '@klenwriter/editor-dom';
 /** Profile-specific command construction; all semantic checks remain in Rust. */
 export { artifactStage } from '@klenwriter/editor-sdk';
 import { createCommand } from '@klenwriter/editor-sdk';
-import type { CommandDto, DeepReadonly, KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2, RawInputRestoreV2 } from '@klenwriter/editor-sdk';
+import type { CommandDto, DeepReadonly, KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLocalizedContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2, RawInputRestoreV2 } from '@klenwriter/editor-sdk';
 
-export type { KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2, TableCellAlignV2, BlockTargetDto, ListKindDto, MarkDto } from '@klenwriter/editor-sdk';
+export type { KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLocalizedContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2, TableCellAlignV2, BlockTargetDto, ListKindDto, MarkDto } from '@klenwriter/editor-sdk';
 
 type KwdjCommandIntent = KwdjIntentDto | KwdjLiteraryIntentV2 | KwdjWarningIntentV2
-  | KwdjLabeledContainerIntentV2 | KwdjMediaIntentV2 | KwdjForwardDeleteIntentV2 | KwdjScopedSelectionIntentV2
+  | KwdjLabeledContainerIntentV2 | KwdjLocalizedContainerIntentV2 | KwdjMediaIntentV2 | KwdjForwardDeleteIntentV2 | KwdjScopedSelectionIntentV2
   | KwdjVerseIndentIntentV2 | KwdjTableCaptionIntentV2 | KwdjTableInsertIntentV2 | KwdjTableRowIntentV2 | KwdjTableColumnIntentV2 | KwdjTableCellAlignIntentV2 | KwdjTableCellIntentV2;
 const commandNames: Record<KwdjCommandIntent['kind'], string> = {
   enter: 'enter', shift_enter: 'shift-enter', toggle_mark: 'toggle-mark',

@@ -4,13 +4,13 @@ use crate::{
     convert::{diagnostic, profile_error},
     wire_v2::{
         KwdjClipboardIntentV2, KwdjDeleteSelectionScopeV2, KwdjForwardDeleteIntentV2,
-        KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaAlignV2, KwdjMediaIntentV2,
-        KwdjMediaPlacementV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2,
-        KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2,
-        KwdjTableInsertIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2,
-        KwdjWarningIntentV2, LabeledContainerBlockTargetV2, LabeledContainerKindV2,
-        LiteraryBlockTargetV2, TableBlockTargetV2, TableCellAlignV2, WarningBlockTargetV2,
-        WarningKindV2,
+        KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjLocalizedContainerIntentV2,
+        KwdjMediaAlignV2, KwdjMediaIntentV2, KwdjMediaPlacementV2, KwdjScopedSelectionIntentV2,
+        KwdjTableCaptionIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2,
+        KwdjTableColumnIntentV2, KwdjTableInsertIntentV2, KwdjTableRowIntentV2, KwdjUiLocaleV2,
+        KwdjVerseIndentIntentV2, KwdjWarningIntentV2, LabeledContainerBlockTargetV2,
+        LabeledContainerKindV2, LiteraryBlockTargetV2, LocalizedContainerTargetV2,
+        TableBlockTargetV2, TableCellAlignV2, WarningBlockTargetV2, WarningKindV2,
     },
 };
 use editor_bridge::{BridgeAdapter, ClipboardContextData, SelectionFragmentData};
@@ -153,6 +153,25 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
                     clipboard::SdkIntent::decrease_verse_indent()
                 }
             });
+        }
+        if command.id == KWDJ_COMMANDS[9].id
+            && let Ok(KwdjLocalizedContainerIntentV2::InsertBlock { target }) =
+                editor_bridge::decode(&command.payload_json)
+        {
+            use editor_kwdj::typing::Locale;
+            let (kind, locale) = match target {
+                LocalizedContainerTargetV2::Spoiler { locale } => {
+                    (LabeledContainerKind::Spoiler, locale)
+                }
+                LocalizedContainerTargetV2::Disclosure { locale } => {
+                    (LabeledContainerKind::Disclosure, locale)
+                }
+            };
+            let locale = match locale {
+                KwdjUiLocaleV2::En => Locale::En,
+                KwdjUiLocaleV2::Ru => Locale::Ru,
+            };
+            return Ok(clipboard::SdkIntent::insert_labeled_container(kind, locale));
         }
         // SDK2 owns creation only. The legacy table transform and slash targets
         // still go through their original decoder and capability checks.

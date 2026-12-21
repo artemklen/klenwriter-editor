@@ -404,6 +404,7 @@ mod binding {
     pub enum Parts<'a, I> {
         VerseIndent(VerseIndent),
         Native(&'a KwdjIntent<I>, &'a [TableCaption]),
+        InsertLabeledContainer(super::LabeledContainerKind, crate::typing::Locale),
         InsertTable {
             headers: &'a [String; 2],
             caption: Option<&'a str>,
@@ -430,6 +431,9 @@ mod binding {
             match &request.command {
                 SdkCommand::Native(intent, captions) => Parts::Native(intent, captions),
                 SdkCommand::VerseIndent(direction) => Parts::VerseIndent(*direction),
+                SdkCommand::InsertLabeledContainer(kind, locale) => {
+                    Parts::InsertLabeledContainer(*kind, *locale)
+                }
                 SdkCommand::InsertTable { headers, caption } => Parts::InsertTable {
                     headers,
                     caption: caption.as_deref(),
@@ -463,7 +467,9 @@ where
             Parts::Native(intent, _) => intent,
             Parts::VerseIndent(VerseIndent::Increase) => return INCREASE_VERSE_INDENT_COMMAND_ID,
             Parts::VerseIndent(VerseIndent::Decrease) => return DECREASE_VERSE_INDENT_COMMAND_ID,
-            Parts::InsertTable { .. } => return KWDJ_COMMANDS[9].id,
+            Parts::InsertLabeledContainer(..) | Parts::InsertTable { .. } => {
+                return KWDJ_COMMANDS[9].id;
+            }
             Parts::SetTableCaption { .. } => return SET_TABLE_CAPTION_COMMAND_ID,
         };
         match intent {
@@ -530,6 +536,14 @@ where
             Parts::Native(intent, captions) => (intent, captions),
             Parts::VerseIndent(direction) => {
                 return block::shift_verse_indent(view, state, direction, plan).map_err(Into::into);
+            }
+            Parts::InsertLabeledContainer(kind, locale) => {
+                if !self.clipboard_v2() || table_selection(view, state.selection.copied()).is_some()
+                {
+                    return Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into());
+                }
+                return block::insert_labeled_container(view, state, kind, locale, plan)
+                    .map_err(Into::into);
             }
             Parts::InsertTable { headers, caption } => {
                 if !self.clipboard_v2()

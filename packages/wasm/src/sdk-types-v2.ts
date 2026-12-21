@@ -31,6 +31,12 @@ export type WarningBlockTargetV2 = { "kind": "warning", warning_kind: WarningKin
 
 export type KwdjWarningIntentV2 = { "kind": "insert_block", target: WarningBlockTargetV2, } | { "kind": "set_warning_kind", node: string, warning_kind: WarningKindV2, } | { "kind": "wrap_warning", warning_kind: WarningKindV2, } | { "kind": "unwrap_warning", node: string, };
 
+export type KwdjUiLocaleV2 = "ru" | "en";
+
+export type LocalizedContainerTargetV2 = { "kind": "spoiler", locale: KwdjUiLocaleV2, } | { "kind": "disclosure", locale: KwdjUiLocaleV2, };
+
+export type KwdjLocalizedContainerIntentV2 = { "kind": "insert_block", target: LocalizedContainerTargetV2, };
+
 export type LabeledContainerBlockTargetV2 = { "kind": "spoiler", } | { "kind": "disclosure", };
 
 export type LabeledContainerKindV2 = "spoiler" | "disclosure";

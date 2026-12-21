@@ -765,6 +765,44 @@ test('OSR-188 mounted DOC-016 warning labels and body are readable without editi
 
 const osr189WarningFixture = () => JSON.parse(readFileSync(new URL('./fixtures/osr-189-warning.json', import.meta.url), 'utf8'));
 
+test('OSR-375 host UI locale controls new titles and fallback names, never saved bytes', async ({ page }) => {
+  const paragraph = { type: 'paragraph', content: [] };
+  const warning = attrs => ({ type: 'warning', attrs, content: [paragraph] });
+  const blocks = [warning({ kind: 'general' }), warning({ kind: 'content' }),
+    warning({ kind: 'general', label: 'Темы' }),
+    { type: 'spoiler', attrs: { label: 'Автор' }, content: [paragraph] },
+    { type: 'disclosure', attrs: { label: '  ' }, content: [paragraph] }];
+  const source = osr187Bytes(blocks);
+  for (const [locale, spoiler, details, general, content] of [
+    ['en', 'Spoiler', 'Details', 'Warning', 'Content'],
+    ['ru', 'Спойлер', 'Подробнее', 'Предупреждение', 'Контент'],
+  ]) {
+    for (const [kind, label] of [['spoiler', spoiler], ['disclosure', details]]) {
+      const { id, ready } = await call(page, 'mount', { source, locale });
+      expect(ready).toBe('ready');
+      const groups = page.locator('#' + id).getByRole('group');
+      for (const [i, name] of [general, content, 'Темы', 'Автор', details].entries()) {
+        await expect(groups.nth(i)).toHaveAccessibleName(name);
+      }
+      const original = await checkpoint(page, id, locale + ' original');
+      expect(original.canonical).toBe(source);
+      expect(original.state.dirty).toBe(false);
+      history(original, 0, 0);
+      await call(page, 'select', id, '', 0);
+      await osr187StructuralCommand(page, id, 'insert-block', { kind: 'insert_block', target: { kind, locale } });
+      const saved = osr187Bytes([{ type: kind, attrs: { label }, content: [paragraph] }, ...blocks]);
+      expect(await call(page, 'snapshot', id)).toBe(saved);
+      await expect(groups.first()).toHaveAccessibleName(label);
+      await call(page, 'dispose', id);
+      const reopened = await call(page, 'mount', { source: saved, locale: locale === 'en' ? 'ru' : 'en' });
+      expect(reopened.ready).toBe('ready');
+      await expect(page.locator('#' + reopened.id).getByRole('group').first()).toHaveAccessibleName(label);
+      expect(await call(page, 'snapshot', reopened.id)).toBe(saved);
+      await call(page, 'dispose', reopened.id);
+    }
+  }
+});
+
 test('OSR-190 mounted root-gap create matches both OSR-188 warning defaults', async ({ page, browser }) => {
   observations.get(page).browserVersion = browser.version();
   const [left, right] = ['Before', 'After'].map(text => ({ type: 'paragraph', content: [{ type: 'text', text }] }));

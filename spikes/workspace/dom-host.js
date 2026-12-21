@@ -3,7 +3,7 @@
 import { createEditor, loadSdkV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import { mountEditor, defineRendererCatalog } from '@klenwriter/editor-dom';
 import { kwdjCommand } from '@klenwriter/editor-kwdj';
-import { kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
+import { createKwdjRenderers, kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
 import { notesD0Renderers } from '/notes-dom.mjs';
 const records = new Map(), modulePromise = loadSdkV2(), packetPromise = fetch('/extensions-packet.json').then(r => r.json());
 let serial = 0;
@@ -74,7 +74,8 @@ export async function mount(config = {}) {
   const temporaryDelay=config.delayReplacement?new Promise(resolve=>{resolveTemporary=resolve;}):null;
   const delayed = config.delayed ? new Promise(resolve => {resolveLoader=resolve;}) : null;
   const editor = mountEditor({element,...config.renderOptions,editor:{input:encode(source),options:await options(profile,config.access ?? 'editable',config.registry ?? 'D0',config.admission ?? 'validate',config.mediaIds,config.referenceId),loader:() => {loaderCalls++;return config.failLoad ? Promise.reject(new Error('controlled loader rejection')) : config.delayReplacement&&loaderCalls===2 ? temporaryDelay : delayed ?? Promise.resolve(loaded);}},
-    renderers:config.badBinding ? defineRendererCatalog({...kwdjBasicRenderers.definition,binding:{...kwdjBasicRenderers.definition.binding,registryDigest:'0'.repeat(64)}}) : profile === 'notes' ? notesD0Renderers : kwdjBasicRenderers,
+    renderers:config.badBinding ? defineRendererCatalog({...kwdjBasicRenderers.definition,binding:{...kwdjBasicRenderers.definition.binding,registryDigest:'0'.repeat(64)}}) : profile === 'notes' ? notesD0Renderers
+      : config.locale ? createKwdjRenderers({ locale: config.locale }) : kwdjBasicRenderers,
     ...(config.observeClipboard ? {clipboard:{
       writeText:async text => { clipboardWrites.push(text); },
       onResult:result => { clipboardResults.push(copy(result)); },

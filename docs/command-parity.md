@@ -94,6 +94,29 @@ warning, its original attributes, and its children.
 
 ## Spoiler and disclosure parity
 
+Use the same host UI locale for the renderer and each new mounted container.
+The locale of the typing rules is independent.
+
+```ts
+import { kwdjCommand } from '@klenwriter/editor-kwdj';
+import { createKwdjRenderers } from '@klenwriter/editor-kwdj/dom';
+
+function chapter(uiLocale: 'ru' | 'en') {
+  const renderers = createKwdjRenderers({ locale: uiLocale });
+  const insert = (kind: 'spoiler' | 'disclosure') =>
+    kwdjCommand({ kind: 'insert_block', target: { kind, locale: uiLocale } });
+  return { renderers, insert };
+}
+```
+
+The saved title is “Spoiler” or “Details” in English, “Спойлер” or “Подробнее”
+in Russian. Original SDK2 commands without a locale retain the Russian defaults.
+The mounted command requires an explicit locale. Both renderer factories
+(`createKwdjRenderers` and `createKwdjTypingRenderers`) default to Russian.
+They use the locale only for missing warning names (“Warning” / “Content”
+or “Предупреждение” / “Контент”) and blank accessible names. Reopening
+with another locale leaves stored text, labels and canonical bytes intact.
+
 SDK2 `set_container_label` takes an existing `spoiler` or `disclosure` node ID
 and the new `label`. The command preserves child IDs and content. An empty
 label is refused by the document grammar. Undo restores the previous label

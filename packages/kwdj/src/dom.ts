@@ -3,7 +3,7 @@
 import { defineRendererCatalog } from '@klenwriter/editor-dom';
 import type { DomPresentation, DomRefusal, MarkRendererDefinition, MountedMutationV2, NodeRendererDefinition, RendererCatalog } from '@klenwriter/editor-dom';
 import { createCommand, sdkBuildId } from '@klenwriter/editor-sdk';
-import type { AttributeDto, DeepReadonly, MarkDto, NodeViewDto, QueryRequestV2 } from '@klenwriter/editor-sdk';
+import type { AttributeDto, DeepReadonly, KwdjUiLocaleV2, MarkDto, NodeViewDto, QueryRequestV2 } from '@klenwriter/editor-sdk';
 import { kwdjCommand, kwdjTypedTextCommand, kwdjRestoreTypedTextCommand } from './index.js';
 import { kwdjDomInventory } from './dom-inventory.js';
 import { kwdj11DomInventory } from './dom-inventory-1.1.js';
@@ -94,6 +94,8 @@ function labeledContainer(fallback: string): NodeRendererDefinition {
   });
 }
 export interface KwdjRendererOptions {
+  /** Host UI locale for accessible fallback names. Defaults to Russian for compatibility. */
+  readonly locale?: KwdjUiLocaleV2;
   /** Matches the registry descriptor selected by the host. Defaults to the original 1.0.0 profile. */
   readonly profileVersion?: '1.0.0' | '1.1.0';
   /** Synchronous display URL lookup for a validated media asset. */
@@ -179,15 +181,6 @@ const nodes: Record<string, NodeRendererDefinition> = {
     const label = kind === undefined ? undefined : literaryLabels.get(kind);
     return label === undefined ? refused(n.type_id, n) : { tag: 'section', attributes: { role: 'group', 'aria-label': label } };
   }),
-  [`${prefix}warning`]: node('container', ['kind', 'label'], n => {
-    const kind = attrString(n.attributes.kind);
-    const label = attrString(n.attributes.label);
-    if (!warningKind(kind) || (Object.hasOwn(n.attributes, 'label') && !label)) return refused(n.type_id, n);
-    const fallback = kind === 'general' ? 'Предупреждение' : 'Контент';
-    return { tag: 'section', attributes: { role: 'group', 'aria-label': label?.trim() ? label : fallback } };
-  }),
-  [`${prefix}spoiler`]: labeledContainer('Спойлер'),
-  [`${prefix}disclosure`]: labeledContainer('Подробнее'),
 };
 const marks: Record<string, MarkRendererDefinition> = {};
 for (const [name, tag] of [['strong', 'strong'], ['emphasis', 'em'], ['strike', 's'], ['code', 'code'], ['subscript', 'sub'], ['superscript', 'sup']] as const) {
@@ -358,6 +351,9 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'transform-block': return closed(payload, ['kind', 'target']) && coveredTarget(payload.target);
     case 'insert-block': return closed(payload, ['kind', 'target']) && (coveredTarget(payload.target)
       || coveredTableTarget(payload.target, tableCaptions)
+      || closed(payload.target, ['kind', 'locale'])
+        && (payload.target.kind === 'spoiler' || payload.target.kind === 'disclosure')
+        && (payload.target.locale === 'ru' || payload.target.locale === 'en')
       || closed(payload.target, ['kind', 'warning_kind']) && payload.target.kind === 'warning' && warningKind(payload.target.warning_kind));
     case 'toggle-list': return closed(payload, ['kind', 'list']) && coveredList(payload.list);
     case 'insert-row-above': case 'insert-row-below': case 'delete-row':
@@ -412,9 +408,24 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, 
     return object(payload) && coveredCommand(command.id, payload, tableCaptions) ? null : commandRefusal(request);
   } catch { return commandRefusal(request); }
 }
+function warningRenderer(english: boolean): NodeRendererDefinition {
+  return node('container', ['kind', 'label'], n => {
+    const kind = attrString(n.attributes.kind);
+    const label = attrString(n.attributes.label);
+    if (!warningKind(kind) || (Object.hasOwn(n.attributes, 'label') && !label)) return refused(n.type_id, n);
+    const fallback = kind === 'general'
+      ? (english ? 'Warning' : 'Предупреждение')
+      : (english ? 'Content' : 'Контент');
+    return { tag: 'section', attributes: { role: 'group', 'aria-label': label?.trim() ? label : fallback } };
+  });
+}
 function rendererNodes(options: KwdjRendererOptions): typeof nodes {
+  const english = options.locale === 'en';
   return {
     ...nodes,
+    [`${prefix}warning`]: warningRenderer(english),
+    [`${prefix}spoiler`]: labeledContainer(english ? 'Spoiler' : 'Спойлер'),
+    [`${prefix}disclosure`]: labeledContainer(english ? 'Details' : 'Подробнее'),
     [`${prefix}table`]: options.profileVersion === '1.1.0' ? nodes[`${prefix}table`] : node('container', [], () => ({ tag: 'table' })),
     [`${prefix}media_image`]: mediaImageRenderer(options.resolveMediaImageUrl),
   };
@@ -444,7 +455,7 @@ export function createKwdjRenderers(options: KwdjRendererOptions = {}): Renderer
 }
 export const kwdjBasicRenderers: RendererCatalog = createKwdjRenderers();
 
-/** Explicit optional compiled typing inventory; no locale/configuration is captured in JS. */
+/** Explicit optional compiled typing inventory; typing rules and their locale remain native. */
 export function createKwdjTypingRenderers(options: KwdjRendererOptions = {}):RendererCatalog {
   const typedId=`${prefix}command/insert-typed-text`,restoreId=`${prefix}command/restore-typed-text`;
   const gate=(request:DeepReadonly<QueryRequestV2|MountedMutationV2>):DomRefusal|null=>{

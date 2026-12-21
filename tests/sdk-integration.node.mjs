@@ -2097,6 +2097,37 @@ const osr279Fixture = () => JSON.parse(readFileSync(new URL('./fixtures/osr-279-
 const osr279Wrap = 'org.klenwriter.kwdj/command/wrap-labeled-container';
 const osr279Unwrap = 'org.klenwriter.kwdj/command/unwrap-labeled-container';
 
+test('OSR-375 SDK2 localizes new labels only, keeps exact Undo, rejects undeclared locales', async () => {
+  const { before, after, containers } = osr279Fixture();
+  const input = osr183Doc([before, after]);
+  for (const { created } of containers) {
+    await withLiteraryCommandSession(input, editor => {
+      osr185Select(editor, osr185Gap(state(editor).root, 1));
+      const insert = locale => ({ kind: 'insert_block', target: { kind: created.type, locale } });
+      for (const locale of ['en', 'ru']) {
+        const label = locale === 'ru' ? created.attrs.label : created.type === 'spoiler' ? 'Spoiler' : 'Details';
+        const expected = osr183Doc([before, { ...created, attrs: { label } }, after]);
+        const command = kwdjCommand(insert(locale));
+        const original = state(editor);
+        assert.equal(accepted(editor.query({ kind: 'query_command', stamp: editor.capture(), command })).available, true);
+        assert.deepEqual(state(editor), original);
+        assert.equal(accepted(osr183Wire(editor, command)).effect, 'changed');
+        assert.equal(canonical(editor), expected);
+        osr183History(editor, 'undo', input);
+        osr183History(editor, 'redo', expected);
+        osr183History(editor, 'undo', input);
+      }
+      for (const invalid of ['fr', null, true, { en: null }]) {
+        osr183Denied(editor, osr183Insert, insert(invalid), input, 'sdk.invalid_dto');
+      }
+      for (const target of [[created.type, 'en'], { kind: { [created.type]: null }, locale: 'en' },
+        { kind: created.type, locale: 'ru', label: 'ignored?' }]) {
+        osr183Denied(editor, osr183Insert, { kind: 'insert_block', target }, input, 'sdk.invalid_dto');
+      }
+    });
+  }
+});
+
 test('OSR-279 packaged SDK2 creates both labeled kinds with their titles and supports exact Undo', async () => {
   const { before, selected, after, containers } = osr279Fixture();
   const input = osr183Doc([before, ...selected, after]);

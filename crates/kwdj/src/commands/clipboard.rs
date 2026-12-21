@@ -306,6 +306,7 @@ pub struct SdkIntent<I> {
 pub(super) enum SdkCommand<I> {
     VerseIndent(super::VerseIndent),
     Native(KwdjIntent<I>, Vec<TableCaption>),
+    InsertLabeledContainer(super::LabeledContainerKind, crate::typing::Locale),
     InsertTable {
         headers: [String; 2],
         caption: Option<String>,
@@ -328,6 +329,16 @@ impl<I> SdkIntent<I> {
     pub fn decrease_verse_indent() -> Self {
         Self {
             command: SdkCommand::VerseIndent(super::VerseIndent::Decrease),
+        }
+    }
+
+    /// Insert with a title in the UI locale, regardless of manuscript language.
+    pub fn insert_labeled_container(
+        kind: super::LabeledContainerKind,
+        locale: crate::typing::Locale,
+    ) -> Self {
+        Self {
+            command: SdkCommand::InsertLabeledContainer(kind, locale),
         }
     }
 
