@@ -4,21 +4,29 @@
 
 Base URL: https://wasm.aklen.me/
 
-Version 1.3.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together. Existing documents need no migration.
+Version 1.4.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together. Existing documents need no migration.
 
-Choose which writing tools to enable. Authors can track [word and character counts](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/text-stats.md), set a [word goal](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/word-goal.md) for each chapter and jump between headings in the [chapter outline](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/chapter-outline.md).
+Shape a poem with [verse indentation](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/command-parity.md#poetry-admission-and-line-editing). Use the DOM editor with KWDJ renderers and the poetry profile. SDK2 lets you indent a line or selection by up to eight steps. One Undo restores the layout. Pasting multiple lines at the start of a line keeps their order and leading spaces.
 
-[Focus mode](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/focus-mode.md) dims surrounding text. [Typewriter mode](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/typewriter-mode.md) keeps the line you’re writing near the center of the editor.
+The DOM editor shows [table captions](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/command-parity.md#table-caption-editing) above the rows. To edit a caption, use `set_table_caption` with the KWDJ 1.1.0 profile.
 
-[Find](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/find.md) matches text across formatting changes. [Replace all](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/replace.md) skips protected references. One Undo restores every replacement in the batch. Each batch can change up to 256 text nodes. Larger batches leave the document unchanged.
+[Find](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/find.en.md) keeps focus after the last replacement. [Replace all](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/replace.en.md) counts only actual changes and skips protected references. One operation can change up to 256 text nodes. If the edit exceeds that limit, the document stays intact and the editor suggests narrowing the search or replacing individual matches.
+
+Hosts that switch on `DomCode` should handle `dom.invalid_utf8` and `dom.replace_failed`. See [error handling and recovery](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/failure-states.md).
+
+Authors can track [word and character counts](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/text-stats.en.md), set a [word goal](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/word-goal.en.md) and navigate the [chapter outline](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/chapter-outline.en.md). [Focus mode](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/focus-mode.en.md) dims surrounding text. [Typewriter mode](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/typewriter-mode.en.md) keeps the current line near the center.
+
+Desktop Firefox and Chrome on Linux remain experimental. Mobile authoring and collaborative editing are deferred. The [verse layout tests](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/support.md#verse-layout-in-140) ran in Chromium, Firefox and WebKit. Installed Safari has yet to be retested for this change.
 
 MIT OR Apache-2.0
 
 For a plain JavaScript app with the KWDJ profile, install the editor and profile packages from npm.
 
 ```sh
-npm install @klenwriter/editor@1.3.0 @klenwriter/editor-kwdj@1.3.0
+npm install @klenwriter/editor@1.4.0 @klenwriter/editor-kwdj@1.4.0
 ```
+
+For the complete [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-vanilla.md) or the [Angular example with a toolbar](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-angular.md), use `@1.4.0` as the version suffix in the guide’s npm command. Each example installs six matching packages, including prebuilt WASM. No Rust toolchain is required.
 
 ### When not to use
 
@@ -34,13 +42,13 @@ Look elsewhere if you need any of these today.
 ## Integration
 
 - [Page in Markdown](content.md)
-- [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/quickstart-vanilla.md)
-- [Angular quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/quickstart-angular.md)
-- [Native Rust quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/quickstart-rust.md)
-- [v1 compatibility matrix](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/docs/support.md)
+- [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-vanilla.md)
+- [Angular quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-angular.md)
+- [Native Rust quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-rust.md)
+- [v1 compatibility matrix](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/support.md)
 
 ## Source and release
 
 - [Source repository](https://github.com/artemklen/klenwriter-editor)
-- [Release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0)
-- [Security policy](https://github.com/artemklen/klenwriter-editor/blob/0e0021727c446c0d16d3ed5f31a0dcf172213e66/SECURITY.md)
+- [Release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
+- [Security policy](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/SECURITY.md)

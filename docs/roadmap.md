@@ -14,17 +14,12 @@ The [changelog](../CHANGELOG.md) lists the changes in each distribution.
 | 1.1.1 | Captions travel with whole tables during copy and paste. The toolbar and block controls adapt to narrow spaces. |
 | 1.2.0 | Hosts can add, edit or remove a table caption in one undoable command. |
 | 1.3.0 | Hosts can opt into [counts](text-stats.en.md), [word goals](word-goal.en.md), [find](find.en.md), [replace](replace.en.md), [focus mode](focus-mode.en.md), [typewriter mode](typewriter-mode.en.md) and a [chapter outline](chapter-outline.en.md). |
+| [1.4.0](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0) | Authors can [indent verse](command-parity.md#poetry-admission-and-line-editing) and see [table captions](command-parity.md#table-caption-editing). [Replace](replace.en.md) explains unchanged matches and the limit of 256 text nodes per command. The [Vanilla](quickstart-vanilla.md) and [Angular](quickstart-angular.md) examples install directly from npm. |
 
-## 1.4.0 candidate
-
-The internal 1.3.1 build covers focus after the final replacement and checks
-how older readers preserve documents with newer KWDJ versions. It has no
-separate public distribution. The 1.4.0 candidate includes these changes,
-[verse indentation](command-parity.md#poetry-admission-and-line-editing),
-visible [table captions](command-parity.md#table-caption-editing),
-shorter [Vanilla](quickstart-vanilla.md) and [Angular](quickstart-angular.md)
-npm setup, and [replacement feedback](replace.en.md) for unchanged matches
-and the 256-node limit. See the [changelog](../CHANGELOG.md#140) for the
+Release 1.4.0 includes the changes from the internal 1.3.1 build. The find bar
+keeps focus after the final replacement, and regression tests check how older
+readers preserve documents with newer KWDJ versions. The internal build had no
+separate public distribution. See the [changelog](../CHANGELOG.md#140) for
 adapter error handling changes.
 
 ## Compatibility and longer-term work

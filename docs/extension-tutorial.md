@@ -1,9 +1,9 @@
 # Run and save a public extension
 
-> This guide uses the local `1.4.0` candidate. For the published packages,
-> follow the [1.3.0 guide](https://github.com/artemklen/klenwriter-editor/blob/v1.3.0/docs/extension-tutorial.md).
+Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and editor packages at version `1.4.0`.
 
-Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and local workspace packages at version `1.4.0`.
+Start with the [1.4.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0).
+You can build the archives locally or [use the published bundle](#use-the-published-bundle).
 
 ## Run the tutorial
 
@@ -17,10 +17,12 @@ node examples/notes-extension/run-save-reopen.mjs
 
 If the checked archives and their inventory already exist, start with the last command. The runner packs the existing Notes fixture and installs it with SDK, WASM and DOM archives in a separate npm project. It checks the installed archive versions and digests and resolves the public entry points from that project's `node_modules`. The example and the [author testkit](../examples/notes-extension/testkit.mjs) execute there.
 
-### Use an existing release candidate
+### Use the published bundle
 
-With a release candidate bundle and a checkout of its production sources, run
-the same example directly against the bundle.
+Download the [1.4.0 bundle](https://github.com/artemklen/klenwriter-editor/releases/download/v1.4.0/klenwriter-editor-1.4.0-0e37dd8c5851.tar.gz),
+verify its SHA-256 against the [release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
+and extract it. From the repository root, pass the path to the extracted
+`candidate` directory to the runner.
 
 ```sh
 node examples/notes-extension/run-save-reopen.mjs /path/to/candidate
@@ -28,9 +30,9 @@ node examples/notes-extension/run-save-reopen.mjs /path/to/candidate
 
 The runner verifies the bundle against its release manifest and installs the
 exact SDK, WASM and DOM tarballs offline. The Notes sample has its own version
-`0.0.0`. The receipt includes the candidate source commit and tree, the manifest
+`0.0.0`. The receipt includes the release source commit and tree, the manifest
 SHA-256 and the tutorial checkout commit. It checks the executed WASM against
-the candidate build ID and the digest of its standalone WASM.
+the release build ID and the digest of its standalone WASM.
 
 ## Follow the document through Save and Reopen
 

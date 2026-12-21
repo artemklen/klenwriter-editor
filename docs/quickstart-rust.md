@@ -1,13 +1,22 @@
 # Native Rust quickstart
 
-> This guide uses the local `1.4.0` candidate. For the published packages,
-> follow the [1.3.0 guide](https://github.com/artemklen/klenwriter-editor/blob/v1.3.0/docs/quickstart-rust.md).
-
 Open a KWDJ document, insert a character through the typed editor command, and export canonical JSON. The same example checks the typed refusal for an unsupported schema.
 
-This walkthrough uses local KlenWriter Editor workspace crates at version `1.4.0`. Use Rust `1.97.1` for the editing engine and Python 3.12 or later for the archive helper. Prepare the locked public Cargo dependencies once with `cargo +1.97.1 fetch --locked` from the repository root. The commands below use Cargo's offline mode.
+## Run with crates.io
+
+From the root of the [1.4.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0),
+use Rust `1.97.1` to run the example. Its [Cargo manifest](../examples/native-quickstart/Cargo.toml)
+pins the editor crates to `1.4.0`.
+
+```sh
+cargo +1.97.1 run --manifest-path examples/native-quickstart/Cargo.toml --example quickstart
+```
 
 ## Package and run
+
+To test locally built archives instead, use Python 3.12 or later for the
+archive helper. Prepare the locked public Cargo dependencies once with
+`cargo +1.97.1 fetch --locked` from the repository root. The helper runs offline.
 
 From the repository root, choose a fresh output directory for the local archives.
 
@@ -112,6 +121,6 @@ fn main() {
 }
 ```
 
-The first output line is the canonical KWDJ document containing `Hello!`. The second line is `kwdj.unsupported_schema at /schema`. The final receipt lists the producer revision, crate versions and archive SHA-256 hashes.
+The first output line is the canonical KWDJ document containing `Hello!`. The second line is `kwdj.unsupported_schema at /schema`. When using local archives, the helper also reports the producer revision, crate versions and archive SHA-256 hashes.
 
 [Runnable example](../examples/native-quickstart/examples/quickstart.rs) · [Native command contract](commands.md)
