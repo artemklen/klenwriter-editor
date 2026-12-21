@@ -2318,15 +2318,19 @@ fn labeled_container<I>(
     empty_node(type_name, Primitive::Container, attributes, plan)
 }
 
-fn insert_labeled_container<V: CandidateRead>(
+pub(super) fn insert_labeled_container<V: CandidateRead>(
     view: &V,
     state: CommandState<'_, V::Id>,
     container_kind: LabeledContainerKind,
+    locale: crate::typing::Locale,
     plan: &mut PlanBuilder<'_, V::Id>,
 ) -> Result<CommandPresentation, KwdjError> {
-    let label = match container_kind {
-        LabeledContainerKind::Spoiler => "Спойлер",
-        LabeledContainerKind::Disclosure => "Подробнее",
+    use crate::typing::Locale;
+    let label = match (container_kind, locale) {
+        (LabeledContainerKind::Spoiler, Locale::Ru) => "Спойлер",
+        (LabeledContainerKind::Disclosure, Locale::Ru) => "Подробнее",
+        (LabeledContainerKind::Spoiler, Locale::En) => "Spoiler",
+        (LabeledContainerKind::Disclosure, Locale::En) => "Details",
     };
     let mut container = labeled_container(container_kind, label, plan)?;
     let paragraph = empty_node("paragraph", Primitive::TextBlock, Attributes::new(), plan)?;
@@ -2941,9 +2945,13 @@ pub(super) fn prepare<V: CandidateRead>(
             unwrap_container(view, *node, plan)?;
             Ok(CommandPresentation::default())
         }
-        KwdjIntent::InsertLabeledContainer { container_kind } => {
-            insert_labeled_container(view, state, *container_kind, plan)
-        }
+        KwdjIntent::InsertLabeledContainer { container_kind } => insert_labeled_container(
+            view,
+            state,
+            *container_kind,
+            crate::typing::Locale::Ru,
+            plan,
+        ),
         KwdjIntent::WrapLabeledContainer {
             container_kind,
             label,

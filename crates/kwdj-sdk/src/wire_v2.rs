@@ -197,6 +197,52 @@ pub enum LabeledContainerBlockTargetV2 {
     Disclosure {},
 }
 
+/// Explicit UI locale, independent of optional typing rules.
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case", try_from = "String")]
+pub enum KwdjUiLocaleV2 {
+    Ru,
+    En,
+}
+
+// The wire accepts only a string, never an externally tagged unit object.
+impl TryFrom<String> for KwdjUiLocaleV2 {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "ru" => Ok(Self::Ru),
+            "en" => Ok(Self::En),
+            _ => Err("unsupported UI locale"),
+        }
+    }
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LocalizedContainerTargetV2 {
+    Spoiler { locale: KwdjUiLocaleV2 },
+    Disclosure { locale: KwdjUiLocaleV2 },
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjLocalizedContainerIntentV2 {
+    InsertBlock { target: LocalizedContainerTargetV2 },
+}
+
 #[cfg_attr(
     all(feature = "sdk-types", not(target_arch = "wasm32")),
     derive(ts_rs::TS)

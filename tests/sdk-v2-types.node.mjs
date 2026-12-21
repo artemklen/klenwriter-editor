@@ -27,6 +27,10 @@ kwdjCommand({kind:'increase_verse_indent',step:2});
 // @ts-expect-error SDK1 retains its original command union.
 const legacyIndent:KwdjIntentDto=indent;
 void legacyIndent;
+kwdjCommand({kind:'insert_block',target:{kind:'disclosure',locale:'en'}});
+kwdjCommand({kind:'insert_block',target:{kind:'spoiler',locale:'ru'}});
+// @ts-expect-error Host UI locales are closed.
+kwdjCommand({kind:'insert_block',target:{kind:'spoiler',locale:'zz'}});
 const table:KwdjTableInsertIntentV2={kind:'insert_block',target:{kind:'table',headers:['Key','Value'],caption:'Lookup'}};
 kwdjCommand(table);
 kwdjCommand({kind:'insert_block',target:{kind:'table'}});
