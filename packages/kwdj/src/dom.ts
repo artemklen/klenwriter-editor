@@ -227,6 +227,13 @@ function coveredTarget(value: unknown): boolean {
   if (value.kind === 'code_block') return closed(value, ['kind', 'language']) && (value.language === null || smallString(value.language));
   return value.kind === 'ordered_list' && closed(value, ['kind', 'start']) && start(value.start);
 }
+function coveredTableTarget(value: unknown, tableCaptions: boolean): boolean {
+  if (!object(value) || value.kind !== 'table') return false;
+  const { headers, caption } = value;
+  return Object.keys(value).every(key => ['kind', 'headers', 'caption'].includes(key))
+    && (headers === undefined || Array.isArray(headers) && headers.length === 2 && headers.every(label => smallString(label)))
+    && (caption === undefined || tableCaptions && smallString(caption));
+}
 function coveredList(value: unknown): boolean {
   return object(value) && (['bullet', 'task'].includes(String(value.kind)) ? closed(value, ['kind'])
     : value.kind === 'ordered' && closed(value, ['kind', 'start']) && start(value.start));
@@ -350,6 +357,7 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'set-link': return closed(payload, ['kind', 'href', 'title']) && safeHref(payload.href) && (payload.title === null || smallString(payload.title));
     case 'transform-block': return closed(payload, ['kind', 'target']) && coveredTarget(payload.target);
     case 'insert-block': return closed(payload, ['kind', 'target']) && (coveredTarget(payload.target)
+      || coveredTableTarget(payload.target, tableCaptions)
       || closed(payload.target, ['kind', 'warning_kind']) && payload.target.kind === 'warning' && warningKind(payload.target.warning_kind));
     case 'toggle-list': return closed(payload, ['kind', 'list']) && coveredList(payload.list);
     case 'insert-row-above': case 'insert-row-below': case 'delete-row':

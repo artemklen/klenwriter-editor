@@ -4019,6 +4019,118 @@ test.describe('OSR-204 mounted table rendering', () => {
   });
 });
 
+for (const profileVersion of ['1.0.0', '1.1.0']) {
+  test(`OSR-387 stock KWDJ ${profileVersion} creates, fills and reopens a table without clipboard permissions`, async ({ page }) => {
+    const modern = profileVersion === '1.1.0';
+    const chapter = content => canonicalizeRaw(JSON.stringify({
+      schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content,
+    }));
+    const paragraph = text => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+    const source = chapter([paragraph('')]);
+    const target = modern
+      ? { kind: 'table', headers: ['Город', '<Стоимость>'], caption: 'Цены 🌿' }
+      : { kind: 'table' };
+    const expected = text => chapter([{
+      type: 'table', ...(modern ? { attrs: { caption: 'Цены 🌿' } } : {}), content: [
+        { type: 'table_row', content: [
+          { type: 'table_header', content: [paragraph(modern ? 'Город' : '')] },
+          { type: 'table_header', content: [paragraph(modern ? '<Стоимость>' : '')] },
+        ] },
+        { type: 'table_row', content: [
+          { type: 'table_cell', content: [paragraph(text)] },
+          { type: 'table_cell', content: [paragraph('')] },
+        ] },
+      ],
+    }]);
+    const registry = readFileSync(`packages/kwdj/dist/registry${modern ? '-1.1' : ''}.json`, 'utf8');
+    const result = await page.evaluate(async ({ source, profileVersion, target, registry }) => {
+      const { sdkBuildId } = await import('@klenwriter/editor-sdk');
+      const { mountEditor } = await import('@klenwriter/editor-dom');
+      const { kwdjCommand } = await import('@klenwriter/editor-kwdj');
+      const { createKwdjRenderers } = await import('@klenwriter/editor-kwdj/dom');
+      const renderers = createKwdjRenderers({ profileVersion });
+      const element = document.createElement('div');
+      document.getElementById('mounts').append(element);
+      const open = input => mountEditor({ element, renderers, editor: {
+        input: new TextEncoder().encode(input), options: {
+          abi: 'editor-sdk/2', build_id: sdkBuildId, profile: renderers.definition.binding.profile,
+          admission: 'validate', access: 'editable', registry_json: registry,
+          profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
+        },
+      } });
+      let editor = open(source);
+      try {
+        const accepted = reply => {
+          if (reply?.status !== 'ok') throw new Error(JSON.stringify(reply));
+          return reply.value;
+        };
+        const submit = request => {
+          const ticket = editor.submit(request);
+          if (ticket.status !== 'completed') throw new Error(JSON.stringify(ticket));
+          return accepted(ticket.response);
+        };
+        const state = () => accepted(editor.read({ kind: 'state' })).state;
+        const snapshot = () => {
+          const saved = submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 16384 });
+          submit({ kind: 'release_snapshot', handle: saved.handle });
+          return { canonical: saved.canonical_json, state: state(),
+            caption: element.querySelector('caption')?.textContent ?? null,
+            cells: [...element.querySelectorAll('th, td')].map(cell => [cell.tagName, cell.textContent]) };
+        };
+        const query = command => editor.query({ kind: 'query_command', stamp: editor.capture(), command });
+        const request = command => ({ kind: 'command', stamp: editor.capture(), command, history_hint: { kind: 'isolated' } });
+        const insert = kwdjCommand({ kind: 'insert_block', target });
+        const ready = await editor.ready;
+        if (ready.status !== 'ready') throw new Error(JSON.stringify(ready));
+        const root = accepted(editor.read({ kind: 'node', stamp: editor.capture(), node: state().root })).node;
+        const caret = { kind: 'child', parent: root.children[0], index: 0, affinity: 'after' };
+        submit({ kind: 'set_selection', stamp: editor.capture(), selection: { anchor: caret, focus: caret } });
+        const invalid = query(kwdjCommand({ kind: 'insert_block', target: { ...target, fragment_json: '{}' } }));
+        const available = accepted(query(insert));
+        submit(request(insert));
+        const created = snapshot();
+        const nested = accepted(query(insert));
+        const refused = editor.submit(request(insert));
+        const unchanged = snapshot();
+        submit(request(kwdjCommand({ kind: 'insert_text', text: 'Москва' })));
+        const points = [created, snapshot()];
+        for (const direction of ['undo', 'undo', 'redo', 'redo']) {
+          submit({ kind: 'history', stamp: editor.capture(), direction });
+          points.push(snapshot());
+        }
+        editor.destroy();
+        editor = open(points.at(-1).canonical);
+        const reopened = await editor.ready;
+        if (reopened.status !== 'ready') throw new Error(JSON.stringify(reopened));
+        points.push(snapshot());
+        return { available, invalid, nested, refused, unchanged, points };
+      } finally {
+        editor.destroy();
+        element.remove();
+      }
+    }, { source, profileVersion, target, registry });
+
+    observations.get(page).checkpoints.push(...result.points);
+    expect(result.available).toMatchObject({ available: true, effect: 'changed' });
+    expect(result.invalid).toMatchObject({ status: 'dom_refused', diagnostic: { code: 'dom.command_unsupported' } });
+    const diagnostic = { code: 'kwdj.nested_table', may_have_committed: false };
+    expect(result.nested).toMatchObject({ available: false, diagnostic });
+    expect(result.refused).toMatchObject({ status: 'completed', response: { status: 'refused', diagnostic } });
+    expect(result.unchanged).toEqual(result.points[0]);
+    for (const [index, [value, undo, redo]] of [
+      ['', 1, 0], ['Москва', 2, 0], ['', 1, 1], [null, 0, 2], ['', 1, 1], ['Москва', 2, 0], ['Москва', 0, 0],
+    ].entries()) {
+      const point = result.points[index];
+      history(point, undo, redo);
+      expect(point.canonical).toBe(value === null ? source : expected(value));
+      expect(point.caption).toBe(value === null ? null : target.caption ?? null);
+      expect(point.cells).toEqual(value === null ? [] : [
+        ['TH', modern ? 'Город' : ''], ['TH', modern ? '<Стоимость>' : ''], ['TD', value], ['TD', ''],
+      ]);
+    }
+  });
+}
+
 test('OSR-318 OSR-353 visible mounted set_table_caption keeps the preceding text edit reachable through Undo and Redo', async ({ page }) => {
   const chapter = (text, caption) => canonicalizeRaw(JSON.stringify({
     schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content: [

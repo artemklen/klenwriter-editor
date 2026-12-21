@@ -279,10 +279,38 @@ for(const caseId of ['V03-root-gap','V07-text-caret'])test(`A01/A02 ${caseId}: A
 });
 
 test('A03: Add Escape restores exact native range; unavailable insertion stays discoverable without a ticket',async({page})=>{
-  const id=await mounted(page,{case:'V03-root-gap'});await editorFocus(page,id);const before=await checkpoint(page,id,'before dismissed Add');await add(page,id).click();await page.keyboard.press('Escape');
+  // A caption requires KWDJ 1.1. The 1.0 host must keep this real refusal discoverable.
+  const id=await mounted(page,{case:'V03-root-gap',tableWithCaption:true});await editorFocus(page,id);const before=await checkpoint(page,id,'before dismissed Add');await add(page,id).click();await page.keyboard.press('Escape');
   const after=await checkpoint(page,id,'dismissed Add');unchanged(after,before);expect(after.insideEditor).toBe(true);expect(submitted(after)).toHaveLength(0);expect(after.uiResources.hostRequests).toBe(0);
   await add(page,id).click();const table=control(page,id,'table');await expect(table).toHaveAttribute('aria-disabled','true');await table.focus();await expect(table).toBeFocused();await page.keyboard.press('Enter');
   const refused=await checkpoint(page,id,'unsupported table entry');expect(refused.canonical).toBe(before.canonical);expect(submitted(refused)).toHaveLength(0);expect(documentEvents(refused)).toHaveLength(0);
+});
+
+test('OSR-387 Add inserts a plain table by keyboard in the same 1.0 root gap', async ({ page }) => {
+  const id = await mounted(page, { case: 'V03-root-gap' });
+  await editorFocus(page, id);
+  const before = await checkpoint(page, id, 'before adding a table');
+  await add(page, id).click();
+  await page.keyboard.press('End');
+  const table = control(page, id, 'table');
+  await expect(table).toBeFocused();
+  await expect(table).toHaveAttribute('aria-disabled', 'false');
+  await page.keyboard.press('Enter');
+  await waitSubmissions(page, id, 1);
+  const after = await checkpoint(page, id, 'plain table added between paragraphs');
+  const [left, right] = JSON.parse(before.canonical).content;
+  const row = type => ({ type: 'table_row', content: [0, 1].map(() => ({
+    type, content: [{ type: 'paragraph', content: [] }],
+  })) });
+  expect(JSON.parse(after.canonical).content).toEqual([
+    left, { type: 'table', content: [row('table_header'), row('table_cell')] }, right,
+  ]);
+  expect(documentEvents(after)).toHaveLength(1);
+  expect(after.state.history.undo_entries).toBe('1');
+  expect((await call(page, 'history', id, 'undo')).response.status).toBe('ok');
+  expect((await checkpoint(page, id, 'undo Add table')).canonical).toBe(before.canonical);
+  expect((await call(page, 'history', id, 'redo')).response.status).toBe('ok');
+  expect((await checkpoint(page, id, 'redo Add table')).canonical).toBe(after.canonical);
 });
 
 for(const nativeDisabledAdd of ['first','all'])test(`OSR-212 Add focus with ${nativeDisabledAdd} native-disabled insertions`,async({page})=>{

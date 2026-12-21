@@ -55,7 +55,7 @@ export async function prepare(locale,caseId){
   check(!active&&['en','ru'].includes(locale)&&caseIds.includes(caseId),'Closed42 prepare');trace.length=0;traceOverflow=false;
   const notes=['host-dialog','composition-dialog'].includes(caseId),geometry=caseId.startsWith('composition-')&&!notes?'F':null;
   const nativeCase=notes?'V06-NC011-root-title-owned-metadata':caseId.startsWith('add-')?'V03-root-gap':caseId.startsWith('move-')?(caseId.endsWith('-down')?'V04-down':'V04-up'):'V01-forward';
-  const mounted=await host().mount({case:nativeCase,locale,nativeTrace:true,...geometry?{geometry}: {}});check(mounted.ready==='ready'&&mounted.uiReady==='ready','Actual native+UI readiness');
+  const mounted=await host().mount({case:nativeCase,locale,nativeTrace:true,tableWithCaption:caseId.startsWith('add-'),...geometry?{geometry}: {}});check(mounted.ready==='ready'&&mounted.uiReady==='ready','Actual native+UI readiness');
   active={id:mounted.id,caseId,locale,nativeCase,baselineDpr:devicePixelRatio,baselineWidth:innerWidth,outerWidth,outerHeight,composition:{open:false,starts:0,ends:0,observedEnded:false,terminals:[]},findArmed:false,restorations:[]};
   for(const name of ['ui-before','ui-after']){const button=document.getElementById(name);active.restorations.push({button,value:button.getAttribute('tabindex')});button.setAttribute('tabindex','0');}
   await host().editorFocus(active.id);host().refresh(active.id);

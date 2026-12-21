@@ -1301,6 +1301,84 @@ mod tests {
         }
     }
 
+    mod osr387 {
+        use super::*;
+        use editor_kwdj::KwdjProfileVersion::{V1_0, V1_1};
+
+        const INSERT: &str = "org.klenwriter.kwdj/command/insert-block";
+
+        #[test]
+        fn table_insertion_is_an_atomic_template_in_both_profiles() {
+            let paragraph = json!({"type":"paragraph","content":[]});
+            let input = osr183_literal(json!([paragraph]));
+            for version in [V1_0, V1_1] {
+                let mut s = open_profile(&input, version, "editable");
+                let root = state(&mut s)["root"].clone();
+                osr184_select(&mut s, &root, 1, &root, 1);
+                let mut target = json!({"kind":"table","headers":["Ключ", ""]});
+                let mut table = json!({"type":"table","content":[
+                    {"type":"table_row","content":[
+                        {"type":"table_header","content":[{"type":"paragraph","content":[{"type":"text","text":"Ключ"}]}]},
+                        {"type":"table_header","content":[paragraph]}
+                    ]},
+                    {"type":"table_row","content":[
+                        {"type":"table_cell","content":[paragraph]},
+                        {"type":"table_cell","content":[paragraph]}
+                    ]}
+                ]});
+                if version == V1_1 {
+                    target["caption"] = json!("");
+                    table["attrs"] = json!({"caption":""});
+                }
+                let intent = json!({"kind":"insert_block","target":target});
+                let expected = osr183_literal(json!([paragraph, table]));
+                let before = state(&mut s);
+                let query = osr183_command(&mut s, INSERT, &intent, true);
+                assert_eq!(query["value"]["available"], true, "{query}");
+                assert_eq!(state(&mut s), before);
+                let result = osr183_command(&mut s, INSERT, &intent, false);
+                assert_eq!(result["value"]["effect"], "changed", "{result}");
+                assert_eq!(snapshot(&mut s), expected);
+                assert_eq!(state(&mut s)["history"]["undo_entries"], "1");
+                osr183_history(&mut s, "undo", &input);
+                osr183_history(&mut s, "redo", &expected);
+            }
+        }
+
+        #[test]
+        fn table_template_refuses_non_text_payloads_and_unsupported_captions() {
+            let input = osr183_literal(json!([{"type":"paragraph","content":[]}]));
+            let mut s = open_profile(&input, V1_0, "editable");
+            let root = state(&mut s)["root"].clone();
+            osr184_select(&mut s, &root, 0, &root, 0);
+            for target in [
+                json!({"kind":"table","headers":["a"]}),
+                json!({"kind":"table","headers":["a","b","c"]}),
+                json!({"kind":"table","headers":[{"type":"text","text":"x"},"b"]}),
+                json!({"kind":"table","headers":["a","b"],"fragment_json":"{}"}),
+                json!({"kind":"table","headers":["a","b"],"content":[]}),
+                json!({"kind":"table","headers":["a","b"],"caption":null}),
+            ] {
+                osr183_denied(
+                    &mut s,
+                    INSERT,
+                    json!({"kind":"insert_block","target":target}),
+                    &input,
+                    "sdk.invalid_dto",
+                );
+            }
+            osr183_denied(
+                &mut s,
+                INSERT,
+                json!({"kind":"insert_block","target":{
+                    "kind":"table","headers":["a","b"],"caption":"Title"
+                }}),
+                &input,
+                "kwdj.command_unsupported_context",
+            );
+        }
+    }
+
     mod osr318 {
         use super::open_profile as open;
         use super::*;

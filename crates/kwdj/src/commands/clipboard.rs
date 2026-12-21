@@ -306,7 +306,14 @@ pub struct SdkIntent<I> {
 pub(super) enum SdkCommand<I> {
     VerseIndent(super::VerseIndent),
     Native(KwdjIntent<I>, Vec<TableCaption>),
-    SetTableCaption { node: I, caption: Option<String> },
+    InsertTable {
+        headers: [String; 2],
+        caption: Option<String>,
+    },
+    SetTableCaption {
+        node: I,
+        caption: Option<String>,
+    },
 }
 
 impl<I> SdkIntent<I> {
@@ -321,6 +328,13 @@ impl<I> SdkIntent<I> {
     pub fn decrease_verse_indent() -> Self {
         Self {
             command: SdkCommand::VerseIndent(super::VerseIndent::Decrease),
+        }
+    }
+
+    /// Create the fixed two-column template with plain text headers.
+    pub fn insert_table(headers: [String; 2], caption: Option<String>) -> Self {
+        Self {
+            command: SdkCommand::InsertTable { headers, caption },
         }
     }
 

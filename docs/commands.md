@@ -115,6 +115,12 @@ IME, UI focus, public extension registration, CMS host integration and user-faci
 undo retain their own tasks. Corpus codec authority/expectations and persisted
 schema remain unchanged. Rollback is a source revert.
 
+## SDK2 table insertion
+
+Use `insert_block` with the `table` target for a 2×2 table in KWDJ 1.0.0
+or 1.1.0. See [creating a table](command-parity.md#creating-a-table)
+for localized headers, optional captions and supported positions.
+
 ## SDK2 table captions
 
 In KWDJ 1.1.0, use `set_table_caption` with an existing table's `node` ID

@@ -1581,6 +1581,43 @@ test('OSR-305 packaged SDK2 preserves each table caption state on copy and paste
   }
 });
 
+test('OSR-387 SDK2 preserves text around a table at paragraph edges and across a selected range', async () => {
+  const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'strong' }] }] });
+  const input = osr183Doc([paragraph('A🌿B')]);
+  for (const [anchor, focus, prefix, suffix] of [
+    [0, 0, '', 'A🌿B'], [1, 1, 'A', '🌿B'], [4, 4, 'A🌿B', ''],
+    [0, 3, '', 'B'], [4, 1, 'A', ''], [3, 1, 'A', 'B'], [0, 4, '', ''],
+  ]) {
+    await withLiteraryCommandSession(input, editor => {
+      const leaf = textLeaf(editor).id;
+      const selection = { anchor: position(leaf, anchor), focus: position(leaf, focus) };
+      accepted(completed(editor.submit({ kind: 'set_selection', stamp: editor.capture(), selection })));
+      const before = state(editor).selection;
+      const result = command(editor, { kind: 'insert_block', target: { kind: 'table' } });
+      assert.equal(accepted(completed(result)).effect, 'changed');
+      const saved = canonical(editor);
+      const { content } = JSON.parse(saved);
+      assert.equal(content[prefix ? 1 : 0].type, 'table');
+      assert.deepEqual(content.map(block => block.type === 'table' ? 'table' : block),
+        [prefix && paragraph(prefix), 'table', suffix && paragraph(suffix)].filter(Boolean));
+      osr183History(editor, 'undo', input);
+      assert.deepEqual(state(editor).selection, before);
+      osr183History(editor, 'redo', saved);
+    });
+  }
+});
+
+test('OSR-387 SDK1 retains the table placeholder refusal and rejects the SDK2 fields', async () => {
+  const { editor, close } = await open();
+  try {
+    select(editor, textLeaf(editor).id, 1);
+    const input = canonical(editor);
+    const insert = 'org.klenwriter.kwdj/command/insert-block';
+    osr183Denied(editor, insert, { kind: 'insert_block', target: { kind: 'table' } }, input, 'kwdj.command_table_unavailable');
+    osr183Denied(editor, insert, { kind: 'insert_block', target: { kind: 'table', headers: ['A', 'B'] } }, input, 'sdk.invalid_dto');
+  } finally { close(); }
+});
+
 const tableCaptionId = 'org.klenwriter.kwdj/command/set-table-caption';
 function captionChapter(text, caption) {
   const table = { type: 'table', content: [{ type: 'table_row', content: [

@@ -45,6 +45,10 @@ export type KwdjTableRowIntentV2 = { "kind": "insert_row_above", row: string, } 
 
 export type TableCellAlignV2 = "left" | "center" | "right";
 
+export type TableBlockTargetV2 = { "kind": "table", headers?: [string, string], caption?: string, };
+
+export type KwdjTableInsertIntentV2 = { "kind": "insert_block", target: TableBlockTargetV2, };
+
 export type KwdjTableCaptionIntentV2 = { "kind": "set_table_caption", node: string, caption: string | null, };
 
 export type KwdjTableCellAlignIntentV2 = { "kind": "set_table_cell_align", align: TableCellAlignV2, };

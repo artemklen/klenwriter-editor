@@ -112,6 +112,38 @@ container. KWDJ mounted input uses this scope. Deletion preserves the enclosing
 container and its attributes. Selections crossing container boundaries return
 a typed refusal. The unscoped command retains its existing selection contract.
 
+## Creating a table
+
+SDK2 hosts can use the stock KWDJ renderers and the existing
+`org.klenwriter.kwdj/command/insert-block` command to create a 2×2 table.
+
+```ts
+import { kwdjCommand, type KwdjTableInsertIntentV2 } from '@klenwriter/editor-kwdj';
+
+const intent: KwdjTableInsertIntentV2 = {
+  kind: 'insert_block',
+  target: { kind: 'table', headers: ['Город', 'Цена'], caption: 'Цены по городам' },
+};
+const command = kwdjCommand(intent);
+```
+
+KWDJ 1.0.0 and 1.1.0 both accept `{ kind: 'table' }` for two empty header
+cells and two empty data cells. Supply `headers` as two plain strings in
+the host's language. Each cell contains one paragraph. The optional
+`caption` is a separate string available in 1.1.0 only. Omit it for
+1.0.0. The command accepts no fragment, markup structure or cell payload.
+Clipboard admission and the slash catalog keep their existing rules.
+
+Query with `query_command` and the current stamp before submitting the
+command with `history_hint: { kind: 'isolated' }`. Use a valid block gap
+or a selection within one paragraph or heading. Inserting in text keeps
+the surrounding text and formatting. Inserting in an empty paragraph
+replaces it. The caret moves to the first data cell. One Undo restores
+the original selection and content. Inside another table, the query
+reports `kwdj.nested_table` and execution leaves the document unchanged.
+SDK1 retains its `kwdj.command_table_unavailable` response to the bare
+table target.
+
 ## Table caption editing
 
 With SDK2 and the explicitly selected KWDJ 1.1.0 profile, a host can edit

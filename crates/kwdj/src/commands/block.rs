@@ -1957,6 +1957,9 @@ fn insert_block_node<V: CandidateRead>(
     } else {
         selection(state)?
     };
+    // A new table places the caret in the first data cell, ready for typing.
+    let table = kind(&node.type_id) == "table";
+    const FIRST_DATA_PARAGRAPH: &[usize] = &[0, 1, 0, 0];
     if query.is_none()
         && inline::ordered_range(view, selected, plan.work())?.is_empty
         && let Some((parent, index)) = outside_gap(view, selected.focus, plan)?
@@ -1967,6 +1970,7 @@ fn insert_block_node<V: CandidateRead>(
                 &[0usize, 0][..]
             }
             "bullet_list" | "ordered_list" | "task_list" => &[0usize, 0, 0][..],
+            "table" => FIRST_DATA_PARAGRAPH,
             _ => &[0usize][..],
         };
         let operation = fragment(plan, parent.into(), index, node)?;
@@ -1999,13 +2003,32 @@ fn insert_block_node<V: CandidateRead>(
         return Err(unsupported());
     }
     let at = index(view, header.parent, cut.block, plan)?;
-    fragment(plan, header.parent.into(), at + 1, node)?;
-    let trailing = copy_header(header, false, plan)?;
-    let operation = fragment(plan, header.parent.into(), at + 2, trailing)?;
-    let parent = created(operation, &[0], plan)?;
-    caret_start(view, copy_ref(&parent, plan)?, &cut.tail, plan)?;
-    move_tail(plan, std::mem::take(&mut cut.tail), parent)?;
+    // A table at a paragraph boundary reuses the surviving text block.
+    // In the middle the normal split keeps the original prefix and suffix.
+    let insert_at = if table && cut.at_start { at } else { at + 1 };
+    let inserted = fragment(plan, header.parent.into(), insert_at, node)?;
+    if !table || (!cut.at_start && !cut.at_end) {
+        let trailing = copy_header(header, false, plan)?;
+        let operation = fragment(plan, header.parent.into(), at + 2, trailing)?;
+        let parent = created(operation, &[0], plan)?;
+        if !table {
+            caret_start(view, copy_ref(&parent, plan)?, &cut.tail, plan)?;
+        }
+        move_tail(plan, std::mem::take(&mut cut.tail), parent)?;
+    }
     finish_inline_cut(&mut cut, plan)?;
+    if table {
+        if cut.at_start && cut.at_end {
+            push(
+                plan,
+                Operation::Remove {
+                    node: cut.block.into(),
+                },
+            )?;
+        }
+        let paragraph = created(inserted, FIRST_DATA_PARAGRAPH, plan)?;
+        caret_start(view, paragraph, &[], plan)?;
+    }
     plan.set_stored_marks(StoredMarksUpdate::Inherit)
         .map_err(KwdjError::operational)?;
     Ok(CommandPresentation::default())
@@ -2597,6 +2620,40 @@ pub(super) fn refuse_table_cell_operation<V: CandidateRead>(
     Err(table_command_error(
         KwdjErrorCode::TableCellOperationUnsupported,
     ))
+}
+
+pub(super) fn insert_table<V: CandidateRead>(
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    headers: &[String; 2],
+    caption: Option<&str>,
+    plan: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    let mut attrs = Attributes::new();
+    if let Some(caption) = caption {
+        attrs.insert(
+            key("caption", plan)?,
+            Attribute::String(key(caption, plan)?),
+        );
+    }
+    let mut table = empty_node("table", Primitive::Container, attrs, plan)?;
+    for header in [true, false] {
+        let mut row = empty_node("table_row", Primitive::Container, Attributes::new(), plan)?;
+        for label in headers {
+            let mut cell = empty_table_cell(header, plan)?;
+            if header && !label.is_empty() {
+                let mut text = empty_node("text", Primitive::Text, Attributes::new(), plan)?;
+                text.text = Some(key(label, plan)?);
+                bytes(plan, size_of::<Node>())?;
+                cell.children[0].children.push(text);
+            }
+            bytes(plan, size_of::<Node>())?;
+            row.children.push(cell);
+        }
+        bytes(plan, size_of::<Node>())?;
+        table.children.push(row);
+    }
+    insert_block_node(view, state, table, None, plan)
 }
 
 fn empty_table_cell<I>(header: bool, plan: &mut PlanBuilder<'_, I>) -> Result<Node, KwdjError> {

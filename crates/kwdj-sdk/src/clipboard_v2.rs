@@ -7,9 +7,10 @@ use crate::{
         KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaAlignV2, KwdjMediaIntentV2,
         KwdjMediaPlacementV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2,
         KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2,
-        KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2,
-        LabeledContainerBlockTargetV2, LabeledContainerKindV2, LiteraryBlockTargetV2,
-        TableCellAlignV2, WarningBlockTargetV2, WarningKindV2,
+        KwdjTableInsertIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2,
+        KwdjWarningIntentV2, LabeledContainerBlockTargetV2, LabeledContainerKindV2,
+        LiteraryBlockTargetV2, TableBlockTargetV2, TableCellAlignV2, WarningBlockTargetV2,
+        WarningKindV2,
     },
 };
 use editor_bridge::{BridgeAdapter, ClipboardContextData, SelectionFragmentData};
@@ -151,6 +152,18 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
                     clipboard::SdkIntent::decrease_verse_indent()
                 }
             });
+        }
+        // SDK2 owns creation only. The legacy table transform and slash targets
+        // still go through their original decoder and capability checks.
+        if command.id == KWDJ_COMMANDS[9].id
+            && let Ok(KwdjTableInsertIntentV2::InsertBlock {
+                target: TableBlockTargetV2::Table { headers, caption },
+            }) = editor_bridge::decode(&command.payload_json)
+        {
+            return Ok(clipboard::SdkIntent::insert_table(
+                headers.unwrap_or_default(),
+                caption,
+            ));
         }
         if command.id == SET_TABLE_CAPTION_COMMAND_ID {
             let KwdjTableCaptionIntentV2::SetTableCaption { node, caption } =
