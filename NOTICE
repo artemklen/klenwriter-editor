@@ -18,7 +18,8 @@ Materials with separate terms
 * Versioned fixtures and contracts, including the KWDJ corpus and typography
   vectors, retain their recorded terms. The same applies to the marked
   canonical JSON and reliability test vectors, preserved native test helpers
-  with earlier SPDX identifiers, historical evidence and archived source.
+  and scripts/mounted-corpus/protocol.mjs with their original SPDX headers,
+  historical evidence and archived source.
 * Owner-controlled CMS source and synthetic fixtures were transferred under
   the original D10/D11 grant. See docs/m0/licensing.md for that decision and
   provenance/source-files.json for source revisions, hashes and exclusions.

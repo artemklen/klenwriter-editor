@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 /** Pure, browser-safe source contract. No process/filesystem/network or mutable run state. */
 export const PROTOCOL_VERSION = 'mounted-corpus/1';
 export const ACCEPTED_SOURCE = '71f47cf75d675c30e13a611bcf1f0be7657e3c23';
