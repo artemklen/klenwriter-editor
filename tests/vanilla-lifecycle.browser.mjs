@@ -1090,3 +1090,54 @@ for (const { id, profile, canonical } of alphaDocuments) {
     await disposeMode(page);
   });
 }
+
+test('OSR-396 package guide uses the right entry point for each KWDJ document', async ({ page }) => {
+  const registry11 = readFileSync(new URL('../packages/kwdj/dist/registry-1.1.json', import.meta.url), 'utf8');
+  const results = await page.evaluate(async registry11 => {
+    const { mount } = await import('@klenwriter/editor');
+    const { mountEditor } = await import('@klenwriter/editor-dom');
+    const { createKwdjRenderers } = await import('@klenwriter/editor-kwdj/dom');
+    const { options, wasm } = window.vanillaFixture;
+    const paragraph = { type: 'paragraph', content: [{ type: 'text', text: 'Текст' }] };
+    const table = {
+      type: 'table', content: [{ type: 'table_row', content: [{ type: 'table_cell', content: [paragraph] }] }],
+    };
+    const documents = {
+      plain: paragraph,
+      verse: { type: 'verse', content: [{ type: 'verse_line', content: paragraph.content }] },
+      table,
+      caption: { ...table, attrs: { caption: 'Пример' } },
+    };
+    const results = {};
+    for (const [name, block] of Object.entries(documents)) {
+      const input = new TextEncoder().encode(JSON.stringify({
+        schema: 'klenwriter.document', schema_version: 1,
+        profile: name === 'verse' ? 'poetry' : 'prose', content: [block],
+      }));
+      const modern = name === 'caption';
+      const renderers = createKwdjRenderers({ profileVersion: modern ? '1.1.0' : '1.0.0' });
+      const settings = {
+        ...options.editor.options,
+        profile: renderers.definition.binding.profile,
+        registry_json: modern ? registry11 : options.editor.options.registry_json,
+      };
+      results[name] = [];
+      for (const open of [mount, mountEditor]) {
+        const host = open({ element: options.element, renderers, editor: { input, options: settings, loader: () => wasm } });
+        try {
+          const ready = await host.ready;
+          results[name].push(ready.status === 'ready' ? options.element.textContent : ready.diagnostic.code);
+        } finally {
+          host.destroy();
+        }
+      }
+    }
+    return results;
+  }, registry11);
+  expect(results).toEqual({
+    plain: ['Текст', 'Текст'],
+    verse: ['dom.renderer_missing', 'Текст'],
+    table: ['dom.renderer_missing', 'Текст'],
+    caption: ['dom.renderer_missing', 'ПримерТекст'],
+  });
+});
