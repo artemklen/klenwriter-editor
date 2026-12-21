@@ -26,7 +26,7 @@ test.beforeEach(async({page},info)=>{
   const value={engine:info.project.name,tier:info.project.name==='firefox'?'experimental behavior; integrity required':'required',installed:false,
     provenance:'Actual delivered packaged SDK2/sealed WASM; controlled DataTransfer-like strings and host writer; not OS clipboard ACK',errors:[],requests:[],unexpectedRequests:[],dialogs:[],checkpoints:[]};measurements.set(page,value);
   page.on('pageerror',error=>value.errors.push(error.message));page.on('dialog',dialog=>{value.dialogs.push(dialog.type());void dialog.dismiss();});
-  const allowed=url=>{const u=new URL(url);return u.origin==='http://127.0.0.1:4174'&&(u.pathname==='/clipboard'||u.pathname==='/clipboard-host.js'||u.pathname==='/clipboard.css'||u.pathname==='/style.css'||u.pathname==='/extensions-packet.json'||u.pathname==='/favicon.ico'||u.pathname.startsWith('/packages/')||u.pathname.startsWith('/snippets/')||u.pathname==='/clipboard-contract/positive.json'||u.pathname==='/clipboard-contract/negative.json');};
+  const allowed=url=>{const u=new URL(url);return u.origin==='http://127.0.0.1:4174'&&(u.pathname==='/clipboard'||u.pathname==='/clipboard-host.js'||u.pathname==='/clipboard-recovery.mjs'||u.pathname==='/clipboard.css'||u.pathname==='/style.css'||u.pathname==='/extensions-packet.json'||u.pathname==='/favicon.ico'||u.pathname.startsWith('/packages/')||u.pathname.startsWith('/snippets/')||u.pathname==='/clipboard-contract/positive.json'||u.pathname==='/clipboard-contract/negative.json');};
   await page.route('**/*',route=>{const url=route.request().url();value.requests.push(url);if(allowed(url))return route.continue();value.unexpectedRequests.push(url);return route.abort();});
   await page.addInitScript(()=>{window.clipboardStartupErrors=[];window.clipboardViolations=[];window.__clipboardUnexpectedExecution=0;
     window.addEventListener('error',e=>window.clipboardStartupErrors.push(e.message));window.addEventListener('unhandledrejection',e=>window.clipboardStartupErrors.push(String(e.reason?.message??e.reason)));
@@ -311,4 +311,141 @@ test('OSR-345 multiline plain verse paste preserves stanza breaks and independen
   ]));
   expect(response(await call(page, 'history', id, 'undo')).status).toBe('ok');
   expect(canonical(await checkpoint(page, id, 'multiline paste Undo'))).toEqual(poem([line('Свет')]));
+});
+
+const recoveryProfile = readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8');
+const mediaPaste = { 'text/plain': 'частное e\u0301\r\noriginal', 'text/html': '<img src="https://example.test/blocked">' };
+
+async function mountRecovery(page, recoveryLabel, config = {}) {
+  const { id } = await call(page, 'mount', { recoveryLabel, captionRegistry: recoveryProfile, ...config });
+  await call(page, 'select', id, plainSelection, plainDom);
+  return { id, panel: page.getByRole('region', { name: recoveryLabel, exact: true }) };
+}
+
+async function nextPaste(page, id) {
+  await call(page, 'select', id, plainSelection, plainDom);
+  expect((await call(page, 'paste', id, { 'text/plain': 'next' })).status).toBe('inserted');
+  expect(JSON.parse(await call(page, 'snapshot', id))).toEqual(doc([p('anextf')]));
+}
+
+for (const keep of [true, false]) {
+  test('OSR-386 blocked retry, keyboard ' + (keep ? 'transfer' : 'discard') + ', fresh paste', async ({ page }) => {
+    const { id, panel } = await mountRecovery(page, 'Chapter A');
+    const before = await call(page, 'inspect', id);
+    const event = await call(page, 'dispatchPaste', id, mediaPaste);
+    expect(event.defaultPrevented).toBe(true);
+    const take = panel.getByRole('button', { name: 'Keep original' });
+    await expect(take).toBeVisible();
+    await expect(panel.getByRole('status')).toContainText('Paste stopped');
+    const second = await call(page, 'paste', id, { 'text/plain': 'blocked' });
+    expect(second.failure.diagnostic.code).toBe('dom.clipboard_recovery_pending');
+    const after = await call(page, 'inspect', id);
+    expect(after.sourceReads.at(-1).calls).toEqual([]);
+    expect(JSON.stringify(after)).not.toContain('частное');
+    expect(after.resources.clipboard.retainedRecoveries).toBe(1);
+    expect(after.canonical).toBe(before.canonical);
+    expect(after.state.history).toEqual(before.state.history);
+    expect(await panel.textContent()).not.toContain('частное');
+    await take.focus();
+    if (!keep) await page.keyboard.press('Tab');
+    await page.keyboard.press(keep ? 'Enter' : 'Space');
+    await expect(take).toBeHidden();
+    expect((await call(page, 'asyncState', id)).resources.clipboard.retainedRecoveries).toBe(0);
+    expect(await call(page, 'snapshot', id)).toBe(before.canonical);
+    if (keep) {
+      expect(await panel.locator('pre').allTextContents()).toEqual(Object.values(mediaPaste));
+      await expect(panel.locator('img')).toHaveCount(0);
+    } else await expect(panel.locator('pre')).toHaveCount(0);
+    await nextPaste(page, id);
+    if (keep) {
+      await panel.getByRole('button', { name: 'Clear saved copy' }).press('Enter');
+      await expect(panel.locator('pre')).toHaveCount(0);
+    }
+  });
+}
+
+test('OSR-386 oversized capture offers an honest receipt even with zero retained units', async ({ page }) => {
+  const { id, panel } = await mountRecovery(page, 'Incomplete');
+  const refusal = await call(page, 'paste', id, { 'text/plain': 'x'.repeat(524289) });
+  expect(refusal.recovery).toBe('retained');
+  await panel.getByRole('button', { name: 'Keep original' }).click();
+  await expect(panel.getByRole('status')).toContainText('No complete text');
+  await expect(panel.locator('pre')).toHaveCount(0);
+  await nextPaste(page, id);
+});
+
+for (const close of [false, true]) {
+  test('OSR-386 timeout before decoder settles, ' + (close ? 'change chapter' : 'same mount'), async ({ page }) => {
+    const { id, panel } = await mountRecovery(page, 'Old chapter', { decode: 'deferred-once' });
+    await page.clock.install();
+    await call(page, 'startPaste', id, { 'text/plain': 'old chapter secret' });
+    await page.waitForFunction(id => window.clipboardHost.asyncState(id).deferred, id, { timeout: 5000 });
+    await page.clock.fastForward(15100);
+    const result = await call(page, 'finish', id);
+    expect(result.failure.diagnostic.code).toBe('dom.clipboard_timeout');
+    expect(result.recovery).toBe('pending');
+    const take = panel.getByRole('button', { name: 'Keep original' });
+    await expect(take).toBeHidden();
+    await expect(panel.getByRole('status')).toContainText('Waiting');
+    const blocked = await call(page, 'paste', id, { 'text/plain': 'blocked' });
+    expect(blocked.failure.diagnostic.code).toBe('dom.busy');
+    let fresh;
+    if (close) {
+      expect((await call(page, 'destroy', id)).transferStatus).toBe('pending');
+      fresh = await mountRecovery(page, 'New chapter');
+      await nextPaste(page, fresh.id);
+    }
+    await call(page, 'resolveDecode', id);
+    await expect(take).toBeVisible();
+    await take.press('Enter');
+    expect(await panel.locator('pre').allTextContents()).toEqual(['old chapter secret']);
+    expect((await call(page, 'asyncState', id)).pasteResults).toBe(2);
+    if (close) {
+      expect(await fresh.panel.textContent()).not.toContain('secret');
+      await expect(fresh.panel.getByRole('button')).toHaveCount(0);
+      expect(JSON.parse(await call(page, 'snapshot', fresh.id))).toEqual(doc([p('anextf')]));
+    } else {
+      expect(JSON.parse(await call(page, 'snapshot', id))).toEqual(doc([p('abc'), p('def')]));
+      await nextPaste(page, id);
+    }
+  });
+}
+
+test('OSR-386 destroy while retained, two independent mounts and explicit discard', async ({ page }) => {
+  const a = await mountRecovery(page, 'First');
+  await call(page, 'paste', a.id, mediaPaste);
+  expect((await call(page, 'destroy', a.id)).transferStatus).toBe('transferred');
+  const b = await mountRecovery(page, 'Second');
+  await call(page, 'paste', b.id, { ...mediaPaste, 'text/plain': 'second only' });
+  await a.panel.getByRole('button', { name: 'Discard' }).press('Space');
+  await expect(a.panel.locator('pre')).toHaveCount(0);
+  expect(JSON.stringify(await call(page, 'dispose', a.id))).not.toContain('частное');
+  await b.panel.getByRole('button', { name: 'Keep original' }).press('Enter');
+  expect(await b.panel.locator('pre').first().textContent()).toBe('second only');
+  await nextPaste(page, b.id);
+});
+
+test('OSR-386 selecting a saved original never records it in fixture observations', async ({ page }) => {
+  const { id, panel } = await mountRecovery(page, 'Private');
+  await call(page, 'paste', id, mediaPaste);
+  await panel.getByRole('button', { name: 'Keep original' }).click();
+  const other = await call(page, 'mount');
+  const selection = await panel.locator('pre').first().evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element.firstChild);
+    const selected = getSelection();
+    selected.removeAllRanges();
+    selected.addRange(range);
+    return selected.toString();
+  });
+  expect(selection).toContain('частное');
+  for (const editor of [id, other.id]) {
+    const inspected = await call(page, 'inspect', editor);
+    expect(JSON.stringify(inspected)).not.toContain('частное');
+    expect(inspected.raw).toBeNull();
+  }
+  const observation = await call(page, 'parser', '<p>unrelated</p>');
+  expect(JSON.stringify(observation)).not.toContain('частное');
+  await expect(call(page, 'mount', { writer: 'platform', recoveryLabel: 'Unsafe' }))
+    .rejects.toThrow('Platform capture cannot be combined with recovery');
 });

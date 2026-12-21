@@ -34,6 +34,7 @@ const routes = new Map([
   ['/typing', ['spikes/workspace/typing-host.html', 'text/html']],
   ['/typing.browser.mjs', ['spikes/workspace/typing.browser.mjs', 'text/javascript']],
   ['/typing-contract/dom-oracles.json', ['contracts/typography/v1/dom-oracles.json', 'application/json']],
+  ['/clipboard-recovery.mjs', ['examples/clipboard-recovery/panel.mjs', 'text/javascript']],
   ['/clipboard-host.js', ['spikes/workspace/clipboard-host.js', 'text/javascript']],
   ['/clipboard.css', ['spikes/workspace/clipboard.css', 'text/css']],
   ['/clipboard-contract/positive.json', ['contracts/kwdj/v1/fixtures/positive.json', 'application/json']],

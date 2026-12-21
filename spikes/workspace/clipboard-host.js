@@ -54,15 +54,31 @@ function role(r,path){const found=rows(r).rows.find(row=>JSON.stringify(row.path
 function point(r,position){if(position.kind==='text')return{kind:'text',node:role(r,position.path),offset:position.offset,affinity:position.affinity??'after'};return{kind:'child',parent:role(r,position.path),index:position.index,affinity:position.affinity??'after'};}
 function at(r,path){let node=r.element;for(const index of path){check(Number.isSafeInteger(index)&&index>=0,'Invalid literal DOM path');node=node.childNodes[index];check(node,'Missing literal DOM path');}return node;}
 function path(r,node){const value=[];while(node&&node!==r.element&&value.length<128){const parent=node.parentNode;if(!parent)return null;value.unshift([...parent.childNodes].indexOf(node));node=parent;}return node===r.element?value:null;}
-function raw(r){if(!r.element)return null;const s=getSelection();const end=(n,o)=>({path:path(r,n),offset:o,nodeType:n?.nodeType??null,text:n?.nodeType===3?n.data:null});return s?.anchorNode?{inside:r.element.contains(s.anchorNode)&&r.element.contains(s.focusNode),anchor:end(s.anchorNode,s.anchorOffset),focus:end(s.focusNode,s.focusOffset),rangeText:s.toString()}:null;}
-function source(r,payload){const data=Object.freeze({...payload});const types=Object.keys(data);check(types.length<=4,'Closed fixture source bound');const calls=[];let active=true;
+function raw(r) {
+  const selection = getSelection();
+  // The page can also contain another editor or a selected saved original.
+  // Only observe one directed range wholly owned by this editor.
+  if (!r.element || selection?.rangeCount !== 1
+      || !r.element.contains(selection.anchorNode) || !r.element.contains(selection.focusNode)
+      || !r.element.contains(selection.getRangeAt(0).commonAncestorContainer)) return null;
+  const end = (node, offset) => ({ path: path(r, node), offset, nodeType: node.nodeType,
+    text: node.nodeType === Node.TEXT_NODE ? node.data : null });
+  return { inside: true, anchor: end(selection.anchorNode, selection.anchorOffset),
+    focus: end(selection.focusNode, selection.focusOffset), rangeText: selection.toString() };
+}
+function source(r,payload){let data=Object.freeze({...payload});const types=Object.keys(data);check(types.length<=4,'Closed fixture source bound');const calls=[];let active=true;
   const value={types,items:types.map(type=>({kind:'string',type})),files:{length:0},getData(format){calls.push(format);check(active,'Late source string read after synchronous event/API return');return data[format]??'';}};
-  r.sources.push({label,calls,types,original:data,retire(){active=false;}});return value;}
+  r.sources.push({label,calls,types,retire(){active=false;data=null;}});return value;}
 export async function mount(config={}){
+  check(!config.recoveryLabel || config.writer !== 'platform', 'Platform capture cannot be combined with recovery');
   const id=`clipboard-mount-${++serial}`,r={id,headless:!!config.headless,writes:[],writePending:[],writer:config.writer??'resolve',events:[],failures:[],pasteResults:[],copyResults:[],sources:[],hostTransfers:[],deferred:null,disposed:false,operation:null,throwResult:!!config.throwResult,platform:config.writer==='platform',capturedInputs:[],trustedEvents:[],observers:[]};
   const codec=kwdjClipboardCodec(policy);r.codec=codec;
   const configured=Object.freeze({...codec,async decode(input){if(r.platform){check(r.capturedInputs.length<16,'Installed capture observation bound');r.capturedInputs.push(clone(input.capture));}let result=await codec.decode(input);
     if(config.decode==='foreign-profile'&&result.status==='candidate'){const intent=JSON.parse(result.command.payload_json),f=JSON.parse(intent.fragment_json);f.source_profile.profile_id='org.example.notes';result={...result,command:createCommand(result.command.id,{kind:'insert_fragment',fragment_json:JSON.stringify(f)})};}
+    if(config.decode==='deferred-once' && !r.didDefer) {
+      r.didDefer = true;
+      return new Promise(resolve => { r.deferred = {resolve, result}; });
+    }
     if(config.decode==='deferred')return new Promise(resolve=>{r.deferred={resolve,result};});return result;}});
   const renderers = config.captionRegistry ? createKwdjRenderers({profileVersion:'1.1.0'}) : kwdjBasicRenderers;
   const shared={input:encoder.encode(typeof config.source==='string'?config.source:JSON.stringify(config.source??doc([p('abc'),p('def')]))),options:options(),loader:()=>module};
@@ -73,9 +89,19 @@ export async function mount(config={}){
   if(r.headless){r.editor=createEditor(shared);r.ready=await r.editor.ready;check(r.ready.status==='ok','Headless SDK admission failed');}
   else{const element=document.createElement('div');element.id=id;element.className='clipboard-example';element.setAttribute('aria-label','Clipboard editor '+serial);document.querySelector('#clipboard-mounts').append(element);r.element=element;
     const write=payload=>{r.writes.push({payload:clone(payload),label,time:performance.now()});if(r.writer==='reject')return Promise.reject(Error('Controlled writer refusal'));if(r.writer==='pending')return new Promise((resolve,reject)=>r.writePending.push({resolve,reject}));return Promise.resolve();};
+    if (config.recoveryLabel) {
+      const { createPasteRecovery } = await import('/clipboard-recovery.mjs');
+      r.recovery = createPasteRecovery(document.querySelector('#clipboard-recovery'), config.recoveryLabel);
+    }
     if(r.platform)observePlatformWrite(r);
     r.editor=mountEditor({element,editor:shared,renderers,onRefusal:failure=>r.failures.push(clone(failure)),clipboard:{codec:configured,...(r.platform?{}:{write,writeText:text=>write({text})}),
-      onPasteResult:outcome=>{r.pasteResults.push(clone(outcome));document.querySelector('#clipboard-status').textContent=outcome.status==='refused'?'Paste refused; inspect explicit raw-retention receipt.':'Paste '+outcome.status+'.';if(r.throwResult)throw Error('Controlled observer throw');},onResult:outcome=>r.copyResults.push(clone(outcome))}});
+      onPasteResult:outcome=>{
+        r.recovery?.onPasteResult(outcome);
+        r.pasteResults.push(clone(outcome));
+        if (!r.recovery) document.querySelector('#clipboard-status').textContent=outcome.status==='refused'?'Paste refused; inspect explicit raw-retention receipt.':'Paste '+outcome.status+'.';
+        if(r.throwResult)throw Error('Controlled observer throw');
+      },onResult:outcome=>r.copyResults.push(clone(outcome))}});
+    r.recovery?.bind(r.editor);
     r.ready=await r.editor.ready;check(r.ready.status==='ready','Mounted provider admission failed');
     if(r.platform)for(const name of ['paste','copy','cut','keydown','keyup','beforeinput']){const observe=event=>{check(r.trustedEvents.length<512,'Installed event observation bound');r.trustedEvents.push({type:name,isTrusted:event.isTrusted,inputType:event.inputType??null,key:event.key??null,code:event.code??null,time:performance.now(),userActivation:activation()});};element.addEventListener(name,observe,true);r.observers.push(()=>element.removeEventListener(name,observe,true));}
   }
@@ -106,14 +132,22 @@ export function settleWriter(id,ok=true){const r=record(id),pending=r.writePendi
 export async function copy(id,action='copy'){check(['copy','cut'].includes(action),'Closed copy action');return clone(await record(id).editor.clipboard[action]());}
 export function takeRecovery(id){const r=record(id),value=r.editor.clipboard.takeRecovery();if(value)r.hostTransfers.push(value);return clone(value);}
 export async function history(id,direction){check(['undo','redo'].includes(direction),'Closed history action');const r=record(id);return clone(await settle(r.editor.submit({kind:'history',stamp:r.editor.capture(),direction})));}
-export function destroy(id){const r=record(id);r.destroyReceipt??=r.editor.destroy();return{status:r.destroyReceipt.status,transferStatus:r.destroyReceipt.clipboardRecovery?.status??null,resources:clone(r.editor.resources())};}
+function retire(r) {
+  if (!r.destroyReceipt) {
+    r.destroyReceipt = r.editor.destroy();
+    void r.recovery?.retire(r.destroyReceipt.clipboardRecovery);
+  }
+  return r.destroyReceipt;
+}
+export function destroy(id){const r=record(id);retire(r);return{status:r.destroyReceipt.status,transferStatus:r.destroyReceipt.clipboardRecovery?.status??null,resources:clone(r.editor.resources())};}
 export async function dispose(id){const r=record(id);if(r.disposed)return r.disposeReadback;
   if(r.deferred)resolveDecode(id);while(r.writePending.length)settleWriter(id,false);if(r.operation){await r.operation;r.operation=null;}
-  if(!r.headless)r.editor.clipboard.releaseRecovery();const receipt=r.destroyReceipt??r.editor.destroy();r.destroyReceipt=receipt;
+  if(!r.headless && !r.recovery)r.editor.clipboard.releaseRecovery();
+  const receipt=retire(r);
   const sdk=r.headless?receipt:receipt.sdk;if(sdk?.status==='queued')await sdk.completion;
-  const transfer=receipt.clipboardRecovery;const recovery=transfer?.status==='pending'?await transfer.completion:transfer?.recovery??null;if(recovery)r.hostTransfers.push(recovery);
+  const transfer=receipt.clipboardRecovery;const recovery=transfer?.status==='pending'?await transfer.completion:transfer?.recovery??null;if(recovery && !r.recovery)r.hostTransfers.push(recovery);
   for(const remove of r.observers.splice(0))remove();r.capturedInputs.length=0;
-  r.disposed=true;r.element?.remove();r.disposeReadback={id,resources:clone(r.editor.resources()),native:JSON.parse(module.resourceCounts()),clipboardTransfer:clone(recovery),hostTransferredInputs:r.hostTransfers.length,fixtureObservers:r.observers.length,...(r.platform?{platformWrites:clone(r.platformWrites)}:{})};return r.disposeReadback;
+  r.disposed=true;r.element?.remove();r.disposeReadback={id,resources:clone(r.editor.resources()),native:JSON.parse(module.resourceCounts()),clipboardTransfer:r.recovery ? null : clone(recovery),hostTransferredInputs:r.hostTransfers.length,fixtureObservers:r.observers.length,...(r.platform?{platformWrites:clone(r.platformWrites)}:{})};return r.disposeReadback;
 }
 export async function allDisposed(){const readbacks=[];for(const id of records.keys())readbacks.push(await dispose(id));return{readbacks,native:JSON.parse(module.resourceCounts())};}
 export function metadata(){return{buildId:sdkBuildId,manifest:clone(module.manifest),scope:label,browserSupport:{chromium:'required measurement',webkit:'required measurement',firefox:'experimental behavior; evidence integrity required'},policy};}
@@ -131,6 +165,7 @@ export async function corpusStage(fixtureId){const fixture=corpus.flatMap(group=
 }
 export function prepareInstalled(nonce){check(typeof nonce==='string'&&/^[a-f0-9]{32}$/.test(nonce),'Closed installed fixture nonce');check(location.href==='http://127.0.0.1:4174/clipboard','Exact installed fixture URL');document.title='KlenWriter Clipboard native '+nonce;return{title:document.title,url:location.href,scope:'Installed foreground fixture, no scripted native edit or clipboard write',metadata:metadata()};}
 window.clipboardHost={prepareInstalled,metadata,mount,select,selectHeadless,inspect,snapshot,paste,startPaste,dispatchPaste,pasteOutcome,asyncState,resolveDecode,finish,startCopy,settleWriter,copy,takeRecovery,history,destroy,dispose,allDisposed,parser,corpusStage};
+if (location.search === '?recovery') await mount({ recoveryLabel: 'Chapter 1' });
 window.clipboardHostReady=true;
 
 // OSR-67 uses the same delivered imports and public mounted API. These bounded
