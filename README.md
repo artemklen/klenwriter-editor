@@ -21,15 +21,15 @@ The distribution name is **KlenWriter Editor**. It uses
 versions are recorded in the [package map](package-map.json).
 [Distribution identity](docs/identity.md).
 
-The current public release is [`1.3.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0).
-Use its [matching guides and examples](https://github.com/artemklen/klenwriter-editor/tree/v1.3.0)
-with the packages on npm and crates.io.
-
+The current stable release is [`1.4.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0).
 Try the published packages with the [Vanilla](docs/quickstart-vanilla.md)
-or [Angular](docs/quickstart-angular.md) npm quickstart. Each guide also
-covers the local `1.4.0` candidate. Use the web packages, native crates,
-prebuilt WASM and KWDJ corpus from the same verified bundle. The internal
-`1.3.1` build was reserved for CMS testing and skips publication.
+or [Angular](docs/quickstart-angular.md) npm quickstart. Both guides also
+cover installation from the release bundle. The [Rust quickstart](docs/quickstart-rust.md)
+uses crates.io or locally built archives.
+
+Use the web packages, native crates, prebuilt WASM and KWDJ corpus from the
+same release. The internal `1.3.1` build was reserved for CMS testing.
+Its changes shipped in `1.4.0`.
 
 See the [1.4.0 changes](CHANGELOG.md#140) for verse indentation, visible
 table captions and updated replacement behavior.

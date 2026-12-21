@@ -2,10 +2,10 @@
 
 ## KlenWriter Editor 1.4.0
 
-The `1.4.0` release line targets the desktop environments below. Until
-publication, [1.3.0](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.3.0)
+[`1.4.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
 is the latest stable release under the [maintenance policy](support-policy.md).
-There is no separately maintained older line. The `1.3.1` build is internal.
+It targets the desktop environments below. There is no separately maintained
+older line. The `1.3.1` build was internal.
 
 Use the [Vanilla](quickstart-vanilla.md) or [Angular](quickstart-angular.md)
 quickstart to try published packages from npm. For a local bundle, use its

@@ -4,24 +4,22 @@ Run a standalone Angular editor with a **Bold** toolbar, local save and reopen.
 Use Bash, curl, Node.js 24.22.0 and npm 11.14.0. You only need five example files.
 Angular and Angular CLI `22.3.0`, TypeScript 6.0.2 and RxJS 7.8.2 come from npm.
 The editor packages include prebuilt WASM. You can skip the repository checkout,
-Rust toolchain and candidate bundle.
+Rust toolchain and release bundle.
 
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs
-the published `1.3.0` packages together. The explicit package arguments replace
+the published `1.4.0` packages together. The explicit package arguments replace
 the example's local archive paths in `package.json`.
-For the local `1.4.0` candidate, use the [bundle instructions](#install-in-a-clean-directory).
-Once all packages are published, you can change the version suffix in the
-npm command to `@1.4.0`.
+To use the release archive instead, follow the [bundle instructions](#install-in-a-clean-directory).
 
 ```bash
 mkdir angular-quickstart && cd angular-quickstart || exit 1
-base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/68a5c885f974ba225b04322819708506bff1d5a7/examples/angular-quickstart
+base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/0e37dd8c585180fb7dc9c872d55ca597e14517cd/examples/angular-quickstart
 for file in package.json angular.json tsconfig.json index.html main.ts; do
   curl -fsSL "$base/$file" -o "$file" || exit 1
 done
-npm install --ignore-scripts --save-exact @klenwriter/editor{-angular,-dom,-kwdj,-sdk,-ui,-wasm}@1.3.0 || exit 1
+npm install --ignore-scripts --save-exact @klenwriter/editor{-angular,-dom,-kwdj,-sdk,-ui,-wasm}@1.4.0 || exit 1
 npm run build || exit 1
 npm start
 ```
@@ -41,17 +39,19 @@ and destroys it on teardown. The global DOM and UI styles are listed in `angular
 
 ## Install in a clean directory
 
-For the `1.4.0` candidate, use this alternative to the npm steps above.
-Start in a fresh directory with jq, shasum, the candidate bundle and its approved
-manifest SHA-256. Keep all six editor packages from that bundle together.
-
-Set `bundle` to the absolute path of the candidate directory and verify the
-manifest. The source revision in that manifest selects the matching public
-example files.
+To install the six editor packages from the release bundle, download the
+[1.4.0 archive](https://github.com/artemklen/klenwriter-editor/releases/download/v1.4.0/klenwriter-editor-1.4.0-0e37dd8c5851.tar.gz)
+into a fresh directory. Run these commands there with tar, jq and shasum.
+They verify the archive and manifest, then use the recorded source revision
+to fetch the matching example files.
 
 ```sh
-bundle=/absolute/path/to/editor-candidate
-manifest_sha256=REPLACE_WITH_APPROVED_MANIFEST_SHA256
+bundle_file=klenwriter-editor-1.4.0-0e37dd8c5851.tar.gz
+bundle_sha256=f82324a251b32be5e1661902adb6ad14617af3e2f46429a61156ad5cc7f8b38f
+printf '%s  %s\n' "$bundle_sha256" "$bundle_file" | shasum -a 256 -c - || exit 1
+tar -xzf "$bundle_file" || exit 1
+bundle="$PWD/candidate"
+manifest_sha256=1961b2ae54c5867d09a9482f2b6a936a6c3d1ece15ec20a9fe7166b9e1e48054
 printf '%s  %s\n' "$manifest_sha256" "$bundle/release-manifest.json" | shasum -a 256 -c - || exit 1
 revision=$(jq -er '.source.commit' "$bundle/release-manifest.json") || exit 1
 source=https://raw.githubusercontent.com/artemklen/klenwriter-editor
