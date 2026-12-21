@@ -137,11 +137,77 @@ source, construction, attributes, depth, copies and logical work; see exported
 `clipboardParserLimits`. The decoder caps output at8192 nodes. Native profile,
 work, copy, ID, mapping and history limits apply independently.
 
-A15-second decoder deadline marks work retired; it cannot interrupt synchronous
+A 15-second decoder deadline marks work retired; it cannot interrupt synchronous
 JavaScript. A monotonic deadline also guards late completion before native work.
 Retired parsers and their retained units stay counted until actual completion.
 Late candidates never insert. Parser logical counters are not process RSS or a
 bound on every private tokenizer instruction.
+
+## Recovering a refused paste in a host
+
+After `npm ci --ignore-scripts`, run `node scripts/prepare-sdk-tests.mjs` to build the workspace and fixture packet. Start `node scripts/workspace-server.mjs` and open
+[the local host](http://127.0.0.1:4174/clipboard?recovery). Paste rich content
+containing a remote image. A browser may expose different formats, so
+`npx playwright test -c playwright.clipboard.config.js -g OSR-386` also
+exercises this path with controlled strings in all three engines.
+
+The [example panel](../examples/clipboard-recovery/panel.mjs) gives the author
+two keyboard actions. **Keep original** takes ownership and shows complete
+representations as local, selectable text. HTML stays inert. **Discard** releases
+the slot. Both actions allow another paste. Neither retries a command. When
+publication is uncertain, check the document before pasting again. Keep the
+panel outside the editable surface and give each mount its own chapter label.
+
+```js
+import { createPasteRecovery } from './panel.mjs';
+
+const panel = createPasteRecovery(appSidebar, chapterLabel);
+const mounted = mountEditor({
+  element, editor, renderers,
+  clipboard: { codec, onPasteResult: panel.onPasteResult },
+  onRecovery: handleDocumentAndImeRecovery,
+});
+panel.bind(mounted);
+
+// When this chapter closes, hand off its own receipt before opening another.
+function closeChapter() {
+  const receipt = mounted.destroy();
+  void panel.retire(receipt.clipboardRecovery);
+  return receipt;
+}
+```
+
+Use `clipboard.onPasteResult` for ownership. A diagnostic in `onRefusal`
+alone cannot tell the host when to offer a choice. Give the panel exclusive
+ownership of `takeRecovery()` and `releaseRecovery()`. Any existing Angular
+observer can report the outcome status but must leave the slot alone. Document recovery and IME
+composition use `onRecovery` and the separate `receipt.recovery` packet.
+
+| Paste outcome | What the host does |
+| --- | --- |
+| `retained` | Offer a choice. Until then the first capture blocks new pastes. |
+| `pending` | The decoder still owns the data. Check `mounted.resources().clipboard.retainedRecoveries === 1` until ready or teardown. No second result is emitted. Zero retained units can also mean an incomplete capture. |
+| `none` | Leave any existing choice intact. A blocked retry supplies no new capture. |
+
+For Angular, create one [chapterPaste](../examples/clipboard-recovery/angular.ts)
+per directive with the options above, including a codec, and an app-owned sidebar.
+Bind its options and save the ready handle.
+
+```html
+<div [kwEditor]="chapter.options" #host="kwEditor"
+     (editorReady)="chapter.ready(host)"></div>
+```
+
+Call `void chapter.close()` on teardown. The directive can already have cleared
+its handle by then. The saved handle returns the same destroy receipt. A pending
+transfer completes in the old panel even if another chapter has opened. Do not
+reuse a panel across tabs or replace the document underneath an outstanding
+paste. Retire the old mount on a chapter change.
+
+The example holds data in page memory only. Closing the page loses unsaved
+copies. Keep captures, DOM text, clipboard metadata and recovery packets out of
+logs and analytics. The browser tests use synthetic strings and check that the
+example's observations exclude the refused text.
 
 ## Corpus ownership and verification
 
