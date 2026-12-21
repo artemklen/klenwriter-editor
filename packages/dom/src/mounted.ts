@@ -123,7 +123,8 @@ class MountedOwner implements MountedEditor {
   #clipboardOwner: ClipboardOwner | null = null;
   #clipboardConfiguration: MountEditorOptions['clipboard'];
   #selectionOwner = new SelectionOwner({element:()=>this.#element,view:()=>this.#view,capture:()=>this.#controller?.capture() ?? null,
-    context:()=>this.#controller?.context() ?? null,read:request=>this.#nativeRead(request),submit:request=>this.#submit(request,true),
+    context:()=>this.#controller?.context() ?? null,read:request=>this.#nativeRead(request),submit:(request,validate)=>this.#submit(request,true,false,validate),
+    canonical:stamp=>this.#writingSnapshot(stamp),
     guard:()=>this.#selectionGuard(),busy:()=>this.#busy(),report:failure=>this.#report(failure),recover:failure=>this.#recover(failure),
     invalidated:()=>this.#hostOwner?.intentChanged()});
   #hostOwner = new HostRequestOwner({element:()=>this.#element,view:()=>this.#view,controller:()=>this.#controller,
@@ -375,6 +376,19 @@ class MountedOwner implements MountedEditor {
       this.#notifyCompositionRecovery();
     }
     return response;
+  }
+  async #writingSnapshot(stamp: DeepReadonly<StampDto>): Promise<string | DomRefusal | SelectionReadFailure> {
+    const controller = this.#controller!;
+    const result = this.#submit({kind:'snapshot',stamp:stamp as StampDto,max_bytes:16 * 1024 * 1024},false);
+    if (isFailure(result)) return result;
+    const response = result.status === 'queued' ? await result.completion : result.response;
+    if (response.status !== 'ok' || response.value.kind !== 'snapshot') return {status:'sdk_failure',response};
+    // Release our private receipt on the same SDK before hashing or invoking host code.
+    const release = controller.submit({kind:'release_snapshot',handle:response.value.handle});
+    const released = this.#reflectFatal(release.status === 'queued' ? await release.completion : release.response);
+    if (released.status !== 'ok' || released.value.kind !== 'released') return {status:'sdk_failure',response:released};
+    if (!same(response.value.stamp,stamp)) return this.#failure('dom.stale_selection','selection');
+    return response.value.canonical_json;
   }
   #nativeRead(request: ReadRequest): Response;
   #nativeRead(request: SelectionTextRequestV2): ResponseV2;

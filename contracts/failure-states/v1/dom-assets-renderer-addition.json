@@ -73,6 +73,16 @@
       "lazyCondition": null
     },
     {
+      "url": "/packages/dom/writing-position.js",
+      "path": "packages/dom/dist/writing-position.js",
+      "method": "GET",
+      "resourceType": "script",
+      "status": 200,
+      "contentType": "text/javascript",
+      "counts": { "bootstrap": 1, "operation": 0, "cleanup": 0 },
+      "lazyCondition": null
+    },
+    {
       "url": "/packages/dom/image-presentation.js",
       "path": "packages/dom/dist/image-presentation.js",
       "method": "GET",
