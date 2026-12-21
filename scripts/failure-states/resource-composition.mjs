@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Minimal controlled view for the actual CompositionOwner event-retention guard.
 // This never dispatches native input or claims installed/browser behavior.
 import { CompositionOwner } from '../../packages/dom/dist/composition.js';

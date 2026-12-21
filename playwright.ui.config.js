@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir:'./tests',testMatch:'**/ui-*-browser.spec.js',outputDir:'artifacts/ui/browser-results',

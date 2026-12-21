@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // OSR-67 finite resource observations; existing meaningful suites are joined,
 // not copied here. This file alone does not close all nine selected AC4 rows.
 import test, { after } from 'node:test';

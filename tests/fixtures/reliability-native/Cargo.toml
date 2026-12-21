@@ -3,7 +3,7 @@ name = "editor-reliability-native"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.97.1"
-license = "MIT OR Apache-2.0"
+license-file = "../../../LICENSE"
 publish = false
 description = "Standalone native public API reliability and measurement consumer"
 

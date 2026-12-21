@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Finite OSR48 installed adaptation of source-pinned OSR47 ordinary-window adapters.
 // Never sends synthetic DOM events or host edit/history commands. Import is inert.
 import assert from 'node:assert/strict';

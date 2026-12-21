@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Finite test-only public SDK2 observer. It records actual bridge calls; the
 //! independent frozen UI literals are checked by a separate Node consumer.
 use klenwriter_editor_wasm::sdk_v2;

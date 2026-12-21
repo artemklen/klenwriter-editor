@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // FD-C01..08: CG transport/ownership controls; no native acceptance claim.
 // Every process callback below is an in-memory stub. No OS/helper/browser/input,
 // clipboard, network, timing sleep or native editor is executed by this file.

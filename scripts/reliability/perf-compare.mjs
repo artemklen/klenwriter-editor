@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { createHash } from 'node:crypto';
 import { PROTOCOL } from './perf-protocol.mjs';
 import { validateSchedule } from './perf-schedule.mjs';

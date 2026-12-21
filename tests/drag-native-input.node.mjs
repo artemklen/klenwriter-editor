@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled mock-process lane only. No actual helper, AX, browser or native input.
 import test from 'node:test';
 import assert from 'node:assert/strict';

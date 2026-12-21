@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled scheduler/view/native-ticket doubles exercise the actual owner.
 // These are NOT native semantics, real DOM correspondence or OS IME evidence.
 import test from 'node:test';

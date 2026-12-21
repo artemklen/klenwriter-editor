@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { destroy, export as exportDocument, mount } from '@klenwriter/editor';
 import '@klenwriter/editor/style.css';
 import { createKwdjRenderers } from '@klenwriter/editor-kwdj/dom';

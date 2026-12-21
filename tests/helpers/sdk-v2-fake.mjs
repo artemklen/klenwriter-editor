@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled JS-only ownership/negotiation fixture, never native Session proof.
 import { sdkBuildId } from '../../packages/wasm/dist/index.js';
 import { fakeModule } from './sdk-fake.mjs';

@@ -12,9 +12,17 @@ local document handling.
 
 GitHub is the canonical repository. No GitLab mirror is configured or planned.
 
-Original code and documentation are licensed under **MIT OR Apache-2.0**, at
-your option. The contributor code of conduct has its own license.
-[License and provenance](docs/m0/licensing.md).
+This branch uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) for
+original code and documentation. This source-available license excludes
+Anthropic and the other parties defined in Section 2. Independent users may
+choose their tools for their own non-Anthropic purposes. Do not knowingly
+provide the work or its derivatives to excluded parties. When redistributing
+the work, keep the copyright and permission notices and the Section 2 exclusion.
+See [NOTICE](NOTICE) for scope, exceptions and historical terms.
+
+Published releases through [1.4.0](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0)
+retain **MIT OR Apache-2.0** for the project's original work. The license
+change applies to development after that release.
 
 The distribution name is **KlenWriter Editor**. It uses
 `klenwriter-editor-*` Rust crates and `@klenwriter/editor*` web packages. Names and

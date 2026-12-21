@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { identity } from './package-identity.mjs';
+import { checkCrateLicense, projectLicenseRef } from './release/licenses.mjs';
 import { clipboardParserManifestPath, verifyClipboardParserBuild } from './build-clipboard-parser.mjs';
 
 function output(command, args) {
@@ -75,11 +76,12 @@ for (const role of msrvRoles) {
   }
 }
 for (const pkg of metadata.packages) {
-  assert(pkg.license, `Missing dependency license for ${pkg.name}`);
   assert(!pkg.source || pkg.source.startsWith('registry+https://github.com/rust-lang/crates.io-index'), `Nonpublic source ${pkg.name}`);
   if (members.has(pkg.id)) {
     assert.deepEqual(pkg.publish, [], `${pkg.name} must not publish before OSR-71`);
-    assert.equal(pkg.license, 'MIT OR Apache-2.0');
+    checkCrateLicense(pkg);
+  } else {
+    assert(pkg.license, `Missing dependency license for ${pkg.name}`);
   }
 }
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
@@ -115,7 +117,8 @@ const report = {
   toolchains: { rust: output('rustc', ['--version']).trim(), node: process.version, npm: output('npm', ['--version']).trim(),
     bindgen: output('.tools/bin/wasm-bindgen', ['--version']).trim() },
   targets: ['native', 'wasm32-unknown-unknown'],
-  rust: metadata.packages.map(pkg => ({ name: pkg.name, version: pkg.version, license: pkg.license,
+  rust: metadata.packages.map(pkg => ({ name: pkg.name, version: pkg.version,
+    license: members.has(pkg.id) ? projectLicenseRef : pkg.license,
     msrv: pkg.rust_version, source: pkg.source, targets: pkg.targets.map(target => target.kind),
     dependencies: resolved.get(pkg.id).deps.map(dep => byId.get(dep.pkg).name),
     normalDependencies: normalDependencies(pkg.id).map(dep => byId.get(dep.pkg).name) })).sort((a,b) => a.name.localeCompare(b.name)),

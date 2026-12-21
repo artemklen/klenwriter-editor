@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Borrowed views for the shared KWDJ validator and count-only wire encoding.
 //! Cached candidate headers contain bounded metadata, never actual text/trees.
 

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT OR Apache-2.0 */
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
 /* Explicit test host layout/theme, not a replacement for the default UI theme. */
 html{font:16px/1.5 system-ui,sans-serif;color:#202824;background:#fff}
 body{margin:0;padding:8px;box-sizing:border-box}

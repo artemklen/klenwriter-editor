@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Observation limits invalidate evidence; they must not change native transport behavior.
 const encoder = new TextEncoder();
 

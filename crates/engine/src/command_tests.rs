@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Compiled non-KWDJ provider witnesses. This fixture is not a registry/SDK claim.
 
 use super::super::{AccessMode, SessionState};

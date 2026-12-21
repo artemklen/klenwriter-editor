@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use klenwriter_editor_core::positions::{Affinity, Position, Selection, Utf16Offset};
 use klenwriter_editor_core::profile::{AdmissionMode, FrozenProfile};
 use klenwriter_editor_engine::{

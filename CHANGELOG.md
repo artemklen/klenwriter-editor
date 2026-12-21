@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Original code and documentation on the development branch now use the
+  [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Review Section 2 and
+  [NOTICE](NOTICE) before using or redistributing this revision. Published
+  releases through 1.4.0 retain their original terms.
+
 ## 1.4.0
 
 - Use the SDK2 [verse commands](docs/command-parity.md#poetry-admission-and-line-editing)

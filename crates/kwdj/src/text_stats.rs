@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Shared word and character counting over projected literary text.
 
 use unicode_general_category::{GeneralCategory, get_general_category};

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled pipe/process model only: no real child, AX, browser or native input.
 import test from 'node:test';
 import assert from 'node:assert/strict';

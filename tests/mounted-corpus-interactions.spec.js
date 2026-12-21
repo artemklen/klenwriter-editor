@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Four genuine browser-protocol routes; installed/native and human lanes are separate.
 import { test, expect } from '@playwright/test';
 import { readFileSync, mkdirSync, writeFileSync, lstatSync, openSync, fstatSync, readSync, closeSync } from 'node:fs';

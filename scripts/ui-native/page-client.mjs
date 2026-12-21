@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // OSR-42 namespace adaptation of the existing guarded OSR-41 transport; separate evidence.
 import {limits,validCall,boundedJson} from './protocol.mjs';
 const base=new URL('.',import.meta.url),response=await fetch(new URL('config',base),{signal:AbortSignal.timeout(5000)});

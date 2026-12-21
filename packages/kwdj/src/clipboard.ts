@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Optional concrete clipboard codec. Native read/query/dispatch/freshness remain with the mounted owner. */
 import {createCommand} from '@klenwriter/editor-sdk';
 import type {ClipboardCodec,ClipboardDecodeOutcome} from '@klenwriter/editor-dom';

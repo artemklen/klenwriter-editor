@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Source-authored clipboard oracles. Compile-only until root freezes this file.
 use editor_bridge::{Distribution, DistributionSession, Endpoint};
 use editor_kwdj::KwdjProfileVersion;

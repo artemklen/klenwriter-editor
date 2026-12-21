@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Regressions from the accepted schema/finalizer/discard contract. These public
 //! boundary expectations were authored before the corresponding repair.
 use editor_bridge::{Distribution, DistributionSession, Endpoint};

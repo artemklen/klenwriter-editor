@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, QueryRequest, ReadRequestV2, Response, ResponseV2, SelectionDto, SessionContextV2, StampDto, StateDto, Submission } from '@klenwriter/editor-sdk';
 import type { ClipboardConfiguration, ClipboardFailure, ClipboardOutcome, ClipboardResourceCounts, DomCode, DomRefusal, InputCommandBindings, MountedClipboardController, MountedMutation } from './types.js';
 import type { DomView } from './view.js';

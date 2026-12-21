@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import {isProxy} from 'node:util/types';
 import {loadMountedResourceProfile67 as loadPrevious, assertResourceProfileBinding67 as checkPrevious,
   RESOURCE_PROFILE67_ID} from './resource-profile67.mjs';

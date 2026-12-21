@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use editor_bridge::convert::diagnostic;
 use editor_bridge::{BridgeAdapter, decode};
 use editor_engine::SessionKey;

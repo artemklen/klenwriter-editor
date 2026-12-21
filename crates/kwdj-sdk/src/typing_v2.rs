@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Profile-only input decoding; no lexical policy or DOM callbacks here.
 use crate::convert::{attrs_in, diagnostic, marks_in, selection_in};
 use crate::wire_v2::KwdjTypingIntentV2;

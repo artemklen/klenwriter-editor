@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Pure observation admission only. Native literal/history verification is separate.
 import assert from 'node:assert/strict';
 const reads=new Set(['state','node','catalog','query_command','text_window','events','acknowledge_events','snapshot','release_snapshot']);

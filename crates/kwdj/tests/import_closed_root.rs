@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Independently authored Document-envelope closure cases. Root-level node
 //! metadata remains unknown even when node normalization would remove it.
 use std::cell::Cell;

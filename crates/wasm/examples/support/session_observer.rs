@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Bounded composition witness for the real Rust Session<KwdjProfile>.
 //! Shared by native tests and a separate compiled-WASM test artifact. This is
 //! trusted fixture code, never an installed session ABI or transaction engine.

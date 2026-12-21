@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Family: positions/maps/state/history/events. Payload bytes are consumed as
 //! bounded opcodes (at most 64) driving insert/undo/redo/late-refusal/save/
 //! events/mark-override/stale-revision paths on a frozen admitted baseline.

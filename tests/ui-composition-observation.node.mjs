@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Pure source-case ordering controls, not browser/IME/native acceptance. The
 // supplied settlement verifier stands in for the coordinator's unchanged full
 // source-literal checks; it is never a factory for an expected native response.

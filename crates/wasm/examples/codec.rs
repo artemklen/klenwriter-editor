@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test transport for identical raw inputs in native and Node/WASM runners.
 use klenwriter_editor_wasm::codec::{Operation, execute};
 use serde::Deserialize;

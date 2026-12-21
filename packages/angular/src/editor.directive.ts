@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { DestroyRef, Directive, ElementRef, afterNextRender, afterRenderEffect, inject, input, output, signal } from '@angular/core';
 import type { OutputEmitterRef } from '@angular/core';
 import { mountEditor } from '@klenwriter/editor-dom';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import {actions,caseIds,limits} from './protocol.mjs';
 export {prepareChromeWindow} from './chrome-bootstrap.mjs';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! New guard assertions reuse the pre-existing test-only tree diff oracle.
 use super::*;
 use crate::{KwdjProfile, KwdjProfileError};

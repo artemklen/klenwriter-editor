@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source authored supplemental cases. Never import an old test module.
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';

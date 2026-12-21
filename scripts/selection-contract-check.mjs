@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Immutable data/provenance check, not a production selection implementation.
 import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -8,10 +8,22 @@ const root=process.cwd(), directory='contracts/selection/v1';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const json=path=>JSON.parse(readFileSync(path,'utf8'));
 const manifest=json(`${directory}/manifest.json`), pins=[];
-function verify(path,expected) {
+// Erratum 002 predates MITNC. Check the current header, then reproduce the
+// frozen bytes by replacing just that prefix. Every other byte stays pinned.
+function verify(path,expected,nativeSource=false) {
   const absolute=resolve(root,path);assert(!relative(root,absolute).startsWith('..'),'Contract pin escapes repository');
   const bytes=readFileSync(absolute), actual={path,bytes:bytes.length,sha256:hash(bytes)};
-  assert.equal(actual.bytes,expected.bytes,`Frozen bytes ${path}`);assert.equal(actual.sha256,expected.sha256,`Frozen hash ${path}`);pins.push(actual);
+  let frozen = bytes;
+  if (nativeSource) {
+    assert(['crates/engine/src/grouping.rs', 'crates/engine/src/history.rs'].includes(path));
+    const current = Buffer.from('// SPDX-License-Identifier: LicenseRef-MITNC-1.0\n');
+    const previous = Buffer.from('// SPDX-License-Identifier: MIT OR Apache-2.0\n');
+    assert(bytes.subarray(0, current.length).equals(current), `Unexpected license header in ${path}`);
+    frozen = Buffer.concat([previous, bytes.subarray(current.length)]);
+  }
+  assert.equal(frozen.length,expected.bytes,`Frozen bytes ${path}`);
+  assert.equal(hash(frozen),expected.sha256,`Frozen hash ${path}`);
+  pins.push(actual);
 }
 assert.equal(manifest.status,'FROZEN_BEFORE_IMPLEMENTATION');
 for(const file of manifest.files)verify(`${directory}/${file.path}`,file);
@@ -23,7 +35,8 @@ verify(`${directory}/legacy/dom-types.v39.ts`,old.publicTypes);
 const errata=['001-empty-unicode-input','002-mixed-mark-typing-group'].map(name=>{
   const path=`contracts/selection/errata/${name}.json`,bytes=readFileSync(path),decision=json(path);
   assert.equal(decision.format,'selection-input-erratum/1');assert.equal(decision.status,'AUTHORING_CORRECTION_NOT_ACCEPTANCE');
-  for(const pin of [...decision.pins,...(decision.unchangedNativeAuthority??[])])verify(pin.path,pin);
+  for(const pin of decision.pins)verify(pin.path,pin);
+  for(const pin of decision.unchangedNativeAuthority??[])verify(pin.path,pin,true);
   return {path,bytes:bytes.length,sha256:hash(bytes),erratum:decision.erratum};
 });
 const data=Object.fromEntries(['bookmark','native','formatting','clipboard','unicode','scroll'].map(name=>[name,json(`${directory}/${name}-oracles.json`)]));

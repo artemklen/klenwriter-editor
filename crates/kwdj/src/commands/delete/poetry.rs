@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! SDK2 poetry deletion at authored line, stanza, and verse boundaries.
 
 use editor_core::candidate::{BorrowedNode, CandidateRead};

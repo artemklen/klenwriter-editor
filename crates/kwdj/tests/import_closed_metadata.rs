@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Closed-field expectations authored before centralizing the direct import
 //! shape guard. Unknown authored metadata must survive until typed refusal.
 use std::cell::Cell;

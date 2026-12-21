@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Native descriptive measurement only. Admission/transaction construction and
 //! correctness assertions are outside each measured dispatch interval.
 use super::*;

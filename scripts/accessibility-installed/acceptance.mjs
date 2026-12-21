@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // OSR66 finite installed accessibility basis; platform setup/RPC is not physical input.
 // Scoped derivation of ui-native-acceptance.mjs. Original42 files/assertions are unchanged.
 // No capture import, capture operation, composition probe, permission flow or arbitrary RPC.

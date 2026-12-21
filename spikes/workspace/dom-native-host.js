@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Installed-browser acceptance instrumentation. It does not dispatch edit events.
 const MAX_TRACE = 2048, MAX_PHASES = 24;
 const copy = value => JSON.parse(JSON.stringify(value));

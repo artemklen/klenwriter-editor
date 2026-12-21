@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Coverage-guided fuzz lane for the OSR-38 AC3 stopped block. Imports start
 // no process and change no artifact; invoking the CLI performs the work.
 import assert from 'node:assert/strict';

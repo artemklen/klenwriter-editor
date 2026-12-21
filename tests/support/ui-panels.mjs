@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { expect } from '@playwright/test';
 import { observeFocusedVisibility } from '../../scripts/accessibility/supplement-measure.mjs';
 

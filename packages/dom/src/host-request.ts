@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, EditorControllerV2, HostMediaIdentity, HostRequest, HostServiceReply, SessionContextV2, StampDto, Submission } from '@klenwriter/editor-sdk';
 import { fields, ownConfiguration } from './ownership.js';
 import { domRefusal, isDomRefusal } from './refusal.js';

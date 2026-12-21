@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Frozen KWDJ adapter for explicit session admission and snapshot export.
 //!
 //! Profile 1.0 is the default binding. Profile 1.1 opts into table captions

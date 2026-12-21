@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 #[path = "support/sdk_observer.rs"]
 mod observer;
 fn main() {

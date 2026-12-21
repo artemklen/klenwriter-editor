@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual compiled release WASM + public SDK2; literal oracles predate runtime.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Inert data parsing only. Profile admission and live presentation are separate. */
 import { defaultTreeAdapter, parseFragment } from 'parse5';
 import type { DefaultTreeAdapterMap, TreeAdapter } from 'parse5';

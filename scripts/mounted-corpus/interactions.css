@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT OR Apache-2.0 */
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
 /* This host reserves room for the external gutter at the declared desktop viewport. */
 .mounted-interaction { max-width: 640px; margin: 24px auto; padding: 20px; border: 1px solid #83948b; background: white; }
 .mounted-interaction > [data-mounted-corpus-owner] { min-height: 180px; padding: 20px 48px; overflow-wrap: anywhere; }

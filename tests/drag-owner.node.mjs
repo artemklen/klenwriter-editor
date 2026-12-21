@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source expectations: contracts/drag/v1/{api,owner}.md. Finite controlled UI
 // ownership, not native Move/history, real capture/layout, or installed input.
 import test from 'node:test';

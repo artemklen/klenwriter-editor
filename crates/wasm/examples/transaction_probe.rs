@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only module; never installed as a public transaction ABI.
 #[path = "support/transaction_observer.rs"]
 mod transaction_observer;

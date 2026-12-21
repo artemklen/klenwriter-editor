@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // SOURCE03. Actual CompositionOwner with labelled view/native/scheduler doubles.
 // Geometry/default-scan controls below use the actual registered correspondence.
 // These controls do not prove native semantics, trusted input or OS provenance.

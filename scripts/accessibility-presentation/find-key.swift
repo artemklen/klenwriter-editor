@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Accessibility66: only the two closed Chrome Zoom programs and their owned release programs.
 import Foundation
 import AppKit

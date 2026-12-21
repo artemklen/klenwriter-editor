@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual public Session bridge witness; controller/CSP/consumer lanes are separate.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

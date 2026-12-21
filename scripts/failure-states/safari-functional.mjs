@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-only until root reviews this entry and the coherent producer bindings.
 // Does not build/start a server; uses only the already running localhost fixture.
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, SessionContextV2, StampDto } from '@klenwriter/editor-sdk';
 import type { DomRefusal, MountedPopupPresentation, MountedPopupPresentationHandle } from './types.js';
 import { fields } from './ownership.js';

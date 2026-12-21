@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use editor_bridge::{CreatedEndpoint, Distribution, Endpoint, SessionFactory};
 use editor_protocol::v2::{CompiledProfileV2, OpenOptionsV2};
 use editor_protocol::{DiagnosticDto, SdkResponse};

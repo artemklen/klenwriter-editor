@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPEWRITER_ANCHOR, typewriterChord, typewriterLabel, typewriterScroll, typewriterStateLabel } from '../packages/ui/dist/index.js';

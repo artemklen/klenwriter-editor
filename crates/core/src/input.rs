@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Closed, profile-neutral data for one atomic input replacement.
 //! These values are explicit edit descriptions, never authentication tokens.
 

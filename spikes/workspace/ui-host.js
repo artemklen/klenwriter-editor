@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed acceptance host. Profile factories are deliberately outside generic UI.
 import { loadSdkV2, sdkBuildId, createCommand } from '@klenwriter/editor-sdk';
 import { mountEditor } from '@klenwriter/editor-dom';

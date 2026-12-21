@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Finite frozen semantic vectors, actual native public bridge and sealed WASM
 // through the public SDK. This lane makes no browser/OS-input claim.
 import assert from 'node:assert/strict';

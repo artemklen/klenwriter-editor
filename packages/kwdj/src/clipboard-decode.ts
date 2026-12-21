@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Optional TS allowlist adapter: no live DOM, native execution, Markdown parser or admission claim. */
 import {clipboardDiagnosticOrder} from './clipboard-types.js';
 import type {ClipboardCandidateMark as Mark, ClipboardCandidateNode as Node, ClipboardDecodeInput as Input,

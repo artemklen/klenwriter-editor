@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Public native algebra witnesses against pre-execution frozen literals.
 use super::*;
 use editor_core::commands::LocalRef;

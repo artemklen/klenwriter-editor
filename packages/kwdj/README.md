@@ -31,5 +31,10 @@ opening a document. See [KWDJ commands](https://github.com/artemklen/klenwriter-
 
 ## License
 
-MIT OR Apache-2.0. Choose the [MIT license](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE-MIT) or the
-[Apache License 2.0](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE-APACHE). Both files are included in the package.
+The current source uses [MIT + NO CLAUDE (MITNC-1.0)](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE).
+Section 2 excludes Anthropic and other defined parties. Keep the notices and
+exclusion when redistributing the work. The npm manifest declares
+`SEE LICENSE IN LICENSE`. Read the included `LICENSE` and `NOTICE` for details.
+
+Published versions through 1.4.0 retain `MIT OR Apache-2.0` for the project's
+original work.

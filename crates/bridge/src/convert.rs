@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Lossless typed wire conversion, never Debug-string parsing.
 
 use std::collections::BTreeMap;

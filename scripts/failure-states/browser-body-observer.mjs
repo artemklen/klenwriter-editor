@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Observation only: no request replay, response replacement or source-byte fallback.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';

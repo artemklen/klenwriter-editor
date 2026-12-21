@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { expect, test } from '@playwright/test';
 
 const assetId = '41111111-1111-4111-8111-111111111111';

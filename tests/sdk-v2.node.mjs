@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-level controlled glue/controller proof. Actual native/WASM profile
 // conformance is a separate lane; the empty module below contains no editor.
 import test from 'node:test';

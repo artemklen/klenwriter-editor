@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Additive OSR-39 command ABI witnesses over the actual SDK1 and SDK2 bridges.
 use klenwriter_editor_wasm::{sdk, sdk_v2};
 use serde_json::{Value, json};

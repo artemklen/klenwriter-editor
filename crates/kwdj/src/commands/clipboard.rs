@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! ID-free clipboard values and native, bounded range/fragment policies.
 use super::{KwdjIntent, block, inline};
 use crate::{

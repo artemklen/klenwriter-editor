@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Accessibility66 namespace adaptation of the accepted UI42 bootstrap; separate evidence.
 import assert from 'node:assert/strict';
 // Bootstrap only. These readbacks never authorize a later physical action.

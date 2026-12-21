@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Exact context observation for the same finite compiled-runtime cases in each
 // selected engine. Attached before the page exists; no physical input/capture.
 import assert from 'node:assert/strict';

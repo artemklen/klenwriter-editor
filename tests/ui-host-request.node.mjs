@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled private-owner policy checks. The native controller and DOM below
 // are finite fakes, not Rust/WASM/browser/physical-focus acceptance evidence.
 import test from 'node:test';

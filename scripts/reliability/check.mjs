@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Ordinary correctness/integrity entrypoint. Importing never starts a check.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';

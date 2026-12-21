@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Source-authored generic result controls GR01–16 and additive GR17. This provider has no
 //! KWDJ/CMS rules and is not a native/installed typography acceptance claim.
 use super::*;

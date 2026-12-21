@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import {defineConfig} from '@playwright/test';
 export default defineConfig({testDir:'./tests',testMatch:'**/typography-browser.spec.js',outputDir:'artifacts/typography/browser-results',
   workers:1,retries:0,timeout:30000,reporter:[['list'],['json',{outputFile:'artifacts/typography/browser.json'}]],

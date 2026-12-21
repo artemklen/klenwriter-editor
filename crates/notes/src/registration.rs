@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Trusted initial composition; no existing registry or owner is patched.
 use std::collections::BTreeMap;
 

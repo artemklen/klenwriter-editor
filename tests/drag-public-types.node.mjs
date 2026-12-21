@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored consumers of the public API in contracts/drag/v1/api.md.
 // No private-export additions, native handle fabrication or runtime DOM calls.
 import test from 'node:test';

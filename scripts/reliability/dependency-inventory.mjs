@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Explicit metadata producer only. Importing neither invokes Cargo nor writes files.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

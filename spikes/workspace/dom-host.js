@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Acceptance fixture only. All editing goes through the public mounted facade.
 import { createEditor, loadSdkV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import { mountEditor, defineRendererCatalog } from '@klenwriter/editor-dom';

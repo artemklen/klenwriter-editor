@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Unstable native transaction DTOs, bounded commit journal and typed outcomes.
 //! No SDK/serde contract and no unchecked history restoration authority.
 

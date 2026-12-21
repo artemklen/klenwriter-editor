@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Test-only actual packaged SDK replay of retained fuzz corpus bytes. The
 // parent process owns the external wall-clock watchdog and kills this process
 // on overrun; no in-process race is treated as an interrupt. Authored

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-first native-frame/owner controls. Native/DOM doubles are labelled;
 // the separate sealed-browser lane supplies real renderer correspondence.
 import test from 'node:test';

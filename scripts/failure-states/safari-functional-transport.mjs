@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Bounded ordinary Safari Apple Events pattern from clipboard-installed.
 // No physical input, WebDriver, capture, pre-navigation interception or import.
 import assert from 'node:assert/strict';

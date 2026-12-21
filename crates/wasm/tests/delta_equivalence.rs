@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Actual Session mixed transactions: optimized KWDJ versus the unchanged full
 //! profile hooks. The control deliberately has no incremental proof cache.
 

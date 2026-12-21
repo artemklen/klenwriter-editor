@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Deterministic KWDJ long-leaf (R1) and near-byte-limit (R5) corpus fixtures.
 const pattern = 'Ру En😀e\u0301 ';
 const patternBytes = Buffer.byteLength(pattern);

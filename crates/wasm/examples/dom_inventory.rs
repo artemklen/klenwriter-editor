@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Native-only trusted witnesses for the two explicitly supported DOM bindings.
 //! Candidate IDs come from selected public registrations, then every descriptor
 //! and owner is resolved through the same FrozenRegistry used by SDK2 factories.

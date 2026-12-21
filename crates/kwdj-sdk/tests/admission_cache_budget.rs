@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Existing DOC-026 normative node-count inputs, not an output-derived oracle.
 use editor_bridge::{Distribution, Endpoint};
 use editor_protocol::{SdkReply, SdkResponse};

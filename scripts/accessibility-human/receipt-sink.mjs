@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Data-only, launch-gated localhost sink. Never imports an editor/browser or runs
 // a command. A request cannot choose a path, file name, mode, nonce or limit.
 import {readFile,mkdir,writeFile,rename,lstat} from 'node:fs/promises';

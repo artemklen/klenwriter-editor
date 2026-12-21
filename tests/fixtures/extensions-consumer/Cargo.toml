@@ -3,7 +3,7 @@ name = "editor-extension-external-consumer"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.97.1"
-license = "MIT OR Apache-2.0"
+license-file = "../../../LICENSE"
 publish = false
 description = "External public-API composition fixture for optional compiled profile modules"
 

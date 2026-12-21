@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Private bootstrap read only. Never supplies authority for subsequent input.
 import assert from 'node:assert/strict';
 

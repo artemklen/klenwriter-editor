@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Four finite source-authored keyboard cases; setup is confined to prepare.
 import {actions,caseIds,caseActions} from './protocol.mjs';
 const check=(ok,why)=>{if(!ok)throw Error(why);},host=()=>{check(window.accessibilityHost,'Actual public host');return window.accessibilityHost;};

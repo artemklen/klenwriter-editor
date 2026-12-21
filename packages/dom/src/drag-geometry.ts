@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, Response, SessionContextV2, StampDto } from '@klenwriter/editor-sdk';
 import type { CssRect, DomRefusal, DragBox, DragDestination, DragGeometryRead, DragGeometryRequest, DragNodeHeader } from './types.js';
 import type { DomView, GeometryRow } from './view.js';

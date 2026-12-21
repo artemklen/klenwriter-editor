@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Finite test-only slash observer over the public SDK2 bridge.
 //! Existing ui_native scaffolding plus publication-free text_window calls;
 //! independent frozen slash literals are asserted by a separate Node consumer.

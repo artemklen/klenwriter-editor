@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Controlled source/platform actions; actual packaged mounted SDK2 and sealed WASM.
 import {createEditor,createCommand,loadSdkV2,sdkBuildId} from '@klenwriter/editor-sdk';
 import {mountEditor} from '@klenwriter/editor-dom';

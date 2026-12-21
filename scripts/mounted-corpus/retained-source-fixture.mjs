@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // The inherited source controls read their fixed base through this fixture.
 import {readFileSync as diskRead,lstatSync as diskStat} from 'node:fs';
 import {relative,resolve} from 'node:path';

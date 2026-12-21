@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Addressable admitted storage and sparse, explicitly unadmitted preparation.
 //!
 //! A TreeDraft cannot publish a Session. OSR-34 supplies the validation/commit

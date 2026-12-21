@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // UI42 transport policy only. All run/guard callbacks are local stubs: no helper,
 // osascript, OS, browser, native input, clipboard, permission or network execution.
 // Fixture style follows selection-native-input.node.mjs; expectations below are

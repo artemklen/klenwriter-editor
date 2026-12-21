@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 export const alphaVersion = '0.1.0-alpha.1';
 const roles = ['wasm', 'sdk', 'dom', 'ui', 'kwdj', 'vanilla'];
 const requiredFiles = ['package.json', 'dist/index.js', 'dist/index.d.ts',
-  'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
+  'LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const sri = bytes => 'sha512-' + createHash('sha512').update(bytes).digest('base64');

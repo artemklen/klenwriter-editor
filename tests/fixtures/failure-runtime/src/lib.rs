@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only composition with a real bridge/profile and explicit compiled traps.
 //! Its own identity and fixture-local JS binding never replace production bytes.
 

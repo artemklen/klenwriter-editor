@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto } from '@klenwriter/editor-sdk';
 import type { UiActionContext, UiCloseReason, UiHostAction, UiJson, UiText, UiUnavailable } from './types.js';
 

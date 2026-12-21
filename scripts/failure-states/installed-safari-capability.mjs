@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source/capability disposition, not a browser observation or acceptance result.
 // No Safari/MCP call is performed when this module is imported.
 export const installedSafariCapability={

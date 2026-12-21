@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Explicit profile export receipts and exact saved-content baselines.
 //!
 //! A receipt is minted only by Session after guarded export. Its document is

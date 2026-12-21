@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only actual KWDJ command witnesses. Literal expectations predate implementation.
 //! Snapshot calls below are explicit test checkpoints, counted independently of edits.
 use editor_core::candidate::CandidateRead;

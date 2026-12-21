@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
 import { createEditor, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import { notesD0Renderers } from '@example/notes-extension/dom';

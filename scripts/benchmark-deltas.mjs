@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Explicit descriptive native benchmark; not part of a timing regression gate.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';

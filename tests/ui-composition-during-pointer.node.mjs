@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Seven finite source-authored policy controls; no editor/browser/helper/OS input.
 // Reuse the private controlled AFTER-CLICK fixture, without changing its tests.
 import test from 'node:test';

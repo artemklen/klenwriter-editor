@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Sparse topology proofs. Semantic records and retained history never contain
 //! revision stamps or cached aggregates.
 use super::*;

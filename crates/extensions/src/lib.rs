@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Finite registry recipes over the actual typed profile and command pipeline.
 //! No engine, concrete profile, browser callback, or alternate publisher lives here.
 mod expand;

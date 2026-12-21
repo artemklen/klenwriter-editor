@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
 const ROOT = resolve(import.meta.dirname, '..');
 const EXPECTED_IDS = Array.from({ length: 48 }, (_, index) => `OSR-${26 + index}`);
 const REQUIRED = [
-  'LICENSE-MIT', 'LICENSE-APACHE',
+  'LICENSE', 'NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE',
+  'contracts/kwdj/v1/LICENSE-MIT', 'contracts/kwdj/v1/LICENSE-APACHE',
   ...['master-plan', 'architecture', 'architecture-flows', 'decision-register', 'delivery-map', 'licensing',
     'editing-host-decision', 'extensions-contract', 'unicode-positions', 'cms-inventory',
     'performance-protocol', 'ux-contract'].map(name => `docs/m0/${name}.md`),

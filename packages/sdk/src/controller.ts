@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { loadSdk, loadSdkV2, verifyLoadedSdk, verifyLoadedSdkV2, SdkLoadError } from '@klenwriter/editor-wasm';
 import type { BridgeRequestV2, EventDto, InputCommandRequestV2, QueryInputCommandRequestV2, LazyWasmLoader, LazyWasmLoaderV2, LoadedSdkV1, LoadedSdkV2, OpenOptions, OpenOptionsV2, ProfileDto, RawSdkSessionV1, RawSdkSessionV2, SdkRequest, SdkResponse, SdkResponseV2, SelectionTextRequestV2, TextWindowRequestV2, ClipboardContextRequestV2, SelectionFragmentRequestV2, SessionContextV2, StampDto, StateDto } from '@klenwriter/editor-wasm';
 import { copyInput, DataError, freezeData, HARD_REQUEST_BYTES, ownData, plainFields } from './data.js';

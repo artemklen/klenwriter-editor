@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed installed41 surface; synthetic drivers are deliberately absent.
 import * as host from './composition-host.js';
 const cases=['ordinary-layout','plain-deadkey','marked-deadkey','scene-deadkey','escape-preedit','blur-refocus'];

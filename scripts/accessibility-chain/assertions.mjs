@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-authored assertions, adapted from the immutable66 human observer.
 import assert from 'node:assert/strict';
 export const docs=v=>v.events.filter(e=>e.change.kind==='document');

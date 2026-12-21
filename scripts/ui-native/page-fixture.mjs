@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Acceptance instrumentation around public ui42 fixture methods, not UI code.
 import {actions,caseIds,caseActions,pointerTargets,setupIds} from './protocol.mjs';
 const check=(condition,message)=>{if(!condition)throw Error(message);};

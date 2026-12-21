@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, NodeViewDto, SessionContextV2 } from '@klenwriter/editor-sdk';
 import type { DomDiagnostic, DomPresentation, DomRefusal, RendererCatalog, RendererCatalogDefinition } from './types.js';
 import { domRefusal, isDomRefusal } from './refusal.js';

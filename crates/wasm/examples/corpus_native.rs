@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! JSONL test observer for the versioned corpus; not an installed consumer API.
 use std::io::{self, BufRead};
 #[path = "support/corpus_observer.rs"]

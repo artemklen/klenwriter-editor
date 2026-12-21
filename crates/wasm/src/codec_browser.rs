@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Borrow handles first, admit length, then explicitly copy bounded bytes.
 use crate::codec::{self, Context, Operation, Response};
 use editor_kwdj::{IdentityResolver, IdentityResolverError, IdentityStatus, text_stats};

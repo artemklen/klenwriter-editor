@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { identity } from './package-identity.mjs';
+import { checkCrateLicense, npmLicense, projectLicenseRef } from './release/licenses.mjs';
 
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 const result = spawnSync('cargo', ['metadata', '--no-deps', '--locked', '--format-version=1'], { encoding: 'utf8' });
@@ -9,7 +10,17 @@ assert.equal(result.status, 0, result.stderr);
 const cargo = JSON.parse(result.stdout);
 const root = readJson('package.json');
 assert.equal(identity.productName, 'KlenWriter Editor');
-assert.equal(identity.license, 'MIT OR Apache-2.0');
+assert.equal(identity.license, projectLicenseRef);
+const license = readFileSync('LICENSE');
+assert(license.includes(`SPDX-License-Identifier: ${projectLicenseRef}`));
+const lock = readJson('package-lock.json').packages;
+assert.equal(root.license, npmLicense);
+assert.equal(lock[''].license, npmLicense);
+for (const path of ['examples/notes-extension', 'scripts/angular-build']) {
+  assert.equal(readJson(`${path}/package.json`).license, npmLicense);
+  assert.deepEqual(readFileSync(`${path}/LICENSE`), license);
+}
+assert.equal(readJson('scripts/angular-build/package-lock.json').packages[''].license, npmLicense);
 assert.equal(identity.stage, 'release-candidate');
 assert.equal(identity.publishingGate, 'OSR-71');
 assert.equal(root.version, identity.versions.packageSemver);
@@ -43,7 +54,7 @@ for (const [kind, entries] of Object.entries({ rust: identity.rust, web: identit
       assert(pkg, `Cargo package missing: ${entry.name}`);
       assert.equal(pkg.version, identity.versions.packageSemver);
       assert(pkg.description?.trim(), `Cargo package description missing: ${entry.name}`);
-      assert.equal(pkg.license, identity.license);
+      checkCrateLicense(pkg);
       assert.equal(pkg.repository, identity.repository);
       assert.deepEqual(pkg.publish, [], 'Registry publication needs OSR-71');
       const policy = pkg.metadata['klenwriter-editor'];
@@ -55,15 +66,18 @@ for (const [kind, entries] of Object.entries({ rust: identity.rust, web: identit
       const listing = spawnSync('cargo', ['package', '--list', '--allow-dirty', '--offline', '--locked', '-p', entry.name], { encoding: 'utf8' });
       assert.equal(listing.status, 0, listing.stderr);
       const files = listing.stdout.trim().split('\n');
-      for (const file of ['LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'SOURCE-PROVENANCE.json']) {
+      for (const file of ['LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json']) {
         assert(files.includes(file), `${entry.name}: missing source-package ${file}`);
       }
+      assert(!files.includes('LICENSE-MIT') && !files.includes('LICENSE-APACHE'), entry.name);
       nativeInventory.push({ name: entry.name, files });
     } else {
       const pkg = readJson(`${entry.path}/package.json`);
       assert.equal(pkg.name, entry.name);
       assert.equal(pkg.version, identity.versions.packageSemver);
-      assert.equal(pkg.license, identity.license);
+      assert.equal(pkg.license, npmLicense);
+      assert.equal(lock[entry.path].license, npmLicense);
+      assert(pkg.files.includes('LICENSE'));
       assert.equal(pkg.repository.url.replace(/\.git$/, ''), identity.repository);
       assert.equal(pkg.repository.directory, entry.path);
       assert.equal(pkg.private, true, 'Registry publication needs OSR-71');
@@ -74,9 +88,7 @@ for (const [kind, entries] of Object.entries({ rust: identity.rust, web: identit
       assert.equal(pkg.klenwriterEditor.storedSchemaVersion, id === 'kwdj' ? 1 : undefined);
       assert.equal(pkg.klenwriterEditor.profileId, id === 'kwdj' ? identity.versions.kwdjProfileId : undefined);
     }
-    for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) {
-      assert.deepEqual(readFileSync(`${entry.path}/${file}`), readFileSync(file), `${entry.name}: ${file} drift`);
-    }
+    assert.deepEqual(readFileSync(`${entry.path}/LICENSE`), license, `${entry.name}: LICENSE drift`);
     assert.deepEqual(readFileSync(`${entry.path}/SOURCE-PROVENANCE.json`), readFileSync('provenance/source-files.json'),
       `${entry.name}: stale or missing bundled source provenance`);
     const notice = readFileSync(`${entry.path}/NOTICE`, 'utf8');

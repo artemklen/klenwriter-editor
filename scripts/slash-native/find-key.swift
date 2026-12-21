@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Slash43 CG02: closed Chrome Find programs; no arbitrary application or key input.
 import Foundation
 import AppKit

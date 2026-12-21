@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // SOURCE-FIRST, IN-MEMORY CONTROLS ONLY. Exercise the real Slash input owner.
 // No helper, shell, AppleScript, browser, native input, permissions or product RPC.
 import test from 'node:test';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Additive ABI2 profile commands. The legacy KwdjIntentDto stays closed.
 use serde::{Deserialize, Serialize};
 

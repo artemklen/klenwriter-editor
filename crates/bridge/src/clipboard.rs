@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! ABI2 profile-owned clipboard reads over the original guarded session view.
 use crate::{
     Bridge, BridgeAdapter,

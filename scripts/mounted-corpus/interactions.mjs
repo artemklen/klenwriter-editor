@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed cross-cutting routes. Native bytes are delegated unchanged; no oracle is inferred here.
 import { createEditorUi } from '@klenwriter/editor-ui';
 import { kwdjCommand, kwdjSlashCandidates, kwdjSlashTextBlockTypes } from '@klenwriter/editor-kwdj';

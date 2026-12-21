@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Finite process-local DOM/geometry/host doubles. These assert UI ownership;
 // they are not native Move, browser capture, layout or installed-input evidence.
 import assert from 'node:assert/strict';

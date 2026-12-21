@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Test-only target parity on trusted bounded fixture strings.
 //! This module is excluded from distribution; the actual byte admission ABI is
 //! tested separately through the production kwdj*V1 exports.

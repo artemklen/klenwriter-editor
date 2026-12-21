@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Private supporting profile-gate witnesses. This compiled fixture has no
 //! CommandProvider; live service facts never replace its immutable binding.
 

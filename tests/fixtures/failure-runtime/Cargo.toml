@@ -3,7 +3,7 @@ name = "editor-failure-runtime"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.97.1"
-license = "MIT OR Apache-2.0"
+license-file = "../../../LICENSE"
 publish = false
 description = "Isolated compiled failure fixture; never a production editor artifact"
 

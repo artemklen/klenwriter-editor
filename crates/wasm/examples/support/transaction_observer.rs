@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Trusted bounded fixtures exercise actual Session<KwdjProfile>::dispatch.
 //! Not a distributable transaction ABI, alternate engine, or Undo implementation.
 use editor_core::document::{Attribute, Attributes, Document, Mark, Node, Primitive};

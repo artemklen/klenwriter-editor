@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Actual composition metadata/resource authority, independent of JS fixtures.
 use klenwriter_editor_wasm::{sdk, sdk_v2};
 use serde_json::{Value, json};

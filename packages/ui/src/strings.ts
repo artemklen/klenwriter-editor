@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { UiLocale } from './types.js';
 const copy = {
   toolbar: ['Форматирование текста', 'Text formatting'], add: ['Добавить блок', 'Add block'],

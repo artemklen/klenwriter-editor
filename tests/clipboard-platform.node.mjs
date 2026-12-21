@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Real adapter subprocess boundary against a task-owned Node mock executable ONLY.
 // No Swift helper, Accessibility, NSPasteboard, CG events, browser or OS clipboard access.
 import test from 'node:test';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { test, expect } from '@playwright/test';
 import { frames, moved, openPanels, visibleButton } from './support/ui-panels.mjs';
 

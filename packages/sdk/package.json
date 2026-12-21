@@ -4,7 +4,7 @@
   "private": true,
   "description": "Session lifecycle, commands and document snapshots for KlenWriter Editor",
   "type": "module",
-  "license": "MIT OR Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/artemklen/klenwriter-editor.git",
@@ -12,8 +12,7 @@
   },
   "files": [
     "dist",
-    "LICENSE-MIT",
-    "LICENSE-APACHE",
+    "LICENSE",
     "NOTICE",
     "src",
     "SOURCE-PROVENANCE.json"

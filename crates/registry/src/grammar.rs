@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Bounded Thompson epsilon NFA; no backtracking or powerset construction.
 use crate::{
     Budget, CompilerLimits, Grammar, RegistryDiagnostic, RegistryErrorCode as E, charge, error,

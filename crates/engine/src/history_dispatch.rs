@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Actual replay availability and execution share one publication-free prepare.
 
 use editor_core::history::HistoryProfile;

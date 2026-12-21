@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Schema proof reuse follows only an engine-prepared exact invalidation forest.
 use crate::{
     CompiledGrammar, FrozenRegistry, RegistryDiagnostic, RegistryDigest, RegistryErrorCode as E,

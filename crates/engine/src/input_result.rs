@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Bounded, publication-prepared input correspondence. No retained Session slot,
 //! profile matching, SDK metadata, callback or authentication lives here.
 use crate::events::SessionStamp;

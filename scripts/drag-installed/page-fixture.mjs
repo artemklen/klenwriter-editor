@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import {installDragNativeHost} from '/drag-native-host.js';
 import {boundedJson} from './protocol.mjs';
 const base=new URL('.',import.meta.url);

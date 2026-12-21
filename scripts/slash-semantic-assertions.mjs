@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual observations are checked against pre-candidate literals, not each other
 // as a substitute for expected semantics. Window purity is within each target.
 import assert from 'node:assert/strict';

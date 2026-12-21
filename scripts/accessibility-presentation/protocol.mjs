@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Closed source-authored OSR66 presentation scenes; no arbitrary call/selector/key.
 export {boundedJson} from '../selection-native/protocol.mjs';
 export const limits=Object.freeze({commands:2048,commandBytes:4096,resultBytes:4*1024*1024,trafficBytes:128*1024*1024,logBytes:128*1024*1024,polls:16384,commandMs:15000,runMs:600000,guardAgeMs:1000});

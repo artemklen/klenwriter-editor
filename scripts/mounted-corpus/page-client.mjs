@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Case-bound public mounted observations. Expectations remain in the collector. */
 import { loadSdkV2, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import { mountEditor } from '@klenwriter/editor-dom';

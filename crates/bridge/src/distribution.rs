@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Compiled factory selection. All concrete profile policy stays in modules.
 use crate::convert::diagnostic;
 use crate::{Endpoint, SessionFactory, decode};

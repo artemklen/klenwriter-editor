@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Trusted profile admission at explicit import/export boundaries.
 //!
 //! A profile supplies its semantic validator and codec. This interface does not

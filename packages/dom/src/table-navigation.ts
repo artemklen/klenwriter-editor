@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, PositionDto, SelectionDto } from '@klenwriter/editor-sdk';
 import type { DomView, GeometryRow } from './view.js';
 import type { SelectedTableCell, TableNavigationExit } from './types.js';

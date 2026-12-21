@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Pure borrowed lexical windows. Budgets include lookup and repeated copying
 //! visits; no full-leaf validation, index construction or semantic command runs.
 use crate::{

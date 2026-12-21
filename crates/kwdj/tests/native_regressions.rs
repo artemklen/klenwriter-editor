@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Synthetic source cases; provenance/source-files.json.
 use std::cell::Cell;
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveImageUrl } from '../packages/dom/dist/image-presentation.js';

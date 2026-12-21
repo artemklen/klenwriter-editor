@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Source-first finite range controls: actual CompositionOwner, controlled native,
 // view and scheduler doubles. Not browser range, native-rule or OS input evidence.
 import test from 'node:test';

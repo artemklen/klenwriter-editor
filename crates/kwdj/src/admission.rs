@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Operational admission policy, separate from persisted KWDJ v1 validity.
 
 use editor_core::admission::{PreflightBudget, preflight_json};

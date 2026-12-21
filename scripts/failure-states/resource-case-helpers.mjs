@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Finite acceptance observations. This module does not build or launch a process.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

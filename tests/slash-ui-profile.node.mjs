@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Pure presentation parser boundaries; no mounted editor, DOM, native command or input proof.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Pure finite observation classifier. It submits nothing and never treats an
 // untrusted terminal as positive native-composition evidence.
 import assert from 'node:assert/strict';

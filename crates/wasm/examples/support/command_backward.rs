@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! OSR-39 literals frozen before the candidate. Shared native/WASM witnesses.
 use editor_core::document::{Attributes, Mark};
 use editor_core::positions::{Affinity, Position, Selection, Utf16Offset};

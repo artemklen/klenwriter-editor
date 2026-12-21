@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Actual Session selection literals on native and compiled WASM. No DOM emulation.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

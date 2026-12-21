@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Store proofs only. Session publication/dirty/read/snapshot witnesses are
 //! separate; these tests do not impersonate that integration or a callback SDK.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Closed finite command declarations; compiled command provenance is separate
 //! from runtime data and never supplies a callback or mutation privilege.
 use crate::{AttributeSchema, CompiledAttributes};

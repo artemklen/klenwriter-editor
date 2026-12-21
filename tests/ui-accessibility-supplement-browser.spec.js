@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Additive source-first OSR66 checks. No installed/human/AT/capture claim.
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';

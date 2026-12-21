@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Deterministic functional boundaries outside the random/scenario hot loops.
 use editor_core::positions::Utf16Offset;
 use editor_core::profile::{AdmissionMode, FrozenProfile};

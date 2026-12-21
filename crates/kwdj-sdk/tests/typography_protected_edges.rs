@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Additive source-first controls; no old oracle/assertion is rewritten here.
 use editor_bridge::{Distribution, DistributionSession, Endpoint};
 use serde_json::{Value, json};

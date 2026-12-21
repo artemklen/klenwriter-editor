@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -10,10 +10,11 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { pinnedNpmCli } from '../vanilla-alpha/pack.mjs';
+import { npmLicense, projectLicenseRef } from './licenses.mjs';
 
 const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 const requiredMembers = ['package.json', 'dist/index.js', 'dist/index.d.ts',
-  'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
+  'LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 const digest = (algorithm, bytes, encoding = 'hex') => createHash(algorithm).update(bytes).digest(encoding);
 
@@ -37,6 +38,8 @@ function exportTargets(exports) {
 function readWebGraph(root, packageMap, lock, semver) {
   const version = packageMap.versions.packageSemver;
   assert.match(version, versionPattern);
+  assert.equal(packageMap.license, projectLicenseRef);
+  const license = readFileSync(join(root, 'LICENSE'));
   assert.equal(lock.lockfileVersion, 3);
   assert.equal(lock.packages[''].version, version, 'Workspace lock version differs from package map');
   const packages = new Map();
@@ -55,6 +58,9 @@ function readWebGraph(root, packageMap, lock, semver) {
     assert.equal(manifest.private, true, name + ' must remain private in the source workspace');
     assert.equal(locked?.name, name, name + ' is missing from workspace lock');
     assert.equal(locked.version, version, name + ' version differs from workspace lock');
+    assert.equal(manifest.license, npmLicense, name + ' must use the bundled license');
+    assert.equal(locked.license, npmLicense, name + ' license differs from workspace lock');
+    assert.deepEqual(readFileSync(join(directory, 'LICENSE')), license, name + ' license drift');
     assert.deepEqual(lock.packages['node_modules/' + name], { resolved: path, link: true });
     for (const field of ['dependencies', 'peerDependencies', 'peerDependenciesMeta']) {
       assert.deepEqual(locked[field] ?? {}, manifest[field] ?? {}, name + ' lock mismatch for ' + field);

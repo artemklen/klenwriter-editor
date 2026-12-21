@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { defineConfig } from '@playwright/test';
 
 const baseURL = 'http://127.0.0.1:4174';

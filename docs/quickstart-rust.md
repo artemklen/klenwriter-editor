@@ -31,7 +31,7 @@ If you already have the verified archive directory, start with `run`. The helper
 The example uses the current session key, document revision and selection epoch for a command. Its caret is a UTF-16 offset into the admitted text leaf. The sample contains plain text, so its host reports media and reference IDs as missing.
 
 ```rust
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use klenwriter_editor_core::positions::{Affinity, Position, Selection, Utf16Offset};
 use klenwriter_editor_core::profile::{AdmissionMode, FrozenProfile};
 use klenwriter_editor_engine::{

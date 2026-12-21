@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { SdkResponse, SdkResponseV2 } from '@klenwriter/editor-wasm';
 import { DataError, freezeData, isU64, ownData } from './data.js';
 

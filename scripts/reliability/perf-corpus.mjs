@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Authored shape generator, not a production codec. Validity is established by
 // actual strict admission; rejection fails capture and never silently shrinks it.
 import { readFileSync } from 'node:fs';

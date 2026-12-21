@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, EventDto, Response, SessionContextV2, StampDto } from '@klenwriter/editor-sdk';
 import type { CssRect, DragDestination, DragGeometrySnapshot, DragNodeHeader, HostFocus, MountedEditor, MountedHostRequest } from '@klenwriter/editor-dom';
 import type { UiDragProfile, UiFailure, UiLocale, UiResult } from './types.js';

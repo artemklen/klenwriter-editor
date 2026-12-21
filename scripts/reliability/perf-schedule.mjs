@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Pure schedule construction/validation. No clock reads, files or capture calls.
 const FORMAT = 'editor-reliability-capture-schedule/1';
 const PHASES = ['timing', 'allocator'];
