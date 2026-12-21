@@ -148,9 +148,21 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
     }return out;
   }
   function flow(children:readonly Html[],depth=1):Node[]{const out:Node[]=[],run:Html[]=[];
-    const flush=():void=>{if(run.some(nonempty)){const content=inline(run,[],depth);if(content.length)out.push(work.node('paragraph',{content}));}run.length=0;};
+    // Inline copy emits bare text. Spaces can be the entire fragment, but
+    // whitespace around block elements is still just HTML indentation.
+    let standalone = depth === 1;
+    const flush = ():void => {
+      const spaces = standalone && run.length > 0 && run.every(n => n.kind === 'text' && /^[ \u00a0\u202f]+$/.test(n.value));
+      if (spaces || run.some(nonempty)) {
+        const content = inline(run, [], depth);
+        if (content.length) out.push(work.node('paragraph', {content}));
+      }
+      run.length = 0;
+    };
     for(const n of children){work.visit(depth);if(n.kind==='comment'||n.kind==='doctype'||ignoredMetadata.has(n))continue;
-      if(n.kind==='element'&&(blocks.has(n.tagName)||wrappers.has(n.tagName))){flush();if(failed)break;
+      if(n.kind==='element'&&(blocks.has(n.tagName)||wrappers.has(n.tagName))){
+        standalone = false;
+        flush();if(failed)break;
         if(wrappers.has(n.tagName))out.push(...flow(n.children,depth+1));else{const block=convert(n,depth);if(block)out.push(block);}
       }else run.push(n);
       if(failed)break;

@@ -93,6 +93,31 @@ test('CDEC18 empty versus invalid scalar strings remain distinct without replaci
   assert.deepEqual(await decodeClipboard(input({plain:'\ud800'})),{status:'refused',diagnostics:['clipboard.invalid_input']});
   assert.deepEqual(await decodeClipboard(input({plain:null,html:''})),{status:'refused',diagnostics:['clipboard.empty_payload']});
 });
+test('OSR-381 standalone HTML spaces are text even when plain is absent or differs', async () => {
+  for (const plain of [null, 'other text']) {
+    for (const spaces of ['\u00a0', '\u202f', ' ', ' \u00a0\u202f ']) {
+      assertCandidate(await decodeClipboard(input({html:spaces, plain})), [p(t(spaces))]);
+    }
+    const html = '<meta charset="utf-8"><!--StartFragment-->&nbsp;&#8239; <!--EndFragment-->';
+    assertCandidate(await decodeClipboard(input({html, plain})), [p(t('\u00a0\u202f '))], ['clipboard.editor_metadata_ignored']);
+  }
+});
+
+test('OSR-381 HTML indentation stays outside the text and independent plain cannot bypass a refusal', async () => {
+  for (const gap of [' ', '\r\n  ', '\n\t']) {
+    const html = gap + '<p>A</p>' + gap + '<p>B</p>' + gap;
+    assertCandidate(await decodeClipboard(input({html})), [p(t('A')), p(t('B'))]);
+  }
+  for (const html of ['', '\n  ', '<!--empty-->']) {
+    assert.deepEqual(await decodeClipboard(input({html, plain:'\u00a0'})),
+      {status:'refused', diagnostics:['clipboard.empty_payload']});
+  }
+  for (const source of [{html:'\u00a0', media:'present'}, {html:'\u00a0<img>'}]) {
+    assert.deepEqual(await decodeClipboard(input({...source, plain:'\u00a0'})),
+      {status:'refused', diagnostics:['clipboard.media_item_forbidden']});
+  }
+});
+
 test('CDEC19 rich conversion owns immutable context policy and strings across the parser import yield',async()=>{
   const value=input({html:'<p><a href="/safe">kept</a></p>',plain:'original'}),promise=decodeClipboard(value);
   value.source_profile.profile_id='foreign';value.mode='poetry';value.url_policy.allow_origin_relative=false;value.html.text='<img src="https://foreign.test/">';

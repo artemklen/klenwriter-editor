@@ -74,6 +74,49 @@ test('CB02 rich copy over the selected range preserves marks, link, hard break a
   expect(response(await call(page,'history',id,'undo')).status).toBe('ok');expect(canonical(await checkpoint(page,id,'rich Undo'))).toEqual(richSource);
 });
 
+for (const version of ['1.0.0', '1.1.0']) {
+  for (const [name, selected, strong] of [
+    ['U+00A0', '\u00a0'], ['U+202F', '\u202f'], ['U+0020', ' '], ['ordinary text', 'ся'], ['bold U+00A0', '\u00a0', true],
+  ]) test(`OSR-381 KWDJ ${version} copies ${name} between letters and undoes each paste once`, async ({page}) => {
+    const profile = version === '1.1.0' ? {captionRegistry:readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8')} : {};
+    const source = doc([p('и' + selected + 'текст')]);
+    if (strong) source.content[0].content[0].marks = [{type:'strong'}];
+    const {id:from} = await call(page, 'mount', {...profile, source});
+    const path = strong ? [0,0,0,0] : [0,0,0];
+    await call(page, 'select', from,
+      {anchor:text([0,0], 1), focus:text([0,0], 1 + selected.length)},
+      {anchor:dom(path, 1), focus:dom(path, 1 + selected.length)});
+    expect(await call(page, 'copy', from)).toMatchObject({status:'copied', clipboard:'confirmed'});
+    const copied = await checkpoint(page, from, 'confirmed writer output');
+    const payload = copied.writes.at(-1).payload;
+    expect(payload.text).toBe(selected);
+    expect(payload.html).toContain(selected);
+
+    for (const rich of [false, true]) {
+      const {id} = await call(page, 'mount', {...profile, source:doc([p('аб')])});
+      const caret = text([0,0], 1), point = dom([0,0,0], 1);
+      await call(page, 'select', id, {anchor:caret, focus:caret}, {anchor:point, focus:point});
+      const before = await checkpoint(page, id, 'caret between letters');
+      const formats = {'text/plain':payload.text, ...(rich ? {'text/html':payload.html} : {})};
+      const pasted = await call(page, 'paste', id, formats);
+      expect(pasted).toMatchObject({status:'inserted', diagnostics:[]});
+      expect(await call(page, 'takeRecovery', id)).toBeNull();
+      const after = await checkpoint(page, id, rich ? 'paste both formats' : 'paste plain only');
+      const paragraph = strong && rich ? {type:'paragraph', content:[
+        {type:'text', text:'а'}, {type:'text', text:selected, marks:[{type:'strong'}]}, {type:'text', text:'б'},
+      ]} : p('а' + selected + 'б');
+      expect(canonical(after)).toEqual(doc([paragraph]));
+      expect(after.state.history.undo_entries).toBe('1');
+      expect(published(after).length - published(before).length).toBe(1);
+      expect(response(await call(page, 'history', id, 'undo')).status).toBe('ok');
+      const undone = await checkpoint(page, id, 'one Undo restores text and caret');
+      expect(undone.canonical).toBe(before.canonical);
+      expect(undone.state.selection).toEqual(before.state.selection);
+      expect(undone.state.history.undo_entries).toBe('0');
+    }
+  });
+}
+
 test('a selected scene break survives a confirmed rich copy and paste', async ({ page }) => {
   const original = doc([p('До сцены'), { type: 'scene_break' }, p('После сцены')]);
   const { id: from } = await call(page, 'mount', { source: original });

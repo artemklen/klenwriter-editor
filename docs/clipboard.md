@@ -34,6 +34,11 @@ Declared files/media prevent text fallback. The reserved internal MIME
 `application/vnd.klenwriter.editor.fragment+json` receives explicit refusal;
 it does not change profiles or authorize a structured payload.
 
+Copy writes an unformatted inline selection of spaces as bare HTML text.
+Paste preserves ordinary spaces (U+0020),
+non-breaking spaces (U+00A0) and narrow non-breaking spaces (U+202F) in
+such a fragment. The decoder still ignores indentation between HTML blocks.
+
 Plain prose preserves punctuation literally, maps single newlines to hard breaks
 and blank runs to paragraph boundaries. Plain poetry uses native verse context.
 The mounted KWDJ codec inserts one plain line inline within a verse line,
