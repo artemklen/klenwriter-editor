@@ -3302,3 +3302,36 @@ test('OSR-350: multiline paste at offset zero keeps the first pasted block befor
     });
   }
 });
+
+test('OSR-402 both SDKs reject positional arrays for insert_block and its target without mutation', async () => {
+  const input = osr183Doc([document('A').content[0], document('B').content[0]]);
+  const verify = (editor, extended) => {
+    osr185Select(editor, osr185Gap(state(editor).root, 1));
+    const before = state(editor);
+    const insert = target => ({ kind: 'insert_block', target });
+    const targets = [['heading', 1], ['scene_break'], ['paragraph']];
+    if (extended) targets.push(['warning', 'general'], ['disclosure'], ['spoiler'], ['table', ['A', 'B']]);
+    for (const payload of [...targets.map(insert), ['insert_block', { kind: 'paragraph' }]]) {
+      const command = { id: osr183Insert, payload_json: JSON.stringify(payload) };
+      for (const response of [
+        editor.query({ kind: 'query_command', stamp: editor.capture(), command }),
+        osr183Wire(editor, command),
+      ]) {
+        const error = refused(response);
+        assert.equal(error.code, 'sdk.invalid_dto');
+        assert.equal(error.may_have_committed, false);
+      }
+      assert.deepEqual(state(editor), before);
+      assert.equal(canonical(editor), input);
+    }
+    const valid = kwdjCommand(insert(extended
+      ? { kind: 'table', headers: ['[one]', 'two'] }
+      : { kind: 'heading', level: 1 }));
+    assert.equal(accepted(editor.query({ kind: 'query_command', stamp: editor.capture(), command: valid })).available, true);
+    assert.equal(accepted(osr183Wire(editor, valid)).effect, 'changed');
+    osr183History(editor, 'undo', input);
+  };
+  const legacy = await open(input);
+  try { verify(legacy.editor, false); } finally { legacy.close(); }
+  await withLiteraryCommandSession(input, editor => verify(editor, true));
+});
