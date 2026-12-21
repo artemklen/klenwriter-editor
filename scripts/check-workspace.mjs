@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { checkWorkspaceMap } from './workspace-map.mjs';
 import { identity } from './package-identity.mjs';
 import { checkCrateLicense, projectLicenseRef } from './release/licenses.mjs';
 import { clipboardParserManifestPath, verifyClipboardParserBuild } from './build-clipboard-parser.mjs';
@@ -95,6 +96,7 @@ for (const [name, allowed] of Object.entries(packageGraph)) {
   assert.deepEqual(manifest.peerDependencies ?? {}, name === 'angular' ? { '@angular/core': identity.versions.angularPeer } : {},
     `${name}: unexpected peer dependency`);
 }
+checkWorkspaceMap();
 const clipboardParser = verifyClipboardParserBuild();
 for (const [path, pkg] of Object.entries(lock.packages)) {
   assert(!pkg.resolved || pkg.link || pkg.resolved.startsWith('https://registry.npmjs.org/'), `Nonpublic npm source ${path}`);

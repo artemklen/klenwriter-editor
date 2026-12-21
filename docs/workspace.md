@@ -1,4 +1,117 @@
-# Workspace M1 / OSR-28–29
+# Choose a browser editor
+
+Start with the document types your application stores. An application that
+accepts a mix of prose, verse and tables can use the same DOM entry point for
+all three. The Angular directive exposes that DOM editor to a component.
+
+| Document | Plain JavaScript | Angular | KWDJ registry |
+| --- | --- | --- | --- |
+| Simple paragraph | Vanilla `mount` or DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
+| Verse with verse lines | DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
+| Table without a caption | DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
+| Table with a caption | DOM `mountEditor` | `[kwEditor]` | 1.1.0 |
+
+The registry column gives the minimum profile for each example. Keep the
+profile already selected for an existing document. The npm package version,
+KWDJ profile and stored document schema have separate [version numbers](identity.md).
+
+## Packages to import
+
+- **Vanilla** — use `mount` from `@klenwriter/editor` with the KWDJ renderers
+  and SDK below. Check the [admitted nodes](../packages/vanilla/README.md#alpha-node-types).
+  A verse or table returns `dom.renderer_missing` even with the KWDJ catalog.
+  Destroy the refused host, keep the original bytes and open them with the DOM adapter.
+  [Vanilla example](quickstart-vanilla.md)
+- **DOM** — import `mountEditor` from `@klenwriter/editor-dom`, the renderer
+  and registry from `@klenwriter/editor-kwdj`, and the loader from
+  `@klenwriter/editor-sdk`. The SDK brings in the [WASM assets](../packages/wasm/README.md).
+- **Angular** — import `KlenwriterEditorDirective` from
+  `@klenwriter/editor-angular`. Pass the same renderer and editor options to
+  `[kwEditor]`. Angular supplies the element and manages the lifecycle.
+  The directive uses the DOM adapter directly. See the
+  [Angular quickstart](quickstart-angular.md) for the compiler and runtime pins.
+- **Toolbar and author tools** — add `@klenwriter/editor-ui` and its
+  stylesheet for [optional controls](ui.md). The application owns the actions
+  and the UI slots. For a headless application, start with the
+  [SDK](../packages/sdk/README.md).
+
+## Open a table with a caption
+
+This example expects a bundler that can load JSON and CSS, a connected
+element with the `editor-surface` class, and KWDJ bytes as a `Uint8Array`.
+It uses an empty set of media and reference identities. Supply your
+application's identities if the document uses them.
+
+```js
+import { mountEditor } from '@klenwriter/editor-dom';
+import '@klenwriter/editor-dom/style.css';
+import { createKwdjRenderers } from '@klenwriter/editor-kwdj/dom';
+import registry from '@klenwriter/editor-kwdj/registry-1.1.json';
+import { loadSdkV2, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
+
+export async function openDocument(element, input) {
+  const renderers = createKwdjRenderers({ profileVersion: '1.1.0' });
+  const mounted = mountEditor({
+    element,
+    renderers,
+    editor: {
+      input,
+      loader: () => loadSdkV2(),
+      options: {
+        abi: sdkAbiV2, build_id: sdkBuildId,
+        profile: renderers.definition.binding.profile,
+        registry_json: JSON.stringify(registry),
+        admission: 'validate', access: 'editable',
+        profile_options_json: JSON.stringify({
+          identities: { media: [], references: [] }, limits: null,
+        }),
+      },
+    },
+  });
+  const result = await mounted.ready;
+  if (result.status !== 'ready') {
+    mounted.destroy();
+    throw new Error('Cannot open document', { cause: result });
+  }
+  return mounted;
+}
+```
+
+Call `mounted.destroy()` when closing the editor. For KWDJ 1.0.0, change
+both the renderer option to `profileVersion: '1.0.0'` and the registry import
+to `@klenwriter/editor-kwdj/registry.json`.
+
+## Direct dependencies
+
+<!-- npm-map:start -->
+
+All `@klenwriter/` packages and their internal dependencies in this checkout use `1.4.0`.
+
+| Package | Direct runtime dependencies | Peer |
+| --- | --- | --- |
+| [`@klenwriter/editor-wasm`](../packages/wasm/README.md) | — | — |
+| [`@klenwriter/editor-sdk`](../packages/sdk/README.md) | `@klenwriter/editor-wasm` | — |
+| [`@klenwriter/editor-dom`](../packages/dom/README.md) | `@klenwriter/editor-sdk` | — |
+| [`@klenwriter/editor`](../packages/vanilla/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-ui` | — |
+| [`@klenwriter/editor-angular`](../packages/angular/README.md) | `@klenwriter/editor-dom` | `@angular/core@22.3.0` |
+| [`@klenwriter/editor-kwdj`](../packages/kwdj/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-sdk`, `parse5@8.0.1` | — |
+| [`@klenwriter/editor-ui`](../packages/ui/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-sdk` | — |
+
+<!-- npm-map:end -->
+
+The table comes from the seven package manifests and [package map](../package-map.json).
+Run `node scripts/workspace-map.mjs --write` after changing the versions or
+dependencies. `npm run check:workspace` checks the result.
+
+---
+
+## Historical snapshot of M1 (0.0.0)
+
+The original workspace notes below describe the bootstrap stage. The package
+choices, dependency graph and CI instructions in this archive are historical.
+Use the guide above and the current [contribution instructions](../CONTRIBUTING.md).
+
+### Workspace M1 / OSR-28–29
 
 Статус: автономная build foundation и извлечённые native semantics ([границы](extraction.md)).
 [OSR-33 session foundation](session-foundation.md) добавляет Rust admission/lifecycle,
@@ -27,7 +140,7 @@ Angular runtime/peer пока не добавлен: binding implementation и v
 `contracts/kwdj/v1` — принятая в OSR-30 единственная corpus authority; CMS использует
 проверенную generated copy с точным source pin.
 
-## Зависимости
+#### Зависимости
 
 Exact direct versions находятся в `Cargo.toml`/`package.json`, transitive versions
 и integrity — в `Cargo.lock`/`package-lock.json`. `npm run check:workspace` генерирует
@@ -51,7 +164,7 @@ native dependency closure и фиксирует фактические raw/gzip/
 Выбранная схема workspace опирается на [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html),
 web glue — на [wasm-bindgen deployment](https://wasm-bindgen.github.io/wasm-bindgen/reference/deployment.html).
 
-## Чеки и доставка
+#### Чеки и доставка
 
 Команды чистой сборки и interpretation evidence — [CONTRIBUTING](../CONTRIBUTING.md).
 CI использует pinned Node/Rust/CLI, запускает весь bootstrap и M0 regression suite,

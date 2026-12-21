@@ -10,6 +10,21 @@ for vanilla and Angular applications. Start with the
 [compatibility matrix](docs/support.md) for browser targets, known behavior and
 local document handling.
 
+## Choose by document type
+
+| If your document contains | Start with |
+| --- | --- |
+| Simple paragraphs | [Vanilla `mount`](docs/quickstart-vanilla.md) or the DOM adapter |
+| Verse or a table without a caption | [DOM `mountEditor` with KWDJ](docs/workspace.md) |
+| A table with a caption | [DOM with the KWDJ 1.1.0 renderer and registry](docs/workspace.md#open-a-table-with-a-caption) |
+
+In Angular, use the [`kwEditor` directive](docs/quickstart-angular.md) with the
+same DOM profile. Vanilla has a [smaller set of nodes](packages/vanilla/README.md#alpha-node-types).
+See the [package guide](docs/workspace.md) for public imports, the optional
+toolbar and the versioned dependency table.
+
+## Project and releases
+
 GitHub is the canonical repository. No GitLab mirror is configured or planned.
 
 This branch uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) for
@@ -71,7 +86,7 @@ in the host configuration. The settings stay outside the KWDJ document.
 - [Vanilla quickstart](docs/quickstart-vanilla.md)
 - [Native Rust quickstart](docs/quickstart-rust.md)
 - [Zoneless Angular quickstart](docs/quickstart-angular.md)
-- [Standalone playground](examples/vanilla-alpha/README.md)
+- [Historical standalone playground (0.1.0-alpha.1)](examples/vanilla-alpha/README.md)
 - [Extension tutorial](docs/extension-tutorial.md)
 
 ## Support and contributing
