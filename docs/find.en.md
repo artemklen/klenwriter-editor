@@ -28,6 +28,8 @@ Click **Find** or press Ctrl/Cmd+F while focus is in the text or the find bar. T
 
 Navigation wraps in both directions. The editor highlights the current match and scrolls the page or the text area to its line, even when a single paragraph spans several screens.
 
+When the editor cannot highlight every match, the bar shows “Search unavailable” in place of the count and pauses navigation and replacement. The highlights and count return automatically when the displayed text matches the document again.
+
 Press Escape or click **Close find** to remove the highlights, close the bar and return focus to the previous caret position.
 
 ## How matching works

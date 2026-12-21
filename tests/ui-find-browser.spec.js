@@ -151,8 +151,15 @@ test.beforeEach(async ({ page }) => {
         if (opened.status !== 'ready') throw Error(`mount ${JSON.stringify(opened)}`);
         const record = { id, wrapper, element, editor, ui: null, locale: config.locale ?? 'ru' };
         if (config.find !== false) {
+          // A separate rendering lets the fixture vary the displayed text
+          // without corrupting the DOM adapter's own mutation protocol.
+          const editorElement = config.projection ? element.cloneNode(true) : element;
+          if (config.projection) {
+            editorElement.id = id + '-projection';
+            wrapper.append(editorElement);
+          }
           const created = ui.createEditorUi({
-            editor, editorElement: element, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
+            editor, editorElement, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
             find: true,
           });
           if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
@@ -1479,4 +1486,65 @@ test('OSR-382 counts a pending reveal once and cancels it on close', async ({ pa
   expect(counts).toEqual([1, 1, 1, 0]);
   await frames(page);
   expect(await root.locator('#' + id + '-editor').evaluate(editor => editor.scrollTop)).toBe(top);
+});
+
+test('OSR-369 hides stale results during DOM drift and restores the same match without another query', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('кот КОТ')]), 'кот', 'пёс', { projection: true });
+  const root = page.locator('#' + host.id);
+  const projection = page.locator('#' + host.id + '-projection');
+  const find = root.locator('[data-editor-ui-find-input]');
+  const replacement = root.locator('[data-editor-ui-find-replace]');
+  const paint = () => call(page, 'highlight', host.id);
+  const initial = await host.read();
+  await find.press('Enter');
+  const second = async () => {
+    const state = await host.read();
+    expect(state.find).toMatchObject({
+      state: 'matches', countText: '2 of 2', count: '2', index: '2', replaceDisabled: false, replaceAllDisabled: false,
+    });
+    expect(await paint()).toMatchObject({ current: ['КОТ'], others: ['кот'] });
+  };
+  await second();
+  const unavailable = async () => {
+    expect((await host.read()).find).toMatchObject({
+      state: 'unavailable', countText: 'Search unavailable', count: '0', index: '0',
+      replaceDisabled: true, replaceAllDisabled: true,
+    });
+    expect(await paint()).toMatchObject({ current: [], others: [], overlays: [] });
+  };
+
+  // Change only one text node, with no new model revision or input event.
+  await projection.evaluate(element => {
+    const leaf = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+    leaf.data = 'кот пёс';
+  });
+  await unavailable();
+  await find.press('Shift+Enter');
+  await replacement.press('Enter');
+  await unavailable();
+  await projection.evaluate(element => element.replaceChildren('кот КОТ'));
+  await second();
+
+  // Reproduce a failed range lookup when a fresh query arrives during drift.
+  await find.clear();
+  await projection.evaluate(element => element.replaceChildren('пёс'));
+  await find.fill('кот');
+  await unavailable();
+  await projection.evaluate(element => { element.firstChild.data = 'кот КОТ'; });
+  expect((await host.read()).find.countText).toBe('1 of 2');
+  expect(await paint()).toMatchObject({ current: ['кот'], others: ['КОТ'] });
+
+  // Replace can be triggered in the same task, before the mutation callback.
+  await root.evaluate(wrapper => {
+    document.getElementById(wrapper.id + '-projection').replaceChildren('кот');
+    wrapper.querySelector('[data-editor-ui-find-replace-all]').click();
+  });
+  await unavailable();
+  await call(page, 'setLocale', host.id, 'ru');
+  expect((await host.read()).find.countText).toBe('Поиск недоступен');
+  await projection.evaluate(element => element.replaceChildren('кот КОТ'));
+  expect((await host.read()).find.countText).toBe('1 из 2');
+  expect(await paint()).toMatchObject({ current: ['кот'], others: ['КОТ'] });
+  const { canonical, revision, history, selection } = initial;
+  expect(await host.read()).toMatchObject({ canonical, revision, history, selection });
 });
