@@ -17,7 +17,7 @@ test('generated V2 declarations stay separate and narrow controller requests wit
 import type { CreateEditorOptions, OpenOptions, OpenOptionsV2, SessionContextV2, BridgeRequest, StampDto, LoadedSdkV1, LoadedSdkV2, HostMediaPickerRequest, HostServices, KwdjMediaIntentV2 } from ${JSON.stringify(sdk)};
 import { runMountedHostService } from ${JSON.stringify(dom)};
 import type { MountedHostRequests } from ${JSON.stringify(dom)};
-import { kwdjCommand, type KwdjVerseIndentIntentV2, type KwdjTableCaptionIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
+import { kwdjCommand, type KwdjVerseIndentIntentV2, type KwdjTableCaptionIntentV2, type KwdjTableInsertIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
 import { runKwdjLinkDialog, runKwdjMediaPicker } from ${JSON.stringify(kwdjDom)};
 const indent:KwdjVerseIndentIntentV2={kind:'increase_verse_indent'};
 kwdjCommand(indent);
@@ -27,6 +27,15 @@ kwdjCommand({kind:'increase_verse_indent',step:2});
 // @ts-expect-error SDK1 retains its original command union.
 const legacyIndent:KwdjIntentDto=indent;
 void legacyIndent;
+const table:KwdjTableInsertIntentV2={kind:'insert_block',target:{kind:'table',headers:['Key','Value'],caption:'Lookup'}};
+kwdjCommand(table);
+kwdjCommand({kind:'insert_block',target:{kind:'table'}});
+// @ts-expect-error The template always has two columns.
+kwdjCommand({kind:'insert_block',target:{kind:'table',headers:['Only one']}});
+// @ts-expect-error Header contents are plain strings.
+kwdjCommand({kind:'insert_block',target:{kind:'table',headers:['Key',{type:'text',text:'Value'}]}});
+// @ts-expect-error The table command cannot carry an arbitrary clipboard fragment.
+kwdjCommand({kind:'insert_block',target:{kind:'table',fragment_json:'{}'}});
 const caption:KwdjTableCaptionIntentV2={kind:'set_table_caption',node:'table',caption:''};
 kwdjCommand(caption);
 kwdjCommand({...caption,caption:null});

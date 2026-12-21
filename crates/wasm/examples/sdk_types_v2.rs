@@ -39,6 +39,8 @@ fn main() {
         KwdjVerseIndentIntentV2,
         KwdjTableRowIntentV2,
         TableCellAlignV2,
+        TableBlockTargetV2,
+        KwdjTableInsertIntentV2,
         KwdjTableCaptionIntentV2,
         KwdjTableCellAlignIntentV2,
         KwdjTableColumnIntentV2,

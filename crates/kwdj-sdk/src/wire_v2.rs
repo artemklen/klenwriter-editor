@@ -44,7 +44,7 @@ pub enum KwdjMediaPlacementV2 {
     AfterRootBlock { node: String },
 }
 
-fn present_media_value<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+fn present_value<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
@@ -62,21 +62,21 @@ pub enum KwdjMediaIntentV2 {
         accessibility: KwdjMediaAccessibilityV2,
         #[serde(
             default,
-            deserialize_with = "present_media_value",
+            deserialize_with = "present_value",
             skip_serializing_if = "Option::is_none"
         )]
         #[cfg_attr(all(feature = "sdk-types", not(target_arch = "wasm32")), ts(optional))]
         placement: Option<KwdjMediaPlacementV2>,
         #[serde(
             default,
-            deserialize_with = "present_media_value",
+            deserialize_with = "present_value",
             skip_serializing_if = "Option::is_none"
         )]
         #[cfg_attr(all(feature = "sdk-types", not(target_arch = "wasm32")), ts(optional))]
         align: Option<KwdjMediaAlignV2>,
         #[serde(
             default,
-            deserialize_with = "present_media_value",
+            deserialize_with = "present_value",
             skip_serializing_if = "Option::is_none"
         )]
         #[cfg_attr(all(feature = "sdk-types", not(target_arch = "wasm32")), ts(optional))]
@@ -449,6 +449,41 @@ pub enum TableCellAlignV2 {
     Left,
     Center,
     Right,
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TableBlockTargetV2 {
+    Table {
+        #[serde(
+            default,
+            deserialize_with = "present_value",
+            skip_serializing_if = "Option::is_none"
+        )]
+        #[cfg_attr(all(feature = "sdk-types", not(target_arch = "wasm32")), ts(optional))]
+        headers: Option<[String; 2]>,
+        #[serde(
+            default,
+            deserialize_with = "present_value",
+            skip_serializing_if = "Option::is_none"
+        )]
+        #[cfg_attr(all(feature = "sdk-types", not(target_arch = "wasm32")), ts(optional))]
+        caption: Option<String>,
+    },
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjTableInsertIntentV2 {
+    InsertBlock { target: TableBlockTargetV2 },
 }
 
 #[cfg_attr(

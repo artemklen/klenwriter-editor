@@ -67,7 +67,9 @@ function hostDialog(r){
 function profile(r){
   if(r.notes){const title=hostDialog(r);return ()=>({toolbar:[title],insertions:[],blockActions:[],moves:()=>unavailable('fixture.profile_has_no_move'),...(r.drag?{drag:{move:()=>unavailable('fixture.profile_has_no_move')}}:{})});}
   const action=(id,label,intent,kind='command')=>({id,label,kind,command:()=>kwdjCommand(intent)});
-  const insertions=[action('paragraph',text('Абзац','Paragraph'),{kind:'insert_block',target:{kind:'paragraph'}}),action('quote',text('Цитата','Quote'),{kind:'insert_block',target:{kind:'blockquote'}}),action('table',text('Таблица','Table'),{kind:'insert_block',target:{kind:'table'}})];
+  // The 1.0 fixture can insert a table but cannot preserve a caption.
+  const tableTarget = r.tableWithCaption ? {kind:'table', caption:'Results'} : {kind:'table'};
+  const insertions=[action('paragraph',text('Абзац','Paragraph'),{kind:'insert_block',target:{kind:'paragraph'}}),action('quote',text('Цитата','Quote'),{kind:'insert_block',target:{kind:'blockquote'}}),action('table',text('Таблица','Table'),{kind:'insert_block',target:tableTarget})];
   if(r.nativeDisabledAdd)insertions.unshift({id:'unavailable-insertion',label:text('Недоступно','Unavailable insertion'),
     kind:'command',nativeDisabled:true,command:()=>unavailable('fixture.insertion_unavailable')});
   const tableRequest=r.tableRefusal&&{
@@ -174,6 +176,7 @@ export async function mount(config={}){
   for(const [name,node]of Object.entries({toolbar,gutter,entry}))node.id=`${id}-${name}`;
   wrapper.append(toolbar,element,gutter,entry);document.querySelector('#ui-mounts').append(wrapper);
   const r={id,wrapper,element,slots:{toolbar,gutter,entry},ids:new Map(),events:[],failures:[],results:[],focusResults:[],focusPromises:[],requests:new Map(),hostConnections:[],hostOpenCount:0,hostCloseReasons:[],locale:config.locale??'en',notes:selected.job.profile.profile_id==='org.example.notes',faultResponses:[],geometryProbeResults:[],mode:config.mode??'editable',modeResults:[],clipboardResults:[],recoveryResults:[],nativeCalls:[],nativeTraceEnabled:config.nativeTrace===true,nativeTraceBytes:0,nativeTraceOverflow:false,slash:config.slash===true,slashUnavailable:config.slashUnavailable??null,slashFactoryFault:null,slashFaultResults:[],drag:config.drag===true,dragCommands:[],dragFault:null,dragFaultResults:[],nativeDisabledAdd:config.nativeDisabledAdd};records.set(id,r);
+  r.tableWithCaption = config.tableWithCaption === true;
   if(config.tableRefusal){
     assert(['merge-cells','split-cell','move-cell'].includes(config.tableRefusal.name),'Closed table refusal fixture');
     r.tableRefusal=copy(config.tableRefusal);
