@@ -2,6 +2,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import './selection-writing-position.mjs';
 import { createHash } from 'node:crypto';
 const frozen=name=>JSON.parse(readFileSync(`contracts/selection/v1/${name}-oracles.json`,'utf8'));
 const native=frozen('native'), bookmarks=frozen('bookmark'), formatting=frozen('formatting'), unicode=frozen('unicode'), scroll=frozen('scroll'), clipboard=frozen('clipboard');

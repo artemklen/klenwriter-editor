@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, EventDto, InputSubmissionV2, PositionDto, ReadRequest, Response, SelectionDto, SessionContextV2, StampDto, StateDto, Submission } from '@klenwriter/editor-sdk';
 import type { BookmarkCapture, BookmarkRestore, DomRefusal, MountedMutation, MountedMutationV2, MountedSelectionController, SelectionBookmark, SelectionResourceCounts, SelectedTableCell, TableNavigationExit } from './types.js';
+import type { SelectionReadFailure, WritingPositionCapture, WritingPositionKey } from './types.js';
+import { type WritingLocation, writingKey, writingToken, writingDigest, writingLocation, writingPoint, revealWritingPosition } from './writing-position.js';
 import type { DeletionScroll, DomPoint, DomView } from './view.js';
 import { domRefusal, isDomRefusal } from './refusal.js';
 import { fields } from './ownership.js';
@@ -15,7 +17,8 @@ const tableKeys = new Set<string>(['Tab','ArrowLeft','ArrowRight','ArrowUp','Arr
 interface Configuration {
   element(): HTMLElement|null; view(): DomView|null; capture(): DeepReadonly<StampDto>|null;
   context(): DeepReadonly<SessionContextV2>|null; read(request:ReadRequest): Response;
-  submit(request:MountedMutation): Submission|DomRefusal;
+  submit(request:MountedMutation, validate?:()=>DomRefusal|null): Submission|DomRefusal;
+  canonical(stamp:DeepReadonly<StampDto>): Promise<string | DomRefusal | SelectionReadFailure>;
   guard(): DomRefusal|null; busy():boolean; report(failure:DomRefusal):unknown;
   recover(failure:DomRefusal):void;
   invalidated?():void;
@@ -40,10 +43,13 @@ export class SelectionOwner {
   #inputIntentObserver:InputIntentObserver|null=null;
   #knownInvalidation:SubmissionFrame|null=null;
   #focusPermits=new WeakMap<ResultFocusPermit,FocusEntry>();
+  #writingPending = false;
   #tableEntry:TableSlot|undefined;
   #tableObserver:TableNavigationObserver|null=null;
   constructor(readonly configuration:Configuration) {
     this.api=Object.freeze({captureBookmark:()=>this.captureBookmark(),restoreBookmark:(bookmark:SelectionBookmark,options?:{readonly policy?:'exact'|'mapped';readonly focus?:boolean})=>this.restoreBookmark(bookmark,options),releaseBookmark:(bookmark:SelectionBookmark)=>this.releaseBookmark(bookmark),
+      captureWritingPosition:(key:WritingPositionKey)=>this.#captureWritingPosition(key),
+      restoreWritingPosition:(token:unknown,key:WritingPositionKey)=>this.#restoreWritingPosition(token,key),
       observeTableNavigation:(observer:TableNavigationObserver)=>this.#observeTableNavigation(observer),
       tableCell:()=>this.#selectedTableCell()});
   }
@@ -289,6 +295,61 @@ export class SelectionOwner {
     }catch{return this.#failure('dom.presentation_unsupported',entry.publication);}
     finally{this.#rangeWriting--;}
   }
+  async #writingDigest(key: WritingPositionKey, location: WritingLocation, stamp: DeepReadonly<StampDto>) {
+    if (this.#writingPending) return this.#failure('dom.busy');
+    const serial = this.#serial, focus = this.#focusSerial;
+    this.#writingPending = true;
+    try {
+      const canonical = await this.configuration.canonical(stamp);
+      if (typeof canonical !== 'string') return canonical;
+      let digest: string;
+      try { digest = await writingDigest(key,location,canonical); }
+      catch { return this.#refuse('dom.presentation_unsupported'); }
+      // Hashing must never block a real edit. Retire the result when the author moved on.
+      const guard = this.#guard();
+      if (guard) return guard;
+      if (serial !== this.#serial || focus !== this.#focusSerial || !same(stamp,this.configuration.capture())
+        || !same(stamp,this.configuration.view()?.geometryStamp())) return this.#refuse('dom.stale_selection');
+      return digest;
+    } finally { this.#writingPending = false; }
+  }
+  async #captureWritingPosition(input: WritingPositionKey): Promise<WritingPositionCapture> {
+    const key = writingKey(input);
+    const guard = this.#guard();
+    if (guard) return guard;
+    if (!key) return this.#refuse('dom.invalid_options');
+    const state = this.#state();
+    if ('status' in state) return {status:'sdk_failure',response:state};
+    const view = this.configuration.view(), caret = state.selection?.focus;
+    if (!view || state.dirty || !same(state.stamp,view.geometryStamp())) return this.#refuse('dom.stale_selection');
+    if (caret?.kind !== 'text' || !same(caret,state.selection?.anchor)) return this.#refuse('dom.selection_missing');
+    if (this.ownsFocus() && !same(view.readSelection(),state.selection)) return this.#refuse('dom.selection_unsynchronized');
+    const location = writingLocation(view,state.root,caret);
+    if (!location || !writingPoint(view,state.root,location)) return this.#refuse('dom.presentation_unsupported');
+    const digest = await this.#writingDigest(key,location,state.stamp);
+    if (typeof digest !== 'string') return digest;
+    return Object.freeze({status:'captured',token:Object.freeze({...location,digest})});
+  }
+  async #restoreWritingPosition(input: unknown, identity: WritingPositionKey): Promise<BookmarkRestore> {
+    const key = writingKey(identity), token = writingToken(input);
+    const guard = this.#guard();
+    if (guard) return guard;
+    if (!key) return this.#refuse('dom.invalid_options');
+    if (!token) return this.#refuse('dom.invalid_bookmark');
+    const state = this.#state();
+    if ('status' in state) return {status:'sdk_failure',response:state};
+    const context = this.configuration.context(), view = this.configuration.view();
+    if (!context || !view || this.#serial !== 0n || state.dirty || state.stamp.revision !== '0'
+      || !same(state.stamp,view.geometryStamp())) return this.#refuse('dom.stale_selection');
+    const digest = await this.#writingDigest(key,token,state.stamp);
+    if (typeof digest !== 'string') return digest;
+    if (digest !== token.digest || this.#serial !== 0n || this.#guard() || !same(state.stamp,this.configuration.capture())
+      || !same(context,this.configuration.context())) return this.#refuse('dom.stale_selection');
+    const point = writingPoint(view,state.root,token);
+    if (!point) return this.#refuse('dom.invalid_bookmark');
+    if (this.ownsFocus() && !same(view.readSelection(),state.selection)) return this.#refuse('dom.selection_unsynchronized');
+    return this.#restore({anchor:point,focus:point},state.stamp,context,true,null);
+  }
   captureBookmark():BookmarkCapture {
     const guard=this.#guard();if(guard)return guard;
     if(this.#live.size>=64)return this.#refuse('dom.selection_limit');
@@ -309,7 +370,7 @@ export class SelectionOwner {
     try{const values=fields(options);if(Object.keys(values).some(k=>!['policy','focus'].includes(k)) || values.policy!==undefined && values.policy!=='exact' && values.policy!=='mapped' || values.focus!==undefined && typeof values.focus!=='boolean')throw new TypeError();options=values as typeof options;}catch{return this.#refuse('dom.invalid_options');}
     const entry=bookmark && typeof bookmark==='object'?this.#entries.get(bookmark):undefined;
     if(!entry || !this.#live.has(bookmark))return this.#refuse('dom.invalid_bookmark');
-    let state=this.#state();if('status' in state)return {status:'sdk_failure',response:state};
+    const state=this.#state();if('status' in state)return {status:'sdk_failure',response:state};
     const context=this.configuration.context();
     if(entry.serial!==this.#serial || !same(bookmark.context,context) || bookmark.stamp.session!==state.stamp.session || bookmark.stamp.generation!==state.stamp.generation)return this.#refuse('dom.stale_selection');
     if(options.focus && bookmark.selection===null)return this.#refuse('dom.selection_missing');
@@ -325,13 +386,20 @@ export class SelectionOwner {
       }
       selection={anchor:mapped[0],focus:mapped[1]};
     }
+    return this.#restore(selection,state.stamp,context,!!options.focus,bookmark);
+  }
+  #restore(selection:DeepReadonly<SelectionDto>|null, captured:DeepReadonly<StampDto>, context:DeepReadonly<SessionContextV2>|null,
+    focus:boolean, bookmark:SelectionBookmark|null):BookmarkRestore {
     const view=this.configuration.view();if(!view)return this.#refuse('dom.not_ready');
     if(selection)for(const point of [selection.anchor,selection.focus]){const target=view.domPoint(point);if(isDomRefusal(target))return this.#fromView(target);}
-    const captured=state.stamp,serial=this.#serial,focusSerial=this.#focusSerial;
-    state=this.#state();if('status' in state)return {status:'sdk_failure',response:state};
+    const serial=this.#serial,focusSerial=this.#focusSerial;
+    const state=this.#state();if('status' in state)return {status:'sdk_failure',response:state};
     if(this.#guard() || serial!==this.#serial || !same(captured,state.stamp) || !same(context,this.configuration.context()))return this.#refuse('dom.stale_selection');
-    this.releaseBookmark(bookmark);this.invalidate();const dispatchSerial=this.#serial;
-    const result=this.#publish(selection);
+    if (bookmark) this.releaseBookmark(bookmark);
+    this.invalidate();const dispatchSerial=this.#serial;
+    const result=this.#publish(selection,bookmark ? undefined : () =>
+      this.#guard() || dispatchSerial !== this.#serial || focusSerial !== this.#focusSerial || !same(captured,this.configuration.capture())
+        ? this.#failure('dom.stale_selection') : null);
     if(isDomRefusal(result))return result;
     const follow=(response:Response)=>{
       if(response.status!=='ok' || this.#destroyed)return;
@@ -340,18 +408,26 @@ export class SelectionOwner {
       if(this.#destroyed || 'status' in latest || dispatchSerial!==this.#serial || focusSerial!==this.#focusSerial || !same(context,this.configuration.context()) || !same(latest.selection,selection)){
         if(!this.#destroyed)this.configuration.report(this.#failure('dom.stale_selection',publication));return;
       }
-      if(options.focus){const host=this.configuration.element();host?.focus({preventScroll:true});if(dispatchSerial!==this.#serial || focusSerial!==this.#focusSerial || !same(context,this.configuration.context()) || !same(this.configuration.capture(),latest.stamp)){this.configuration.report(this.#failure('dom.stale_selection',publication));return;}}
+      if(focus){const host=this.configuration.element();host?.focus({preventScroll:true});if(dispatchSerial!==this.#serial || focusSerial!==this.#focusSerial || !same(context,this.configuration.context()) || !same(this.configuration.capture(),latest.stamp)){this.configuration.report(this.#failure('dom.stale_selection',publication));return;}}
       if(this.ownsFocus()){
-        this.#rangeWriting++;try{const failure=view.restoreSelection(selection);if(failure)this.configuration.recover({...failure,diagnostic:{...failure.diagnostic,phase:'selection',publication:failure.diagnostic.publication==='unknown'?'unknown':publication}});}finally{this.#rangeWriting--;}
+        this.#rangeWriting++;
+        try {
+          const failure=view.restoreSelection(selection);
+          if(failure)this.configuration.recover({...failure,diagnostic:{...failure.diagnostic,phase:'selection',publication:failure.diagnostic.publication==='unknown'?'unknown':publication}});
+          else if (!bookmark) {
+            try { revealWritingPosition(this.configuration.element()!); }
+            catch { this.configuration.report(this.#failure('dom.selection_geometry_unsupported',publication)); }
+          }
+        } finally {this.#rangeWriting--;}
       }
     };
     if(result.status==='completed')follow(result.response);
     else {this.#restoreTickets++;void result.completion.then(response=>{try{follow(response);}finally{this.#restoreTickets--;}});}
     return result;
   }
-  #publish(selection:DeepReadonly<SelectionDto>|null):Submission|DomRefusal {
+  #publish(selection:DeepReadonly<SelectionDto>|null,validate?:()=>DomRefusal|null):Submission|DomRefusal {
     const stamp=this.configuration.capture();if(!stamp)return this.#refuse('dom.not_ready');
-    this.#publishing++;this.#ownPermit++;try{return this.configuration.submit({kind:'set_selection',stamp:stamp as StampDto,selection:selection as SelectionDto|null});}finally{this.#publishing--;this.#ownPermit=0;}
+    this.#publishing++;this.#ownPermit++;try{return this.configuration.submit({kind:'set_selection',stamp:stamp as StampDto,selection:selection as SelectionDto|null},validate);}finally{this.#publishing--;this.#ownPermit=0;}
   }
   syncFromDom(freshInput=false):DeepReadonly<SelectionDto>|DomRefusal|null {
     if(this.#rangeWriting || this.#guard())return null;

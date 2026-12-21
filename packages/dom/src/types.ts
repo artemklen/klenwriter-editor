@@ -145,6 +145,20 @@ export interface SelectionBookmark {
 export interface SelectionReadFailure { readonly status: 'sdk_failure'; readonly response: Response }
 export type BookmarkCapture = { readonly status: 'captured'; readonly bookmark: SelectionBookmark } | DomRefusal | SelectionReadFailure;
 export type BookmarkRestore = Submission | DomRefusal | SelectionReadFailure;
+/** Identity of the exact saved chapter, supplied independently by the host. */
+export interface WritingPositionKey {
+  readonly chapterId: string;
+  readonly canonicalRevision: string;
+}
+/** Portable JSON. No node IDs, session handles or manuscript text. */
+export interface WritingPositionToken {
+  readonly format: 'writing-position/1';
+  readonly path: readonly number[];
+  readonly offset: number;
+  readonly affinity: 'before' | 'after';
+  readonly digest: string;
+}
+export type WritingPositionCapture = { readonly status: 'captured'; readonly token: WritingPositionToken } | DomRefusal | SelectionReadFailure;
 export type TableNavigationExit = Readonly<{ kind: 'add' } | { kind: 'atom'; node: string }>;
 export interface SelectedTableCell {
   readonly stamp: DeepReadonly<StampDto>;
@@ -156,6 +170,10 @@ export interface SelectedTableCell {
 export interface MountedSelectionController {
   /** Authored row and first effective column of the current native focus cell. */
   tableCell?(): Readonly<SelectedTableCell> | null;
+  /** Capture a collapsed text caret after the host has saved the document. */
+  captureWritingPosition(key: WritingPositionKey): Promise<WritingPositionCapture>;
+  /** Explicitly focus and reveal the saved caret on a fresh, untouched mount. */
+  restoreWritingPosition(token: unknown, key: WritingPositionKey): Promise<BookmarkRestore>;
   captureBookmark(): BookmarkCapture;
   restoreBookmark(bookmark: SelectionBookmark, options?: { readonly policy?: 'exact' | 'mapped'; readonly focus?: boolean }): BookmarkRestore;
   releaseBookmark(bookmark: SelectionBookmark): boolean;

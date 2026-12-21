@@ -11,7 +11,7 @@ test('selection read types: additive SDK2/mounted overloads preserve narrow lega
   try {
     const sdk = resolve('packages/sdk/dist/index.js'), dom = resolve('packages/dom/dist/index.js');
     const source = `import type { EditorController, EditorControllerV2, ReadRequestV2, Response, ResponseV2, StampDto, MutationRequestV2, Submission } from ${JSON.stringify(sdk)};
-import type { MountedEditor, DomRefusal, SelectionBookmark } from ${JSON.stringify(dom)};
+import type { MountedEditor, DomRefusal, SelectionBookmark, WritingPositionToken } from ${JSON.stringify(dom)};
 declare const legacy:EditorController, editor:EditorControllerV2, mounted:MountedEditor, stamp:StampDto;
 declare const anyRead:ReadRequestV2;
 const acceptsLegacy=(value:Response)=>value;
@@ -29,6 +29,16 @@ editor.submit({kind:'selection_text',stamp,max_bytes:0});
 const mutation:MutationRequestV2={kind:'selection_text',stamp,max_bytes:0};
 // @ts-expect-error Even ABI2 read results are never native mutation tickets.
 const fabricated:Submission=pure;
+const chapter = {chapterId:'chapter',canonicalRevision:'rev'};
+const saved = await mounted.selection.captureWritingPosition(chapter);
+if (saved.status === 'captured') {
+ const position:WritingPositionToken = saved.token;
+ await mounted.selection.restoreWritingPosition(position,chapter);
+ // @ts-expect-error A portable position cannot authorize a mount-local bookmark restore.
+ mounted.selection.restoreBookmark(position);
+}
+// @ts-expect-error Host revision identity is required even on a fresh mount.
+await mounted.selection.restoreWritingPosition({}, {chapterId:'chapter'});
 const captured=mounted.selection.captureBookmark();
 if(captured.status==='captured'){
  const b:SelectionBookmark=captured.bookmark;
