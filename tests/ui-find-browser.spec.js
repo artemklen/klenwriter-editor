@@ -567,7 +567,7 @@ test('OSR-333 long document scrolls an offscreen match into view', async ({ page
   expect(status.canonical).toBe(opened.canonical);
 });
 
-test('OSR-333 find crosses bold, stops at a hard break, and shows the case switch', async ({ page }) => {
+test('OSR-333 find crosses bold and a hard break, and shows the case switch', async ({ page }) => {
   const marked = await mount(page, documents.marked, { locale: 'ru' });
   await page.locator(`#${marked.id} [data-editor-ui-find-open]`).click();
   await page.locator(`#${marked.id} [data-editor-ui-find-input]`).fill('клён');
@@ -586,8 +586,11 @@ test('OSR-333 find crosses bold, stops at a hard break, and shows the case switc
   await page.locator(`#${broken.id} [data-editor-ui-find-input]`).fill('клён');
   await frames(page);
   const split = await call(page, 'read', broken.id);
-  expect(split.find.state).toBe('none');
-  expect(split.find.countText).toBe('Ничего не найдено');
+  expect(split.find.count).toBe('1');
+  expect(split.find.countText).toBe('1 из 1');
+  await page.locator(`#${broken.id} [data-editor-ui-find-input]`).fill('кл ён');
+  await frames(page);
+  expect((await call(page, 'read', broken.id)).find.countText).toBe('Ничего не найдено');
   await page.locator(`#${broken.id} [data-editor-ui-find-input]`).fill('кл');
   await frames(page);
   expect((await call(page, 'read', broken.id)).find.count).toBe('1');
@@ -899,8 +902,8 @@ test('OSR-333 a host without find keeps the previous interface and the browser f
   expect(after.history.undo_entries).toBe(before.history.undo_entries);
 });
 
-async function openReplacement(page, source, query, text) {
-  const opened = await mount(page, source, { locale: 'en' });
+async function openReplacement(page, source, query, text, config = {}) {
+  const opened = await mount(page, source, { locale: 'en', ...config });
   const root = page.locator('#' + opened.id);
   await root.locator('[data-editor-ui-find-open]').click();
   await root.locator('[data-editor-ui-find-input]').fill(query);
@@ -1298,4 +1301,101 @@ test('OSR-334 replace whole graphemes across changes in emphasis and undo in one
   ]);
   await call(page, 'history', host.id, 'undo');
   expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+for (const version of ['1.0.0', '1.1.0']) {
+  test(`OSR-365 KWDJ ${version} highlights both lines, replaces the break and undoes once`, async ({ page }) => {
+    const config = version === '1.0.0' ? {} : {
+      captionRegistry: readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8'),
+    };
+    const host = await openReplacement(page, documents.broken, 'клён', 'дуб', config);
+    const before = await host.read();
+    expect(before.find.countText).toBe('1 of 1');
+    const paint = await page.evaluate(id => {
+      const find = document.querySelector('#' + id + ' [data-editor-ui-find]');
+      const [range] = CSS.highlights?.get(find.dataset.highlightCurrent) ?? [];
+      if (range) return {
+        first: [range.startContainer.data, range.startOffset],
+        last: [range.endContainer.data, range.endOffset],
+        breaks: range.cloneContents().querySelectorAll('br').length,
+      };
+      const tops = [...document.querySelectorAll('[data-editor-ui-find-mark=current]')]
+        .map(el => Math.round(el.getBoundingClientRect().top));
+      return { lines: new Set(tops).size };
+    }, host.id);
+    if ('lines' in paint) expect(paint.lines).toBeGreaterThanOrEqual(2);
+    else expect(paint).toEqual({ first: ['кл', 0], last: ['ён', 2], breaks: 1 });
+    await host.one.click();
+    const after = await host.read();
+    expect(after.find.resultText).toBe('Replaced 1');
+    expect(JSON.parse(after.canonical)).toEqual(prose([paragraph('дуб')]));
+    expect(BigInt(after.revision) - BigInt(before.revision)).toBe(1n);
+    expect(after.history.undo_entries).toBe('1');
+    await call(page, 'history', host.id, 'undo');
+    const restored = await host.read();
+    expect(restored.canonical).toBe(host.canonical);
+    expect(restored.selection).toEqual(before.selection);
+    await call(page, 'history', host.id, 'redo');
+    expect((await host.read()).canonical).toBe(after.canonical);
+    const split = await openReplacement(page, prose([paragraph('кл'), paragraph('ён')]), 'клён', '', config);
+    expect((await split.read()).find.count).toBe('0');
+    expect((await split.read()).canonical).toBe(split.canonical);
+  });
+}
+
+test('OSR-365 replace all removes only internal breaks and preserves adjacent formatting', async ({ page }) => {
+  const br = { type: 'hard_break' }, bold = [{ type: 'strong' }];
+  const source = prose([
+    paragraph([text('🌿кл', bold), br, br, text('ён!')]),
+    paragraph([text('клён'), br, text('клён')]),
+  ]);
+  const host = await openReplacement(page, source, 'клён', 'дуб');
+  expect((await host.read()).find.count).toBe('3');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 3');
+  expect(JSON.parse(state.canonical)).toEqual(prose([
+    paragraph([text('🌿дуб', bold), text('!')]),
+    paragraph([text('дуб'), br, text('дуб')]),
+  ]));
+  expect(state.history.undo_entries).toBe('1');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+test('OSR-365 replacing a split word by itself removes the break and keeps its marks', async ({ page }) => {
+  const left = text('кл'), right = text('ён', [{ type: 'strong' }]);
+  const host = await openReplacement(page, prose([paragraph([left, { type: 'hard_break' }, right])]), 'клён', 'клён');
+  await host.all.click();
+  const state = await host.read();
+  expect(state.find.resultText).toBe('Replaced 1');
+  expect(JSON.parse(state.canonical)).toEqual(prose([paragraph([left, right])]));
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+test('OSR-365 a verse line may span a break but a second line and protected text stay intact', async ({ page }) => {
+  const id = '550e8400-e29b-41d4-a716-446655440006';
+  const br = { type: 'hard_break' };
+  const protectedBlock = paragraph([text('кл'), br,
+    text('ён', [{ type: 'reference_link', attrs: { reference_entity_id: id } }])]);
+  const line = (...content) => ({ type: 'verse_line', content });
+  const verse = first => ({ type: 'verse', content: [first, line(text('кл')), line(text('ён'))] });
+  const poetry = content => ({ ...prose(content), profile: 'poetry' });
+  const host = await openReplacement(page, poetry([verse(line(text('кл'), br, text('ён'))), protectedBlock]),
+    'клён', 'дуб', { references: [{ id, status: 'exists' }] });
+  expect((await host.read()).find.count).toBe('2');
+  await host.all.click();
+  const after = await host.read();
+  expect(after.find.resultText).toBe('Replaced 1. Skipped 1');
+  expect(JSON.parse(after.canonical)).toEqual(poetry([verse(line(text('дуб'))), protectedBlock]));
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+test('OSR-365 an actual hard break separates graphemes at a replacement edge', async ({ page }) => {
+  const br = { type: 'hard_break' };
+  const host = await openReplacement(page, prose([paragraph([text('e'), br, text('\u0301a')])]), 'e', 'z');
+  await host.one.click();
+  expect(JSON.parse((await host.read()).canonical)).toEqual(prose([paragraph([text('z'), br, text('\u0301a')])]));
 });

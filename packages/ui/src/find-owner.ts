@@ -9,7 +9,7 @@ import {
   findReplaceLabel, findReplaceOneLabel, findReplacePlaceholder, findSpanProtected, formatFindStatus,
   formatReplaceResult,
 } from './find.js';
-import type { FindMatch, FindSegment, FindSourceNode } from './find.js';
+import type { FindMatch, FindPiece, FindSegment, FindSourceNode } from './find.js';
 
 const BLOCK = new Set([
   'ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
@@ -62,7 +62,8 @@ function domSegments(root: HTMLElement): DomSegment[] {
     const tag = element.tagName;
     // A caption is a table attribute in the model, outside searchable text leaves.
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CAPTION') return;
-    if (tag === 'BR' || tag === 'HR') { flush(); return; }
+    if (tag === 'BR') return; // A DOM range across both text leaves includes the break.
+    if (tag === 'HR') { flush(); return; }
     const block = BLOCK.has(tag);
     if (block) flush();
     for (const child of element.childNodes) walk(child);
@@ -711,43 +712,55 @@ function sameDocument(a: StampDto | null, b: StampDto | null): boolean {
   return !!a && !!b && a.session === b.session && a.generation === b.generation && a.revision === b.revision;
 }
 
-interface LeafEdit { node: string; from: number; to: number; text: string }
+interface LeafEdit { node: string; from: number; to: number; text: string; hard_breaks_before?: number }
+interface TextRun { text: string; boundaries?: Intl.Segments }
+
+function isBoundary(run: TextRun, offset: number, segmenter: Intl.Segmenter): boolean {
+  if (offset === 0 || offset === run.text.length) return true;
+  run.boundaries ??= segmenter.segment(run.text);
+  return run.boundaries.containing(offset)?.index === offset;
+}
 
 /** Coalesce the original non-overlapping hits per text leaf, retaining marks
  * and all intervening text. Only the first span receives the replacement. */
 function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): { edits: LeafEdit[]; changed: number } | null {
   let changed = 0;
   const edits: LeafEdit[] = [];
-  const leaves = new Map<string, string>();
-  for (const segment of segments) for (const piece of segment.pieces) leaves.set(piece.node, piece.text);
+  // Marks can split a grapheme. A real line break always ends the grapheme
+  // run, even though it has zero width in the searchable string.
+  const leaves = new Map<string, { piece: FindPiece; run: TextRun; offset: number }>();
+  for (const segment of segments) {
+    let run: TextRun = { text: '' };
+    for (const piece of segment.pieces) {
+      if (piece.hardBreaksBefore) run = { text: '' };
+      leaves.set(piece.node, { piece, run, offset: run.text.length - piece.from });
+      run.text += piece.text;
+    }
+  }
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  let boundaries: Intl.Segments | undefined;
-  let lastSegment = -1;
   let units = 0;
   for (const match of matches) {
-    const segment = segments[match.segment]!;
-    if (!boundaries || lastSegment !== match.segment) {
-      boundaries = segmenter.segment(segment.text);
-      lastSegment = match.segment;
-    }
-    // Formatting can split a grapheme. Validate each original match in its
-    // full text run before coalescing, including any internal joins.
-    if (boundaries.containing(match.from)?.index !== match.from ||
-        (match.to < segment.text.length && boundaries.containing(match.to)?.index !== match.to)) {
+    const first = match.spans[0]!, last = match.spans.at(-1)!;
+    const left = leaves.get(first.node)!, right = leaves.get(last.node)!;
+    if (!isBoundary(left.run, left.offset + first.from, segmenter) ||
+        !isBoundary(right.run, right.offset + last.to, segmenter)) {
       throw new RangeError('Match splits a grapheme');
     }
-    // Identical hits must keep their original marks across leaf boundaries.
-    if (segment.text.slice(match.from, match.to) === text) continue;
+    // Removing only a break preserves the marks on both sides.
+    const identical = segments[match.segment]!.text.slice(match.from, match.to) === text;
+    if (identical && left.run === right.run) continue;
     changed++;
     for (const [index, span] of match.spans.entries()) {
-      const source = leaves.get(span.node)!;
+      const { piece } = leaves.get(span.node)!;
+      const source = piece.text;
       let edit = edits.at(-1);
       if (!edit || edit.node !== span.node) {
         if (edits.length === MAX_REPLACE_NODES) return null;
         edit = { node: span.node, from: span.from, to: span.from, text: '' };
+        if (index > 0 && piece.hardBreaksBefore) edit.hard_breaks_before = piece.hardBreaksBefore;
         edits.push(edit);
       }
-      const inserted = index === 0 ? text : '';
+      const inserted = identical ? source.slice(span.from, span.to) : index === 0 ? text : '';
       units += span.from - edit.to + inserted.length;
       if (units > 16 * 1024 * 1024) throw new RangeError('Replacement exceeds SDK request budget');
       edit.text += source.slice(edit.to, span.from) + inserted;

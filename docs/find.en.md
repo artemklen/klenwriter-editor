@@ -32,6 +32,6 @@ Press Escape or click **Close find** to remove the highlights, close the bar and
 
 ## How matching works
 
-Find looks for literal, non-overlapping matches. A word can span changes in bold or other formatting. Matches stop at a `hard_break`, an atom or a block boundary. For example, searching for `клён` won’t find `кл` and `ён` on opposite sides of a hard break.
+Find looks for literal, non-overlapping matches. A word can span changes in bold or other formatting. Within one block, Find ignores line breaks (Shift+Enter, `hard_break`) without adding a space. Searching for `клён` highlights both parts when a line break separates `кл` and `ён`. Atoms and block boundaries, including paragraph boundaries, still stop a match.
 
 By default, `клён` also finds `Клён`. Select **Case: ignore** to switch to **Case: match**. The button label and `aria-pressed` both reflect this setting.
