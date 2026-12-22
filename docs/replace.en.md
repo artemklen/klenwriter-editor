@@ -2,7 +2,7 @@
 
 [Русский](replace.md)
 
-Enabling [Find](find.en.md) with `find: true` also enables Replace. If the host omits this option, the editor hides both fields and leaves keyboard shortcuts, the document and undo history unchanged.
+Enabling [Find](find.en.md) with `find: true` or a `UiFindOptions` object also enables Replace. If the host omits this option, the editor hides both fields and leaves keyboard shortcuts, the document and undo history unchanged.
 
 ## Replace one match or all matches
 

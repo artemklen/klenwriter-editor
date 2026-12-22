@@ -2,7 +2,7 @@
 import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import { createCommand } from '@klenwriter/editor-sdk';
 import type { StampDto } from '@klenwriter/editor-sdk';
-import type { UiLocale } from './types.js';
+import type { UiFindOptions, UiLocale } from './types.js';
 import {
   collectFindSegments, findCaseLabel, findCloseLabel, findMatches, findNextLabel, findOpenLabel,
   findPlaceholder, findPreviousLabel, findQueryLabel, findReplaceAllLabel, findReplaceBlockedLabel,
@@ -115,9 +115,25 @@ function revealDelta(range: Range, top: number, height: number): number {
   return Math.max(0, rect.bottom - (top + height - pad));
 }
 
-function reveal(range: Range, host: HTMLElement): void {
+interface VisibleArea { top: number; bottom: number }
+
+function visibleArea(options: UiFindOptions | null, height: number): VisibleArea | null {
+  try {
+    const area = options?.viewport?.();
+    if (area) {
+      const { top, bottom } = area;
+      if (Number.isFinite(top) && Number.isFinite(bottom) && bottom > top && top >= 0 && bottom <= height) {
+        return { top, bottom };
+      }
+    }
+  } catch { /* The host may already have detached its header. */ }
+  return null;
+}
+
+function reveal(range: Range, host: HTMLElement, viewport: VisibleArea | null): void {
   const view = host.ownerDocument.defaultView;
   if (!view) return;
+  const area = viewport ?? { top: 0, bottom: view.innerHeight };
   const target = range.startContainer instanceof view.Element
     ? range.startContainer
     : range.startContainer.parentElement;
@@ -130,10 +146,14 @@ function reveal(range: Range, host: HTMLElement): void {
     const overflow = view.getComputedStyle(node).overflowY;
     if (overflow !== 'auto' && overflow !== 'scroll') continue;
     const top = node.getBoundingClientRect().top + node.clientTop;
-    const delta = revealDelta(range, top, node.clientHeight);
+    const start = Math.max(top, area.top);
+    const end = Math.min(top + node.clientHeight, area.bottom);
+    const delta = viewport && end > start
+      ? revealDelta(range, start, end - start)
+      : revealDelta(range, top, node.clientHeight);
     if (delta) node.scrollBy({ top: delta, behavior: 'instant' });
   }
-  const delta = revealDelta(range, 0, view.innerHeight);
+  const delta = revealDelta(range, area.top, area.bottom - area.top);
   if (delta) view.scrollBy({ top: delta, behavior: 'instant' });
 }
 
@@ -145,6 +165,7 @@ function paintApi(view: Window): PaintApi | null {
 }
 
 export interface FindOwnerOptions {
+  readonly behavior: true | UiFindOptions;
   readonly editor: MountedEditor;
   readonly editorElement: HTMLElement;
   readonly entry: HTMLElement;
@@ -174,6 +195,9 @@ export class FindOwner {
   #replaceAll: HTMLButtonElement;
   #result: HTMLParagraphElement;
   #open = false;
+  #behavior: UiFindOptions | null;
+  #stopWriting: (() => void) | null = null;
+  #deferReveal = false;
   #query = '';
   #caseSensitive = false;
   #stamp: StampDto | null = null;
@@ -198,6 +222,7 @@ export class FindOwner {
   #destroyed = false;
 
   constructor(options: FindOwnerOptions) {
+    this.#behavior = options.behavior === true ? null : options.behavior;
     this.#editor = options.editor;
     this.#editorElement = options.editorElement;
     this.#document = options.editorElement.ownerDocument;
@@ -331,7 +356,7 @@ export class FindOwner {
     });
   }
 
-  listeners(): number { return this.#removals.length + (this.#removeOverlay ? 2 : 0); }
+  listeners(): number { return this.#removals.length + (this.#removeOverlay ? 2 : 0) + (this.#stopWriting ? 2 : 0); }
   animationFrames(): number {
     return Number(this.#revealFrame !== null) + Number(this.#overlayFrame !== null);
   }
@@ -350,6 +375,11 @@ export class FindOwner {
       const stamp = this.#editor.capture();
       if (!stamp) { this.#fail(); return; }
       if (sameDocument(this.#stamp, stamp)) return;
+      if (this.#changedChapter(stamp)) {
+        this.#hide(false);
+        this.#resetChapter();
+        return;
+      }
       const segments = this.#read(stamp);
       if (!segments) { this.#fail(); return; }
       this.#unavailable = false;
@@ -363,8 +393,30 @@ export class FindOwner {
     } catch { this.#fail(); }
   }
 
+  #changedChapter(stamp: StampDto | null): boolean {
+    return !!this.#behavior && !!stamp && !!this.#stamp &&
+      (this.#stamp.session !== stamp.session || this.#stamp.generation !== stamp.generation);
+  }
+
+  #resetChapter(): void {
+    this.#stamp = null;
+    this.#segments = [];
+    this.#matches = [];
+    this.#marks.clear();
+    this.#index = 0;
+    this.#feedback = null;
+    this.#drift = false;
+    this.#query = this.#input.value = '';
+    this.#replacementText = this.#replacement.value = '';
+    this.#renderStatus();
+  }
+
   open(): void {
     if (this.#destroyed) return;
+    if (this.#behavior && this.#changedChapter(this.#editor.capture())) this.#resetChapter();
+    const preserve = !!this.#behavior?.preservePositionOnOpen;
+    this.#deferReveal = preserve;
+    const top = preserve ? this.#editorElement.getBoundingClientRect().top : 0;
     this.#open = true;
     this.#observeEditor();
     this.#bar.hidden = false;
@@ -372,26 +424,66 @@ export class FindOwner {
     this.#root.dataset.open = 'true';
     this.sync();
     this.#paint(true);
-    this.#input.focus();
+    this.#input.focus({ preventScroll: preserve });
     this.#input.select();
+    if (!this.#open || this.#destroyed) return;
+    if (preserve) this.#restoreTop(top);
+    if (this.#behavior?.closeOnInput && !this.#stopWriting) {
+      const resume = (event: Event) => {
+        if (event.type === 'compositionstart' || /^(insert|delete)/.test((event as InputEvent).inputType)) {
+          this.#hide(false);
+        }
+      };
+      this.#editorElement.addEventListener('beforeinput', resume, true);
+      this.#editorElement.addEventListener('compositionstart', resume, true);
+      this.#stopWriting = () => {
+        this.#editorElement.removeEventListener('beforeinput', resume, true);
+        this.#editorElement.removeEventListener('compositionstart', resume, true);
+      };
+    }
   }
 
-  close(): void {
+  // An in-flow bar above the manuscript can change the height of its slot.
+  #restoreTop(top: number): void {
+    const view = this.#document.defaultView!;
+    let delta = this.#editorElement.getBoundingClientRect().top - top;
+    for (let node = this.#editorElement.parentElement; node && delta; node = node.parentElement) {
+      if (node === this.#document.scrollingElement) break;
+      if (!node.contains(this.#root) || node.scrollHeight <= node.clientHeight) continue;
+      const overflow = view.getComputedStyle(node).overflowY;
+      if (overflow !== 'auto' && overflow !== 'scroll') continue;
+      node.scrollBy({ top: delta, behavior: 'instant' });
+      delta = this.#editorElement.getBoundingClientRect().top - top;
+    }
+    if (delta) view.scrollBy({ top: delta, behavior: 'instant' });
+  }
+
+  close(): void { this.#hide(true); }
+
+  #hide(restoreCaret: boolean): void {
     if (this.#destroyed || !this.#open) return;
+    this.#stopWriting?.();
+    this.#stopWriting = null;
     this.#open = false;
+    this.#deferReveal = false;
     this.#observeEditor();
     this.#bar.hidden = true;
     this.#openButton.hidden = false;
     delete this.#root.dataset.open;
     this.#clearPaint();
     this.#previousRanges = [];
-    this.#revealCaret();
-    this.#editorElement.focus({ preventScroll: true });
+    // The browser owns focus and the provisional selection during input.
+    if (restoreCaret) {
+      this.#revealCaret();
+      this.#editorElement.focus({ preventScroll: true });
+    }
   }
 
   destroy(): void {
     if (this.#destroyed) return;
     this.#destroyed = true;
+    this.#stopWriting?.();
+    this.#stopWriting = null;
     this.#clearPaint();
     this.#previousRanges = [];
     const view = this.#document.defaultView;
@@ -466,6 +558,7 @@ export class FindOwner {
   }
 
   #rematch(reset: boolean): void {
+    if (reset) this.#deferReveal = false;
     if (this.#unavailable) { this.#renderStatus(); return; }
     const previous = this.#index;
     this.#matches = findMatches(this.#segments, this.#query, this.#caseSensitive);
@@ -517,6 +610,7 @@ export class FindOwner {
 
   #step(delta: number): void {
     if (this.#drift || !this.#matches.length) return;
+    this.#deferReveal = false;
     this.#index = (this.#index + delta + this.#matches.length) % this.#matches.length;
     this.#paint(true);
   }
@@ -536,7 +630,7 @@ export class FindOwner {
 
   async #history(direction: 'undo' | 'redo'): Promise<void> {
     const stamp = this.#editor.capture();
-    if (!stamp || this.#applying || this.#editBlock()) return;
+    if (!stamp || this.#changedChapter(stamp) || this.#applying || this.#editBlock()) return;
     await settle(this.#editor.submit({ kind: 'history', stamp, direction }));
   }
 
@@ -559,6 +653,7 @@ export class FindOwner {
       this.#renderStatus();
       return;
     }
+    this.#deferReveal = false;
     const current = this.#matches[this.#index]!;
     const chosen = all ? this.#matches : [current];
     const text = this.#replacementText;
@@ -721,7 +816,7 @@ export class FindOwner {
       api.registry.set(this.#currentName, new api.ctor(current));
     }
     const overlay = !api || !this.#sheet;
-    if (!revealMatch) {
+    if (!revealMatch || this.#deferReveal) {
       if (overlay) this.#overlay(others, current);
       return;
     }
@@ -730,7 +825,9 @@ export class FindOwner {
     this.#revealFrame = this.#document.defaultView!.requestAnimationFrame(() => {
       this.#revealFrame = null;
       if (current.collapsed || !this.#editorElement.contains(current.commonAncestorContainer)) return;
-      reveal(current, this.#editorElement);
+      const area = visibleArea(this.#behavior, this.#document.defaultView!.innerHeight);
+      if (this.#destroyed || !this.#open || this.#changedChapter(this.#editor.capture())) return;
+      reveal(current, this.#editorElement, area);
       if (overlay) this.#overlay(others, current);
     });
   }
@@ -814,7 +911,8 @@ export class FindOwner {
     if (!selection || selection.rangeCount < 1) return;
     const range = selection.getRangeAt(0);
     if (!this.#editorElement.contains(range.startContainer)) return;
-    reveal(range, this.#editorElement);
+    const area = visibleArea(this.#behavior, this.#document.defaultView!.innerHeight);
+    if (!this.#destroyed) reveal(range, this.#editorElement, area);
   }
 }
 

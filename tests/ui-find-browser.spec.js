@@ -125,6 +125,22 @@ test.beforeEach(async ({ page }) => {
           element.style.overflow = 'auto';
         }
         wrapper.append(toolbar, element, gutter, entry);
+        let find = true;
+        if (config.chapterShell) {
+          const header = document.createElement('header');
+          const title = document.createElement('div');
+          title.textContent = 'Название книги для проверки';
+          title.style.cssText = 'font:20px/24px monospace;width:40ch';
+          header.style.cssText = 'position:fixed;inset:0 0 auto;background:white;z-index:3';
+          header.append(title, entry);
+          wrapper.prepend(header);
+          if (config.scroll) element.style.height = '640px';
+          find = {
+            viewport: () => ({ top: header.getBoundingClientRect().bottom, bottom: window.innerHeight - 36 }),
+            preservePositionOnOpen: true,
+            closeOnInput: true,
+          };
+        }
         if (config.width) {
           document.body.style.margin = '0';
           wrapper.style.boxSizing = 'border-box';
@@ -160,7 +176,7 @@ test.beforeEach(async ({ page }) => {
           }
           const created = ui.createEditorUi({
             editor, editorElement, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
-            find: true,
+            find,
           });
           if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
           const uiReady = await created.ready;
@@ -419,6 +435,10 @@ test.beforeEach(async ({ page }) => {
           match: contrast(root.style.getPropertyValue('--kw-find-match-ink'), root.style.getPropertyValue('--kw-find-match')),
           current: contrast(root.style.getPropertyValue('--kw-find-current-ink'), root.style.getPropertyValue('--kw-find-current')),
         };
+      },
+      async document(id) {
+        const { editor } = mounts.get(id);
+        return JSON.parse(await canonicalOf(editor));
       },
       resources(id) { return mounts.get(id).ui.resources(); },
       async destroy(id) {
@@ -1764,4 +1784,172 @@ test('OSR-385 reuses live ranges while open and releases them on close and chapt
   await call(page, 'replace', id, prose([paragraph('Вот ОТ')]));
   await frames(page);
   expect(await save()).toEqual({ shared: 0, text: ['от', 'ОТ'] });
+});
+
+const chapterShell = { locale: 'en', chapterShell: true };
+for (const scroll of [false, true]) {
+  test(`OSR-384 chapter shell keeps the author's place until navigation (scroll: ${scroll})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 840 });
+    const source = prose(Array.from({ length: 300 }, (_, index) => paragraph(
+      (index === 30 ? 'needle' : index === 270 ? 'NEEDLE' : 'chapter') + ' word'.repeat(99),
+    )));
+    const { id } = await mount(page, source, { ...chapterShell, scroll });
+    const shell = page.locator('#' + id);
+    const editor = page.locator('#' + id + '-editor');
+    const input = shell.getByRole('searchbox', { name: 'Find in chapter' });
+    const header = shell.locator('header');
+    const title = header.getByText('Название книги для проверки');
+    const line = async word => {
+      await frames(page);
+      const [top, bottom] = await editor.evaluate((element, word) => {
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode()) && !node.data.startsWith(word)) {}
+        const range = document.createRange();
+        range.setStart(node, 0);
+        range.setEnd(node, word.length);
+        const rect = range.getBoundingClientRect();
+        return [rect.top, rect.bottom];
+      }, word);
+      const box = await header.boundingBox();
+      const surface = await editor.boundingBox();
+      expect(top).toBeGreaterThanOrEqual(Math.max(box.y + box.height, surface.y) - 1);
+      expect(bottom).toBeLessThanOrEqual(Math.min(804, surface.y + surface.height) + 1);
+    };
+    const place = () => editor.evaluate(element => [scrollY, element.scrollTop, element.getBoundingClientRect().top]);
+    await editor.focus();
+    await page.keyboard.press('Control+f');
+    await expect(input).toBeFocused();
+    await input.fill('needle');
+    await line('needle');
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeFocused();
+    await editor.evaluate((element, scroll) => {
+      if (scroll) element.scrollTop = element.scrollHeight / 2;
+      else window.scrollTo(0, document.documentElement.scrollHeight / 2);
+    }, scroll);
+    await frames(page);
+    const middle = await place();
+    expect(middle[scroll ? 1 : 0]).toBeGreaterThan(5000);
+    await page.keyboard.press('Control+f');
+    await frames(page);
+    await expect(input).toHaveValue('needle');
+    await expect(input).toBeFocused();
+    expect(await place()).toEqual(middle);
+    await page.keyboard.press('Enter');
+    await line('NEEDLE');
+    expect((await title.boundingBox()).height).toBe(24);
+    await title.evaluate(node => { node.style.width = '16ch'; });
+    expect((await title.boundingBox()).height).toBe(48);
+    await page.keyboard.press('Shift+Enter');
+    await line('needle');
+    await expect(input).toBeFocused();
+    expect(await call(page, 'document', id)).toEqual(source);
+  });
+}
+
+test('OSR-384 writing resumes without losing focus, history, composition or the query', async ({ page, browserName }) => {
+  const { id } = await mount(page, prose([paragraph('cat')]), chapterShell);
+  const shell = page.locator('#' + id);
+  const editor = page.locator('#' + id + '-editor');
+  const input = shell.getByRole('searchbox', { name: 'Find in chapter' });
+  const doc = async () => (await call(page, 'document', id)).content[0].content[0].text;
+  const listeners = async () => (await call(page, 'resources', id)).listeners;
+  const idle = await listeners();
+  const resume = async () => {
+    await editor.focus();
+    await page.keyboard.press('Control+f');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('cat');
+    await editor.focus();
+    await page.keyboard.press('End');
+    await frames(page);
+  };
+  await editor.focus();
+  await page.keyboard.press('Control+f');
+  await input.fill('cat');
+  await page.keyboard.press('Escape');
+  await resume();
+  await page.keyboard.type('s');
+  await expect(input).toBeHidden();
+  await expect(editor).toBeFocused();
+  expect(await listeners()).toBe(idle);
+  await expect.poll(doc).toBe('cats');
+  await page.keyboard.press('Control+z');
+  await expect.poll(doc).toBe('cat');
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(doc).toBe('cats');
+  await expect(editor).toBeFocused();
+  await resume();
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send('Input.imeSetComposition', { text: '猫', selectionStart: 1, selectionEnd: 1 });
+      await cdp.send('Input.insertText', { text: '猫' });
+    } finally { await cdp.detach(); }
+  } else {
+    // Controlled composition in engines without the Chromium input protocol.
+    await editor.evaluate(element => {
+      const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+      const data = '猫';
+      const init = { bubbles: true, inputType: 'insertCompositionText', data, isComposing: true };
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+      element.dispatchEvent(new InputEvent('beforeinput', init));
+      text.appendData(data);
+      document.getSelection().setBaseAndExtent(text, text.length, text, text.length);
+      element.dispatchEvent(new InputEvent('input', init));
+      element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data }));
+    });
+  }
+  await expect(input).toBeHidden();
+  await expect(editor).toBeFocused();
+  await expect.poll(doc).toBe('cats猫');
+  expect(await listeners()).toBe(idle);
+  await resume();
+  await page.keyboard.press('Backspace');
+  await expect(input).toBeHidden();
+  await expect(editor).toBeFocused();
+  await expect.poll(doc).toBe('cats');
+  expect(await listeners()).toBe(idle);
+  await resume();
+  await call(page, 'replace', id, prose([paragraph('new cat')]));
+  await frames(page);
+  await expect(input).toBeHidden();
+  expect(await listeners()).toBe(idle);
+  expect(await doc()).toBe('new cat');
+  await editor.focus();
+  await page.keyboard.press('Control+f');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+});
+
+test('OSR-384 an in-flow sticky header inside a scrollport preserves text on reopen', async ({ page }) => {
+  const source = prose(Array.from({ length: 100 }, (_, i) => paragraph(i ? 'page text' : 'needle')));
+  const { id } = await mount(page, source, chapterShell);
+  const shell = page.locator('#' + id);
+  const editor = page.locator('#' + id + '-editor');
+  const input = shell.getByRole('searchbox', { name: 'Find in chapter' });
+  await shell.evaluate(wrapper => {
+    wrapper.style.cssText = 'height:560px;overflow:auto;overflow-anchor:none';
+    wrapper.querySelector('header').style.position = 'sticky';
+  });
+  await editor.focus();
+  await page.keyboard.press('Control+f');
+  await input.fill('needle');
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+  await shell.evaluate(wrapper => { wrapper.scrollTop = 1800; });
+  await frames(page);
+  const top = () => editor.evaluate(element => element.getBoundingClientRect().top);
+  const before = await top();
+  expect(before).toBeLessThan(-1000);
+  await page.keyboard.press('Control+f');
+  await frames(page);
+  expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await call(page, 'replace', id, prose([paragraph('elsewhere')]));
+  await editor.focus();
+  await page.keyboard.press('Control+f');
+  await expect(input).toHaveValue('');
 });

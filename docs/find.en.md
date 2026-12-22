@@ -39,3 +39,27 @@ Press Escape or click **Close find** to remove the highlights, close the bar and
 Find looks for literal, non-overlapping matches. A word can span changes in bold or other formatting. Within one block, Find ignores line breaks (Shift+Enter, `hard_break`) without adding a space. Searching for `клён` highlights both parts when a line break separates `кл` and `ён`. Atoms and block boundaries, including paragraph boundaries, still stop a match.
 
 By default, `клён` also finds `Клён`. Select **Case: ignore** to switch to **Case: match**. The button label and `aria-pressed` both reflect this setting.
+
+## Find under a sticky header
+
+Pass a `UiFindOptions` object to `find` or to `ui.find` in Vanilla. In this example, the host owns a `header` element containing the chapter title and the `entry` slot.
+
+```ts
+createEditorUi({
+  editor, editorElement, slots, locale, profile,
+  find: {
+    viewport: () => ({
+      top: Math.max(0, header.getBoundingClientRect().bottom),
+      bottom: window.innerHeight,
+    }),
+    preservePositionOnOpen: true,
+    closeOnInput: true,
+  },
+})
+```
+
+On each jump, the editor calls `viewport` to account for changes such as the title wrapping onto two lines. Return the visible top and bottom in CSS pixels from the top of the window. The editor accounts for scroll containers. If the callback returns `null` or invalid bounds or throws, the editor uses the usual window bounds.
+
+With `preservePositionOnOpen`, reopening Find keeps the text in place. Press Enter, edit the query or change case sensitivity to jump to a match. With `closeOnInput`, inserting or deleting text in the chapter or starting an IME composition closes the bar. The editor keeps the query and leaves focus in the text.
+
+All three options are optional. With the object form, a new session or document generation closes Find and clears both the query and replacement. Use `find: true` for the default behavior.
