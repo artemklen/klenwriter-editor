@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-ui",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Optional block controls and writing tools for KlenWriter Editor",
   "type": "module",
@@ -25,8 +25,8 @@
     "./style.css": "./dist/style.css"
   },
   "dependencies": {
-    "@klenwriter/editor-dom": "1.4.0",
-    "@klenwriter/editor-sdk": "1.4.0"
+    "@klenwriter/editor-dom": "1.5.0",
+    "@klenwriter/editor-sdk": "1.5.0"
   },
   "klenwriterEditor": {
     "role": "ui",

@@ -1,5 +1,13 @@
 # Roadmap
 
+## Candidate
+
+The [1.5.0 candidate](../CHANGELOG.md#150) adds chapter search controls,
+a replacement preview and [writing position restoration](selection.md).
+Hosts can create tables and convert paragraphs to verse with the
+[standard commands](command-parity.md). The [Vite example](../examples/vite-quickstart/README.md)
+covers production builds under a subpath.
+
 ## Released
 
 The editor ships as a coordinated set of Rust crates, npm packages and

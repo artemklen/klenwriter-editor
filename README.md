@@ -54,6 +54,11 @@ Use the web packages, native crates, prebuilt WASM and KWDJ corpus from the
 same release. The internal `1.3.1` build was reserved for CMS testing.
 Its changes shipped in `1.4.0`.
 
+This checkout targets the [1.5.0 candidate](CHANGELOG.md#150). To try its
+chapter search, replacement preview and writing position support, use the
+[local build and consumer checks](docs/release-candidate.md) with a matching
+set of archives.
+
 See the [1.4.0 changes](CHANGELOG.md#140) for verse indentation, visible
 table captions and updated replacement behavior.
 

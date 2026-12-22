@@ -1,5 +1,10 @@
 # Compatibility and limitations
 
+## Candidate
+
+This checkout builds `1.5.0`. Use its [local archives](release-candidate.md)
+to test the changes. The installed-browser records below cover earlier builds.
+
 ## KlenWriter Editor 1.4.0
 
 [`1.4.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
