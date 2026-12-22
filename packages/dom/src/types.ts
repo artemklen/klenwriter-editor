@@ -181,9 +181,9 @@ export interface MountedSelectionController {
   /** Authored row and first effective column of the current native focus cell. */
   tableCell?(): Readonly<SelectedTableCell> | null;
   /** Capture a collapsed text caret after the host has saved the document. */
-  captureWritingPosition(key: WritingPositionKey): Promise<WritingPositionCapture>;
+  captureWritingPosition?(key: WritingPositionKey): Promise<WritingPositionCapture>;
   /** Explicitly focus and reveal the saved caret on a fresh, untouched mount. */
-  restoreWritingPosition(token: unknown, key: WritingPositionKey): Promise<BookmarkRestore>;
+  restoreWritingPosition?(token: unknown, key: WritingPositionKey): Promise<BookmarkRestore>;
   captureBookmark(): BookmarkCapture;
   restoreBookmark(bookmark: SelectionBookmark, options?: { readonly policy?: 'exact' | 'mapped'; readonly focus?: boolean }): BookmarkRestore;
   releaseBookmark(bookmark: SelectionBookmark): boolean;

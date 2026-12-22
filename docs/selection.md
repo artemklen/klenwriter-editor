@@ -79,14 +79,19 @@ UTF-16. Счётчик `stamp.revision` начинается заново при
 ключа не подходит.
 
 После [подтверждения сохранения](sdk-v1.md) дождитесь захвата до `destroy()`.
+Штатный DOM-редактор предоставляет оба метода. Для совместимости с контроллерами
+хостов версии 1.4.0 они необязательны в типе `MountedSelectionController`.
+Если метод отсутствует, пропустите сохранение позиции или откройте главу
+обычным способом.
+
 Передайте ключ именно сохранённой ревизии. Захват принимает одну текстовую
 каретку в чистом документе. При несинхронизированном DOM, выделенном диапазоне,
 пустом блоке или несохранённых изменениях редактор откажет.
 
 ```ts
 const key = { chapterId: chapter.id, canonicalRevision: chapter.etag };
-const saved = await mounted.selection.captureWritingPosition(key);
-if (saved.status === 'captured') {
+const saved = await mounted.selection.captureWritingPosition?.(key);
+if (saved?.status === 'captured') {
   await positions.put(userId, chapter.id, JSON.stringify(saved.token));
 }
 ```
@@ -96,12 +101,14 @@ if (saved.status === 'captured') {
 фокус в редактор и прокручивает текст к каретке.
 
 ```ts
-const result = await reopened.selection.restoreWritingPosition(token, {
-  chapterId: current.id, canonicalRevision: current.etag,
-});
-if (result.status === 'completed') consumeNativeResponse(result.response);
-else if (result.status === 'queued') consumeNativeResponse(await result.completion);
-else showFailure(result);
+if (reopened.selection.restoreWritingPosition) {
+  const result = await reopened.selection.restoreWritingPosition(token, {
+    chapterId: current.id, canonicalRevision: current.etag,
+  });
+  if (result.status === 'completed') consumeNativeResponse(result.response);
+  else if (result.status === 'queued') consumeNativeResponse(await result.completion);
+  else showFailure(result);
+}
 ```
 
 Токен `writing-position/1` хранит путь по индексам дочерних узлов модели,
