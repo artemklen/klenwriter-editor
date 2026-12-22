@@ -209,6 +209,7 @@ export class FindOwner {
   #previousRanges: Range[] = [];
   #marks = new Map<string, readonly string[]>();
   #index = 0;
+  #skipStart: number | null = null;
   #unavailable = false;
   #drift = false;
   #observer: MutationObserver;
@@ -331,6 +332,7 @@ export class FindOwner {
     this.#listen(this.#replaceAll, 'pointerenter', preview);
     this.#listen(this.#replacement, 'input', () => {
       this.#replacementText = this.#replacement.value;
+      this.#skipStart = null;
       this.#feedback = null;
       this.#bulk = null;
       preview();
@@ -340,7 +342,7 @@ export class FindOwner {
       if (key.key !== 'Enter' || key.shiftKey || key.altKey || key.ctrlKey || key.metaKey || key.isComposing) return;
       key.preventDefault();
       key.stopPropagation();
-      void this.#applyReplace(false);
+      if (!key.repeat) void this.#applyReplace(false);
     });
     for (const control of [this.#replaceOne, this.#replaceAll]) {
       const all = control === this.#replaceAll;
@@ -356,7 +358,7 @@ export class FindOwner {
       this.#listen(control, 'keydown', event => {
         const key = event as KeyboardEvent;
         // Browsers synthesize a new click on every Enter keydown.
-        if (all && key.key === 'Enter' && key.repeat) key.preventDefault();
+        if (key.key === 'Enter' && key.repeat) key.preventDefault();
         else if (!key.repeat && (key.key === ' ' || key.key === 'Enter')) press(true);
       });
       this.#listen(control, 'click', event => {
@@ -502,6 +504,7 @@ export class FindOwner {
     this.#open = false;
     this.#deferReveal = false;
     this.#previewActive = false;
+    this.#skipStart = null;
     this.#bulk = null;
     this.#observeEditor();
     this.#bar.hidden = true;
@@ -595,6 +598,7 @@ export class FindOwner {
   }
 
   #rematch(reset: boolean): void {
+    this.#skipStart = null;
     this.#bulk = null;
     if (reset) this.#deferReveal = false;
     if (this.#unavailable) { this.#renderStatus(); return; }
@@ -652,8 +656,9 @@ export class FindOwner {
     this.#root.dataset.replace = block ?? (enabled ? 'ready' : 'idle');
   }
 
-  #step(delta: number): void {
+  #step(delta: number, skipStart: number | null = null): void {
     if (this.#drift || !this.#matches.length) return;
+    this.#skipStart = skipStart;
     this.#deferReveal = false;
     this.#index = (this.#index + delta + this.#matches.length) % this.#matches.length;
     this.#paint(true);
@@ -685,6 +690,7 @@ export class FindOwner {
   #plan(matches: readonly FindMatch[], check: boolean): ReplacementPlan {
     const editable = matches.filter(match => match.spans.length && !this.#protected(match));
     const skipped = matches.length - editable.length;
+    if (!editable.length) return { skipped, changed: 0, unchanged: 0, nodes: 0, command: null, failure: null };
     try {
       const { edits, changed, nodes } = replacementEdits(this.#segments, editable, this.#replacementText);
       const counts = { changed, nodes, skipped, unchanged: editable.length - changed };
@@ -733,9 +739,14 @@ export class FindOwner {
     const { skipped, changed, command } = plan;
     if (skipped === (all ? this.#matches.length : 1)) {
       this.#feedback = { replaced: 0, skipped };
-      this.#renderStatus();
+      // Move one hit per explicit request. Returning to the starting hit
+      // means every hit was protected. Manual navigation starts a new pass.
+      if (!all) this.#replacement.focus({ preventScroll: true });
+      if (!all && this.#skipStart !== this.#index) this.#step(1, this.#skipStart ?? this.#index);
+      else this.#renderStatus();
       return;
     }
+    this.#skipStart = null;
     // Text order is stable across leaf normalization, even when deleting the
     // only text in a paragraph removes its entire searchable segment.
     const resume = all ? 0 : this.#segments.slice(0, current.segment)
@@ -793,7 +804,9 @@ export class FindOwner {
       this.close();
       return;
     }
-    if (event.key === 'F3' || (event.key === 'Enter' && event.target === this.#input)) {
+    const navigate = event.key === 'Enter' && (event.target === this.#input
+      || (event.target === this.#replacement && event.shiftKey));
+    if (event.key === 'F3' || navigate) {
       event.preventDefault();
       this.#step(event.shiftKey ? -1 : 1);
     }

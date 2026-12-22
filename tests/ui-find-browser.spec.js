@@ -2092,3 +2092,104 @@ test('OSR-391 Enter auto-repeat cannot confirm a new preview', async ({ page }) 
   expect(leaves(twice.canonical)[0].text).toBe('aaaa');
   expect(twice.history.undo_entries).toBe('2');
 });
+
+for (const profile of ['1.0.0', '1.1.0']) {
+  const entity = '550e8400-e29b-41d4-a716-446655440006';
+  const linked = value => text(value, [{ type: 'reference_link', attrs: { reference_entity_id: entity } }]);
+  const options = () => ({
+    locale: 'ru', references: [{ id: entity, status: 'exists' }],
+    captionRegistry: profile === '1.1.0' ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : undefined,
+  });
+  const field = (page, host) => page.locator('#' + host.id + ' [data-editor-ui-find-replace]');
+
+  test(`OSR-392 KWDJ ${profile} skips a link once and only the next Enter edits`, async ({ page }) => {
+    const source = prose([paragraph([linked('кот'), text(' кот')])]);
+    const host = await openReplacement(page, source, 'кот', 'пёс', options());
+    const before = await host.read();
+    const replacement = field(page, host);
+    await expect(replacement).toBeFocused();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    const skipped = await host.read();
+    expect(skipped.find.countText).toBe('2 из 2');
+    expect(skipped.find.resultText).toBe('Пропущено 1');
+    expect(skipped.canonical).toBe(before.canonical);
+    expect(skipped.history).toEqual(before.history);
+    expect(skipped.selection).toEqual(before.selection);
+    expect(skipped.revision).toBe(before.revision);
+    await expect(replacement).toBeFocused();
+    for (const [key, position] of [['Shift+Enter', '1'], ['F3', '2'], ['Shift+F3', '1'], ['Enter', '2']]) {
+      await page.keyboard.press(key);
+      const next = await host.read();
+      expect(next.find.index).toBe(position);
+      expect(next.revision).toBe(before.revision);
+      await expect(replacement).toBeFocused();
+    }
+    await page.keyboard.press('Enter');
+    const after = await host.read();
+    expect(JSON.parse(after.canonical)).toEqual(prose([paragraph([linked('кот'), text(' пёс')])]));
+    expect(after.find.resultText).toBe('Заменено 1');
+    expect(after.find.countText).toBe('1 из 1');
+    expect(after.history.undo_entries).toBe('1');
+    await page.keyboard.press('Enter');
+    const only = await host.read();
+    expect(only.find.resultText).toBe('Пропущено 1');
+    expect(only.history).toEqual(after.history);
+    expect(only.revision).toBe(after.revision);
+    await page.keyboard.press('Control+z');
+    expect((await host.read()).canonical).toBe(host.canonical);
+  });
+
+  test(`OSR-392 KWDJ ${profile} stops after a full protected circuit and keeps manual navigation`, async ({ page }) => {
+    const host = await openReplacement(page, prose([paragraph([linked('кот кот кот')])]), 'кот', 'пёс', options());
+    const before = await host.read();
+    await page.keyboard.press('F3');
+    for (const index of ['3', '1', '2', '2', '2']) {
+      await page.keyboard.press('Enter');
+      const after = await host.read();
+      expect(after.find.index).toBe(index);
+      expect(after.find.count).toBe('3');
+      expect(after.find.resultText).toBe('Пропущено 1');
+      expect(after.revision).toBe(before.revision);
+      expect(after.history).toEqual(before.history);
+      await expect(field(page, host)).toBeFocused();
+    }
+    await page.keyboard.press('Shift+Enter');
+    expect((await host.read()).find.index).toBe('1');
+    await host.one.click();
+    expect((await host.read()).find.index).toBe('2');
+    await host.all.click();
+    const all = await host.read();
+    expect(all.find.index).toBe('2');
+    expect(all.find.resultText).toBe('Пропущено 3');
+    expect(all.revision).toBe(before.revision);
+    expect(all.history).toEqual(before.history);
+    expect(all.canonical).toBe(before.canonical);
+  });
+
+  test(`OSR-392 KWDJ ${profile} a partially protected match advances just once via Replace`, async ({ page }) => {
+    const source = prose([paragraph([text('к'), linked('от'), text(' '), linked('кот'), text(' кот')])]);
+    const host = await openReplacement(page, source, 'кот', 'пёс', { ...options(), locale: 'en' });
+    await host.one.focus();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    const first = await host.read();
+    expect(first.find.countText).toBe('2 of 3');
+    expect(first.find.resultText).toBe('Skipped 1');
+    await host.one.click();
+    const second = await host.read();
+    await expect(field(page, host)).toBeFocused();
+    expect(second.find.countText).toBe('3 of 3');
+    expect(second.find.resultText).toBe('Skipped 1');
+    expect(second.canonical).toBe(host.canonical);
+    expect(second.history).toEqual(host.history);
+    await host.all.click();
+    const all = await host.read();
+    expect(all.find.resultText).toBe('Replaced 1. Skipped 2');
+    expect(all.history.undo_entries).toBe('1');
+    await page.keyboard.press('Control+z');
+    expect((await host.read()).canonical).toBe(host.canonical);
+  });
+}
