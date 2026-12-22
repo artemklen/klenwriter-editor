@@ -162,3 +162,34 @@ test('OSR-365 keeps source offsets through consecutive breaks and resets at a bl
   ]);
   assert.equal(findMatches(segments, '!дальше', true).length, 0);
 });
+
+test('OSR-385 scans formatted pieces once in match order, preserving sliced offsets', () => {
+  let visits = 0;
+  const pieces = Array.from({ length: 4000 }, (_, index) => ({
+    node: String(index), from: 3, to: 7, get text() { visits++; return 'кот '; },
+  }));
+  const matches = findMatches([{ text: 'кот '.repeat(pieces.length), pieces }], 'кот', false);
+  assert.equal(matches.length, pieces.length);
+  for (const [index, match] of matches.entries()) {
+    assert.deepEqual(match.spans, [{ node: String(index), from: 3, to: 6 }]);
+  }
+  assert.ok(visits <= pieces.length * 2, `visited ${visits} pieces`);
+});
+
+test('OSR-385 adjacent Unicode hits share endpoints across leaves and restart at each block', () => {
+  const parts = ['x𐐀', 'Б𐐨', 'б', '', '𐐀Б'];
+  const segment = {
+    text: parts.join(''),
+    pieces: parts.map((text, index) => ({ node: String(index), text, from: 5, to: 5 + text.length })),
+  };
+  const hits = findMatches([segment, segment], '𐐨б', false);
+  assert.deepEqual(hits.map(hit => [hit.segment, hit.from, hit.to]), [
+    [0, 1, 4], [0, 4, 7], [0, 7, 10], [1, 1, 4], [1, 4, 7], [1, 7, 10],
+  ]);
+  const expected = [
+    [{ node: '0', from: 6, to: 8 }, { node: '1', from: 5, to: 6 }],
+    [{ node: '1', from: 6, to: 8 }, { node: '2', from: 5, to: 6 }],
+    [{ node: '4', from: 5, to: 8 }],
+  ];
+  assert.deepEqual(hits.map(hit => hit.spans), [...expected, ...expected]);
+});
