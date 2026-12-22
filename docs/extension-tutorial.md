@@ -2,8 +2,10 @@
 
 Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and editor packages at version `1.4.0`.
 
-Start with the [1.4.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0).
-You can build the archives locally or [use the published bundle](#use-the-published-bundle).
+Use the [1.4.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0)
+with the [published bundle](#use-the-published-bundle). To try the `1.5.0`
+candidate, build local archives from this checkout and run the tutorial
+from the same revision.
 
 ## Run the tutorial
 

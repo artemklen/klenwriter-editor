@@ -2,8 +2,11 @@
 
 The [stable release](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
 uses distribution SemVer `1.4.0` for all crates and npm packages in the
-[package map](../package-map.json). Version `1.3.1` was reserved for internal
-integration testing and skipped registry publication.
+[published package map](https://github.com/artemklen/klenwriter-editor/blob/v1.4.0/package-map.json).
+The [local package map](../package-map.json) selects `1.5.0` for the candidate.
+It adds optional APIs while retaining the existing SDK ABI offers, KWDJ
+profile versions, schema and corpus. Version `1.3.1` was reserved for
+internal integration testing and skipped registry publication.
 
 The [release manifest](https://github.com/artemklen/klenwriter-editor/releases/download/v1.4.0/release-manifest.json)
 identifies the exact source commit and the bytes tested by consumers. A local

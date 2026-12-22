@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-dom",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "DOM rendering, selection and input handling for KlenWriter Editor",
   "type": "module",
@@ -25,7 +25,7 @@
     "./style.css": "./dist/style.css"
   },
   "dependencies": {
-    "@klenwriter/editor-sdk": "1.4.0"
+    "@klenwriter/editor-sdk": "1.5.0"
   },
   "klenwriterEditor": {
     "role": "dom",

@@ -8,6 +8,13 @@ Rust toolchain and release bundle.
 For an app built with Vite, follow the [Vite quickstart](../examples/vite-quickstart/README.md)
 to serve WASM and the JavaScript helpers at the site root or under a path such as `/cms/`.
 
+## Test a local build
+
+The example in this checkout uses `1.5.0` archives. Follow the
+[candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
+to test a local build. The npm and download instructions below use the
+published release and its matching example files.
+
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs

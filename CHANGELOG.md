@@ -1,8 +1,39 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
-- Original code and documentation on the development branch now use the
+- [Find](docs/find.en.md) matches across line breaks and handles final Greek
+  sigma in case-insensitive searches. It follows the active match in tall
+  paragraphs, keeps fallback highlights aligned during scroll and resize,
+  and hides stale results when the view no longer matches the document.
+  Searches in heavily formatted paragraphs reuse ranges. Hosts can opt
+  into `UiFindOptions` for chapter viewports and closing Find on input.
+- [Replace](docs/replace.en.md) previews changes, protected matches,
+  unchanged text and affected text nodes. The limit stays at 256 changed
+  text nodes per command. A single replacement advances past a protected
+  match without editing it. Press Shift+Enter to go back.
+- A host can [restore the writing position](docs/selection.md) after
+  reopening the same chapter revision. Both methods are optional on
+  `MountedSelectionController` so existing host controllers remain valid.
+- The clipboard preserves a copied
+  nonbreaking space when HTML is present. A [recovery example](docs/clipboard.md#recovering-a-refused-paste-in-a-host)
+  shows how to handle a refused paste when the author changes chapters.
+- Use [KWDJ commands](docs/command-parity.md) to insert a table, convert a
+  paragraph to verse and back in poetry documents, and supply a locale for
+  spoiler and disclosure labels. Mounted editors refuse conversions that
+  would discard line indentation or internal breaks. Wrappers around the
+  renderer gate should forward the optional `inspect` argument. Malformed
+  array payloads for `insert_block` are rejected.
+- Backspace works after committed composition followed by End at the same
+  caret in the basic KWDJ renderer.
+- The [Vite example](examples/vite-quickstart/README.md) bundles the WASM
+  helpers for production under root and nested paths. The [package map](docs/workspace.md)
+  explains which adapter to install. The [Angular peer](docs/quickstart-angular.md#angular-compatibility)
+  remains pinned to 22.3.0.
+- Upgrade the 11 crates, seven web packages and matching WASM together.
+  Both SDK ABIs, KWDJ profiles, document schema and corpus retain their
+  versions. Existing documents need no migration.
+- Original code and documentation in this version use the
   [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Review Section 2 and
   [NOTICE](NOTICE) before using or redistributing this revision. Published
   releases through 1.4.0 retain their original terms.

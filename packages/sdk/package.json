@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-sdk",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Session lifecycle, commands and document snapshots for KlenWriter Editor",
   "type": "module",
@@ -24,7 +24,7 @@
     }
   },
   "dependencies": {
-    "@klenwriter/editor-wasm": "1.4.0"
+    "@klenwriter/editor-wasm": "1.5.0"
   },
   "klenwriterEditor": {
     "role": "sdk",

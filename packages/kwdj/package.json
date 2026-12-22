@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-kwdj",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "KWDJ document profiles, commands and renderers for KlenWriter Editor",
   "type": "module",
@@ -34,8 +34,8 @@
     "./registry-1.1.json": "./dist/registry-1.1.json"
   },
   "dependencies": {
-    "@klenwriter/editor-dom": "1.4.0",
-    "@klenwriter/editor-sdk": "1.4.0",
+    "@klenwriter/editor-dom": "1.5.0",
+    "@klenwriter/editor-sdk": "1.5.0",
     "parse5": "8.0.1"
   },
   "klenwriterEditor": {

@@ -1,6 +1,6 @@
 {
   "name": "@klenwriter/editor-wasm",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Prebuilt WebAssembly runtime and JavaScript bindings for KlenWriter Editor",
   "type": "module",

@@ -33,6 +33,13 @@ Chromium's DevTools composition events. Physical input methods need a
 separate device check. Retest these scenarios and the host before changing
 the peer, compiler pins, example or release checks.
 
+## Test a local build
+
+The example in this checkout uses `1.5.0` archives. Follow the
+[candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
+to test a local build. The npm and download instructions below use the
+published release and its matching example files.
+
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs
