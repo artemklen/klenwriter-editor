@@ -4673,3 +4673,63 @@ test('OSR-388 renderer inspection expires and cannot admit a transform for a dif
   expect(result.stale).toMatchObject({ status: 'dom_refused', diagnostic: { publication: 'none' } });
   expect(result.after).toEqual(result.before);
 });
+
+for (const navigate of [false, true]) {
+  test(`OSR-404 Backspace after a committed IME edit (End at same caret: ${navigate})`, async ({page, browserName}) => {
+    const source = canonicalizeRaw(JSON.stringify({
+      schema:'klenwriter.document', schema_version:1, profile:'prose',
+      content:[{type:'paragraph',content:[{type:'text',text:'cats'}]}],
+    }));
+    const {id, ready} = await call(page,'mount',{source});
+    expect(ready).toBe('ready');
+    await call(page,'select',id,'/0/0',4);
+    const editor = page.locator('#'+id);
+    await expect(editor).toBeFocused();
+    if (browserName === 'chromium') {
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        await cdp.send('Input.imeSetComposition',{text:'猫',selectionStart:1,selectionEnd:1});
+        await cdp.send('Input.insertText',{text:'猫'});
+      } finally { await cdp.detach(); }
+    } else {
+      // Controlled preedit for browsers without CDP. The following keys are real.
+      await editor.evaluate(element => {
+        const node = document.getSelection().anchorNode;
+        const init = {bubbles:true,inputType:'insertCompositionText',data:'猫',isComposing:true};
+        element.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));
+        element.dispatchEvent(new InputEvent('beforeinput',init));
+        node.appendData('猫');
+        document.getSelection().collapse(node,5);
+        element.dispatchEvent(new InputEvent('input',init));
+        element.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'猫'}));
+      });
+    }
+    const composed = source.replace('cats','cats猫');
+    await expect.poll(() => call(page,'snapshot',id)).toBe(composed);
+    const first = await checkpoint(page,id,'IME committed');
+    const leaf = stateRow(first,'/0/0').id;
+    caret(first,leaf,5);
+    history(first,1,0);
+    if (navigate) {
+      await page.keyboard.press('End');
+      expect(await call(page,'nativeSelectionMatches',id,'/0/0',5)).toBe(true);
+      expect((await checkpoint(page,id,'End')).state).toEqual(first.state);
+    }
+    await page.keyboard.press('Backspace');
+    await expect(editor).toBeEditable({timeout:1500});
+    await expect(editor).toBeFocused();
+    const deleted = await checkpoint(page,id,'Backspace');
+    expect(deleted.lifecycle).toBe('ready');
+    expect(deleted.failures).toEqual([]);
+    expect(deleted.canonical).toBe(source);
+    expect(docEvents(deleted)).toHaveLength(2);
+    caret(deleted,leaf,4);
+    history(deleted,2,0);
+    await page.keyboard.press('Control+z');
+    const restored = await checkpoint(page,id,'Undo deletion');
+    expect(restored.canonical).toBe(composed);
+    caret(restored,leaf,5);
+    history(restored,1,1);
+    await expect(editor).toBeFocused();
+  });
+}
