@@ -28,7 +28,9 @@ The editor checks the same command it will apply, without changing undo history.
 
 ## Protected text and limits
 
-Both commands skip any match that touches a `reference_link` and report “Skipped N”. The protected text stays intact.
+A match is protected if any part touches a `reference_link`. **Replace** reports “Skipped 1”, advances exactly one match and keeps focus in **Replace with**. For example, if the first “cat” in “cat cat” is a protected link, press Enter once to skip it and again to replace the second “cat”. Holding Enter counts as one press.
+
+If every match is protected, automatic advances stop after one full pass. In **Replace with**, press Shift+Enter or Shift+F3 to go back, or F3 to go forward. Manual navigation starts a new pass. Skipping leaves the text and undo history intact. **Replace all** still reports the total number skipped.
 
 Each command runs in one transaction that can change up to **256 text nodes**. Several matches in the same node count as one edit. A change of formatting within a single word can split that word across several nodes.
 
