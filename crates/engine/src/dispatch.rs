@@ -12,6 +12,7 @@ use editor_core::transaction::{
 };
 
 use super::{AccessMode, Session, SessionState, StateError};
+use crate::CommandEffect;
 use crate::events::{ChangeImpact, EventKind, EventPayload, EventPlan, SessionStamp, StateChange};
 use crate::history::{HistoryBoundary, HistoryPlan, PreparedHistoryChange};
 use crate::identity::NodeId;
@@ -599,15 +600,39 @@ impl<P: TransactionProfile> Session<P> {
         Ok(())
     }
 
+    fn prepare_raw<A: Allocation>(
+        &self,
+        transaction: Transaction,
+        draft: TreeDraft<'_, A>,
+        work: &mut WorkMeter,
+    ) -> Result<PreparedFor<P, A>, TransactionError<P::Error>> {
+        self.prepare_transaction(
+            transaction,
+            draft,
+            TypingPolicy::Raw,
+            work,
+            |_, _, proposed, work| copy_marks(proposed, work).map(|(marks, _)| marks),
+        )
+    }
+
+    /// Validate a raw transaction using the same limits and history as dispatch.
+    /// The preview allocation cannot publish or reserve new identities.
+    pub fn query_transaction(
+        &self,
+        transaction: Transaction,
+    ) -> Result<CommandEffect, TransactionError<P::Error>> {
+        let mut work = self.preparation_work(transaction.limits.work);
+        let prepared = self.prepare_raw(transaction, self.tree.prepare_preview(), &mut work)?;
+        Ok(if prepared.changed() {
+            CommandEffect::Changed
+        } else {
+            CommandEffect::Unchanged
+        })
+    }
+
     pub fn dispatch(&mut self, transaction: Transaction) -> DispatchOutcome<P::Error> {
         let mut work = self.preparation_work(transaction.limits.work);
-        let prepared = self.prepare_transaction(
-            transaction,
-            self.tree.prepare(),
-            TypingPolicy::Raw,
-            &mut work,
-            |_, _, proposed, work| copy_marks(proposed, work).map(|(marks, _)| marks),
-        );
+        let prepared = self.prepare_raw(transaction, self.tree.prepare(), &mut work);
         match prepared {
             Ok(prepared) => self.publish_prepared(prepared),
             Err(error) => DispatchOutcome::Refused {

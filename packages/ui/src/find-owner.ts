@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import { createCommand } from '@klenwriter/editor-sdk';
-import type { StampDto } from '@klenwriter/editor-sdk';
+import type { CommandDto, StampDto } from '@klenwriter/editor-sdk';
 import type { UiFindOptions, UiLocale } from './types.js';
 import {
   collectFindSegments, findCaseLabel, findCloseLabel, findMatches, findNextLabel, findOpenLabel,
@@ -194,6 +194,9 @@ export class FindOwner {
   #replaceOne: HTMLButtonElement;
   #replaceAll: HTMLButtonElement;
   #result: HTMLParagraphElement;
+  #preview: HTMLParagraphElement;
+  #previewActive = false;
+  #bulk: { id: symbol; plan: ReplacementPlan } | null = null;
   #open = false;
   #behavior: UiFindOptions | null;
   #stopWriting: (() => void) | null = null;
@@ -282,6 +285,15 @@ export class FindOwner {
     this.#replaceOne.dataset.editorUiFindReplaceOne = '';
     this.#replaceAll = button(this.#document, 'kw-ui-find-button');
     this.#replaceAll.dataset.editorUiFindReplaceAll = '';
+    this.#preview = this.#document.createElement('p');
+    this.#preview.id = `${options.prefix}-find-preview`;
+    this.#preview.className = 'kw-ui-find-result';
+    this.#preview.dataset.editorUiFindPreview = '';
+    this.#preview.setAttribute('role', 'status');
+    this.#preview.setAttribute('aria-live', 'polite');
+    this.#preview.setAttribute('aria-atomic', 'true');
+    this.#replaceAll.setAttribute('aria-describedby', this.#preview.id);
+    this.#replacement.setAttribute('aria-describedby', this.#preview.id);
     this.#result = this.#document.createElement('p');
     this.#result.className = 'kw-ui-find-result';
     this.#result.dataset.editorUiFindResult = '';
@@ -291,7 +303,7 @@ export class FindOwner {
     field.append(this.#label, this.#input);
     replaceField.append(this.#replaceLabel, this.#replacement);
     this.#bar.append(
-      field, this.#count, replaceField, this.#replaceOne, this.#replaceAll, this.#result,
+      field, this.#count, replaceField, this.#replaceOne, this.#replaceAll, this.#preview, this.#result,
       this.#previous, this.#next, this.#case, this.#close,
     );
     this.#root.append(this.#openButton, this.#bar);
@@ -309,8 +321,19 @@ export class FindOwner {
       this.#feedback = null;
       this.#rematch(true);
     });
+    // Avoid planning a chapter-wide deletion on every Find keystroke.
+    const preview = () => {
+      this.#previewActive = true;
+      this.#renderStatus();
+    };
+    this.#listen(this.#replacement, 'focus', preview);
+    this.#listen(this.#replaceAll, 'focus', preview);
+    this.#listen(this.#replaceAll, 'pointerenter', preview);
     this.#listen(this.#replacement, 'input', () => {
       this.#replacementText = this.#replacement.value;
+      this.#feedback = null;
+      this.#bulk = null;
+      preview();
     });
     this.#listen(this.#replacement, 'keydown', event => {
       const key = event as KeyboardEvent;
@@ -320,14 +343,26 @@ export class FindOwner {
       void this.#applyReplace(false);
     });
     for (const control of [this.#replaceOne, this.#replaceAll]) {
-      // The host can switch chapters and repaint the bar while a button is held.
-      let pressed: StampDto | null = null;
-      this.#listen(control, 'pointerdown', () => { pressed = this.#stamp; });
+      const all = control === this.#replaceAll;
+      // Keep the exact preview the user started confirming, even if the
+      // next preview has identical counts. A fresh activation uses fresh hits.
+      let pressed: { stamp: StampDto | null; id: symbol | null; keyboard: boolean } | null = null;
+      const press = (keyboard: boolean) => {
+        if (all && !this.#previewActive) preview();
+        pressed = { stamp: this.#stamp, id: all ? this.#bulk?.id ?? null : null, keyboard };
+      };
+      this.#listen(control, 'pointerdown', () => press(false));
       this.#listen(control, 'pointercancel', () => { pressed = null; });
+      this.#listen(control, 'keydown', event => {
+        const key = event as KeyboardEvent;
+        // Browsers synthesize a new click on every Enter keydown.
+        if (all && key.key === 'Enter' && key.repeat) key.preventDefault();
+        else if (!key.repeat && (key.key === ' ' || key.key === 'Enter')) press(true);
+      });
       this.#listen(control, 'click', event => {
-        const source = (event as MouseEvent).detail > 0 ? pressed : null;
+        const source = pressed?.keyboard === ((event as MouseEvent).detail === 0) ? pressed : null;
         pressed = null;
-        void this.#applyReplace(control === this.#replaceAll, source ?? this.#stamp);
+        void this.#applyReplace(all, source ? source.stamp : this.#stamp, source?.id);
       });
     }
     this.#observer = new MutationObserver(records => {
@@ -466,6 +501,8 @@ export class FindOwner {
     this.#stopWriting = null;
     this.#open = false;
     this.#deferReveal = false;
+    this.#previewActive = false;
+    this.#bulk = null;
     this.#observeEditor();
     this.#bar.hidden = true;
     this.#openButton.hidden = false;
@@ -558,6 +595,7 @@ export class FindOwner {
   }
 
   #rematch(reset: boolean): void {
+    this.#bulk = null;
     if (reset) this.#deferReveal = false;
     if (this.#unavailable) { this.#renderStatus(); return; }
     const previous = this.#index;
@@ -593,6 +631,12 @@ export class FindOwner {
     // Disabling a focused field blurs it before the author can repeat Enter.
     this.#replacement.disabled = !this.#open || !!block;
     this.#replacement.readOnly = this.#applying;
+    if (!count || block || !this.#open) this.#bulk = null;
+    if (this.#previewActive && enabled && !block) {
+      this.#bulk ??= { id: Symbol(), plan: this.#plan(this.#matches, true) };
+    }
+    const preview = this.#bulk ? formatPreview(this.#locale, this.#bulk.plan) : '';
+    if (this.#preview.textContent !== preview) this.#preview.textContent = preview;
     const feedback = block ? findReplaceBlockedLabel(this.#locale, block)
       : this.#feedback === 'node-limit' ? (this.#locale === 'ru'
         ? `Замена не выполнена. За одну операцию можно изменить не более ${MAX_REPLACE_NODES} текстовых узлов. Заменяйте по одному или уточните запрос.`
@@ -638,12 +682,36 @@ export class FindOwner {
     return findSpanProtected(match.spans.map(span => this.#marks.get(span.node) ?? []));
   }
 
-  async #applyReplace(all: boolean, previous = this.#stamp): Promise<void> {
+  #plan(matches: readonly FindMatch[], check: boolean): ReplacementPlan {
+    const editable = matches.filter(match => match.spans.length && !this.#protected(match));
+    const skipped = matches.length - editable.length;
+    try {
+      const { edits, changed, nodes } = replacementEdits(this.#segments, editable, this.#replacementText);
+      const counts = { changed, nodes, skipped, unchanged: editable.length - changed };
+      if (nodes > MAX_REPLACE_NODES) return { ...counts, failure: 'node-limit', command: null };
+      const command = edits.length
+        ? createCommand('org.klenwriter.kwdj/command/replace-ranges', { kind: 'replace_ranges', edits }) : null;
+      if (command && check) {
+        const stamp = this.#editor.capture();
+        if (!stamp || !sameDocument(this.#stamp, stamp)) return { failure: 'failed' };
+        const reply = this.#editor.query({ kind: 'query_command', stamp, command });
+        if (reply.status !== 'ok' || reply.value.kind !== 'availability' || !reply.value.available
+          || !sameDocument(stamp, this.#editor.capture())) return { failure: 'failed' };
+        if (reply.value.effect === 'unchanged') {
+          return { changed: 0, nodes: 0, skipped, unchanged: editable.length, command: null, failure: null };
+        }
+      }
+      return { ...counts, command, failure: null };
+    } catch { return { failure: 'failed' }; }
+  }
+
+  async #applyReplace(all: boolean, previous = this.#stamp, confirmed?: symbol | null): Promise<void> {
     if (this.#destroyed || this.#applying || !this.#open || !this.#query) return;
     // A publication can precede the next UI frame. Rebuild hits before choosing
     // ranges, but never carry a click across a chapter/session replacement.
     this.sync();
     if (this.#observer.takeRecords().length) this.#paint(this.#revealFrame !== null);
+    if (all && confirmed !== undefined && (!confirmed || confirmed !== this.#bulk?.id)) return;
     if (this.#drift || !this.#matches.length || !previous || previous.session !== this.#stamp?.session ||
         previous.generation !== this.#stamp.generation) return;
     if (this.#editBlock()) { this.#renderStatus(); return; }
@@ -655,11 +723,15 @@ export class FindOwner {
     }
     this.#deferReveal = false;
     const current = this.#matches[this.#index]!;
-    const chosen = all ? this.#matches : [current];
     const text = this.#replacementText;
-    const editable = chosen.filter(match => match.spans.length && !this.#protected(match));
-    const skipped = chosen.length - editable.length;
-    if (!editable.length) {
+    const plan = all ? this.#bulk?.plan ?? this.#plan(this.#matches, true) : this.#plan([current], false);
+    if (plan.failure) {
+      this.#feedback = plan.failure;
+      this.#renderStatus();
+      return;
+    }
+    const { skipped, changed, command } = plan;
+    if (skipped === (all ? this.#matches.length : 1)) {
       this.#feedback = { replaced: 0, skipped };
       this.#renderStatus();
       return;
@@ -671,15 +743,8 @@ export class FindOwner {
     this.#applying = true;
     this.#renderStatus();
     try {
-      const plan = replacementEdits(this.#segments, editable, text);
-      if (!plan) {
-        this.#feedback = 'node-limit';
-        return;
-      }
-      const { edits, changed } = plan;
       let replaced: number | 'unchanged' = 'unchanged';
-      if (edits.length) {
-        const command = createCommand('org.klenwriter.kwdj/command/replace-ranges', { kind: 'replace_ranges', edits });
+      if (command) {
         const reply = await settle(this.#editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } }));
         if (this.#destroyed) return;
         this.sync();
@@ -920,6 +985,33 @@ function sameDocument(a: StampDto | null, b: StampDto | null): boolean {
   return !!a && !!b && a.session === b.session && a.generation === b.generation && a.revision === b.revision;
 }
 
+type ReplacementPlan = { failure: 'failed' } | {
+  failure: 'node-limit' | null;
+  command: CommandDto | null;
+  changed: number;
+  unchanged: number;
+  skipped: number;
+  nodes: number;
+};
+
+function formatPreview(locale: UiLocale, plan: ReplacementPlan): string {
+  const ru = locale === 'ru';
+  if (plan.failure === 'failed') return ru
+    ? 'Массовая замена недоступна. Проверьте текст или уточните запрос.'
+    : 'Replace all unavailable. Check the text or narrow the search.';
+  const { changed, skipped, unchanged, nodes } = plan;
+  const action = plan.failure ? 'Требуют замены' : 'Будет заменено';
+  const parts = ru
+    ? [changed ? `${action} ${changed}` : 'Без изменений', `Защищено ${skipped}`, `Уже совпадает ${unchanged}`]
+    : [changed ? `${changed} to change` : 'No changes', `${skipped} protected`, `${unchanged} unchanged`];
+  if (nodes) parts.push(ru ? `Текстовых узлов ${nodes}` : `${nodes} text node${nodes === 1 ? '' : 's'}`);
+  const summary = parts.join(' · ');
+  if (!plan.failure) return summary;
+  return ru
+    ? `${summary}. Лимит ${MAX_REPLACE_NODES}. Массовая замена недоступна.`
+    : `${summary}. Limit ${MAX_REPLACE_NODES}. Replace all unavailable.`;
+}
+
 interface LeafEdit { node: string; from: number; to: number; text: string; hard_breaks_before?: number }
 interface TextRun { text: string; boundaries?: Intl.Segments }
 
@@ -931,7 +1023,7 @@ function isBoundary(run: TextRun, offset: number, segmenter: Intl.Segmenter): bo
 
 /** Coalesce the original non-overlapping hits per text leaf, retaining marks
  * and all intervening text. Only the first span receives the replacement. */
-function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): { edits: LeafEdit[]; changed: number } | null {
+function replacementEdits(segments: readonly FindSegment[], matches: readonly FindMatch[], text: string): { edits: LeafEdit[]; changed: number; nodes: number } {
   let changed = 0;
   const edits: LeafEdit[] = [];
   // Marks can split a grapheme. A real line break always ends the grapheme
@@ -947,6 +1039,8 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
   }
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   let units = 0;
+  let nodes = 0;
+  let previous: string | null = null;
   for (const match of matches) {
     const first = match.spans[0]!, last = match.spans.at(-1)!;
     const left = leaves.get(first.node)!, right = leaves.get(last.node)!;
@@ -959,11 +1053,15 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
     if (identical && left.run === right.run) continue;
     changed++;
     for (const [index, span] of match.spans.entries()) {
+      // Hits are in document order. Keep exact counts beyond the limit
+      // without constructing an unbounded command or splitting the batch.
+      if (span.node !== previous) nodes++;
+      previous = span.node;
+      if (nodes > MAX_REPLACE_NODES) continue;
       const { piece } = leaves.get(span.node)!;
       const source = piece.text;
       let edit = edits.at(-1);
       if (!edit || edit.node !== span.node) {
-        if (edits.length === MAX_REPLACE_NODES) return null;
         edit = { node: span.node, from: span.from, to: span.from, text: '' };
         if (index > 0 && piece.hardBreaksBefore) edit.hard_breaks_before = piece.hardBreaksBefore;
         edits.push(edit);
@@ -975,7 +1073,7 @@ function replacementEdits(segments: readonly FindSegment[], matches: readonly Fi
       edit.to = span.to;
     }
   }
-  return { edits, changed };
+  return { edits, changed, nodes };
 }
 
 async function settle(submission: MountedSubmission) {

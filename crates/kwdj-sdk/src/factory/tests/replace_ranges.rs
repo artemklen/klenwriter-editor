@@ -115,6 +115,10 @@ fn replace_batch_refuses_protected_and_malformed_edits_before_any_change() {
         (vec![json!([nodes[0], 0, 1, "x"])], "sdk.invalid_dto"),
         (vec![extra], "sdk.invalid_dto"),
     ] {
+        let forecast = call(&mut session, preview(request(&before, &edits)));
+        assert_eq!(forecast["value"]["available"], false, "{forecast}");
+        assert_eq!(forecast["value"]["diagnostic"]["code"], code);
+        assert_eq!(state(&mut session), before);
         let failed = call(&mut session, request(&before, &edits));
         assert_eq!(failed["status"], "refused", "{failed}");
         assert_eq!(failed["diagnostic"]["code"], code, "{failed}");
@@ -132,6 +136,9 @@ fn replace_batch_respects_read_only_access() {
     let mut session = distribution.open(INPUT, &opts.to_string());
     let before = state(&mut session);
     let batch = request(&before, &[edit(&leaves(&mut session)[0])]);
+    let forecast = call(&mut session, preview(batch.clone()));
+    assert_eq!(forecast["value"]["available"], false);
+    assert_eq!(forecast["value"]["diagnostic"]["code"], "session.read_only");
     let failed = call(&mut session, batch);
     assert_eq!(
         failed["diagnostic"]["code"], "session.read_only",
@@ -204,6 +211,8 @@ fn a_registered_recipe_keeps_its_command_id_and_cannot_be_bypassed() {
         json!({"kind":"query_command","stamp":before["stamp"],"command":command}),
     );
     assert_eq!(query["value"]["available"], true, "{query}");
+    let conflict = call(&mut session, preview(request(&before, &[edit(&leaf)])));
+    assert_eq!(conflict["status"], "refused", "{conflict}");
     let batch = call(&mut session, request(&before, &[edit(&leaf)]));
     assert_eq!(batch["status"], "refused", "{batch}");
     assert_eq!(state(&mut session), before);
@@ -303,7 +312,12 @@ fn hard_breaks_are_removed_only_between_verified_text_endpoints() {
             assert_eq!(state(&mut session), before);
             assert_eq!(snapshot(&mut session), input);
         }
-        let reply = call(&mut session, request(&before, &[left, right]));
+        let batch = request(&before, &[left, right]);
+        let forecast = call(&mut session, preview(batch.clone()));
+        assert_eq!(forecast["value"]["effect"], "changed");
+        assert_eq!(state(&mut session), before);
+        assert_eq!(snapshot(&mut session), input);
+        let reply = call(&mut session, batch);
         assert_eq!(reply["value"]["effect"], "changed", "{reply}");
         assert_eq!(state(&mut session)["history"]["undo_entries"], "1");
         let result: Value = serde_json::from_str(&snapshot(&mut session)).unwrap();
@@ -314,5 +328,64 @@ fn hard_breaks_are_removed_only_between_verified_text_endpoints() {
             ])
         );
         osr183_history(&mut session, "undo", &input);
+    }
+}
+
+fn preview(mut batch: Value) -> Value {
+    batch["kind"] = "query_command".into();
+    batch.as_object_mut().unwrap().remove("history_hint");
+    batch
+}
+
+#[test]
+fn range_query_and_dispatch_share_limits_without_publishing_preview() {
+    let distribution = Distribution::new(BUILD, vec![Box::new(KwdjFactory)]).unwrap();
+    for count in [255, 256, 257] {
+        let paragraph = json!({"type":"paragraph","content":[{"type":"text","text":"a"}]});
+        let chapter = json!({"schema":"klenwriter.document","schema_version":1,"profile":"prose","content":vec![paragraph;count]});
+        let mut session =
+            distribution.open(chapter.to_string().as_bytes(), &options(false).to_string());
+        let before = state(&mut session);
+        let original = snapshot(&mut session);
+        let nodes = leaves(&mut session);
+        let edits: Vec<_> = nodes.iter().map(edit).collect();
+        let batch = request(&before, &edits);
+        let query = preview(batch.clone());
+        let forecast = call(&mut session, query.clone());
+        assert_eq!(forecast["value"]["kind"], "availability", "{forecast}");
+        assert_eq!(forecast["value"]["available"], count <= 256);
+        assert_eq!(forecast, call(&mut session, query.clone()));
+        assert_eq!(state(&mut session), before);
+        assert_eq!(snapshot(&mut session), original);
+        let result = call(&mut session, batch);
+        if count > 256 {
+            assert_eq!(
+                forecast["value"]["diagnostic"]["code"],
+                "resource_limit_exceeded"
+            );
+            assert_eq!(
+                forecast["value"]["diagnostic"]["code"],
+                result["diagnostic"]["code"]
+            );
+            assert_eq!(state(&mut session), before);
+            assert_eq!(snapshot(&mut session), original);
+        } else {
+            assert_eq!(forecast["value"]["effect"], "changed");
+            assert_eq!(forecast["value"]["effect"], result["value"]["effect"]);
+            let changed = state(&mut session);
+            assert_eq!(changed["history"]["undo_entries"], "1");
+            let stale = call(&mut session, query);
+            assert_eq!(stale["value"]["available"], false);
+            assert_eq!(
+                stale["value"]["diagnostic"]["code"],
+                "session.stale_revision"
+            );
+            assert_eq!(state(&mut session), changed);
+            call(
+                &mut session,
+                json!({"kind":"history","stamp":changed["stamp"],"direction":"undo"}),
+            );
+            assert_eq!(snapshot(&mut session), original);
+        }
     }
 }

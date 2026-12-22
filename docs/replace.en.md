@@ -20,6 +20,12 @@ The count includes only matches that changed. Text that already matches the repl
 
 One Undo reverses a single replacement or the entire **Replace all** operation. Redo reapplies it. Ctrl/Cmd+Z in the find bar invokes the same document Undo.
 
+## Preview a chapter-wide replacement
+
+Focus **Replace with** or **Replace all**, or hover over **Replace all**. An empty replacement previews deletion. The summary counts matches that will change, protected matches, matches that already have the requested text and the affected text nodes separately. For example, 1,500 matches in one text node fit within the limit. If the operation needs 257 nodes, the preview warns that Replace all is unavailable.
+
+The editor checks the same command it will apply, without changing undo history. Until the bar closes, the preview updates with the query, case setting, replacement and document. If any of these change while you hold the mouse button or Space, release it and activate the button again. Holding Enter on **Replace all** confirms only one batch. When a CMS resets Find on chapter changes, reopen the bar in the new chapter.
+
 ## Protected text and limits
 
 Both commands skip any match that touches a `reference_link` and report “Skipped N”. The protected text stays intact.

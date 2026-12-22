@@ -1953,3 +1953,142 @@ test('OSR-384 an in-flow sticky header inside a scrollport preserves text on reo
   await page.keyboard.press('Control+f');
   await expect(input).toHaveValue('');
 });
+
+const summary391 = (page, host) => page.locator('#'+host.id+' [data-editor-ui-find-preview]');
+
+for (const nodes of [255, 256, 257, 1]) {
+  test(`OSR-391 forecast and actual replacement count for ${nodes} text nodes`, async ({page}) => {
+    const perNode = nodes === 1 ? 1500 : 2;
+    const matches = nodes * perNode;
+    const chapter = word => prose(Array.from({length:nodes}, () => paragraph(Array(perNode).fill(word).join(' '))));
+    const host = await openReplacement(page, chapter('cat'), 'cat', 'dog');
+    const summary = summary391(page, host);
+    await expect(summary).toBeVisible();
+    const forecast = `${matches} to change · 0 protected · 0 unchanged · ${nodes} text node${nodes === 1 ? '' : 's'}`;
+    await expect(summary).toHaveText(nodes > 256 ? forecast+'. Limit 256. Replace all unavailable.' : forecast);
+    await expect(host.all).toHaveAccessibleDescription(await summary.innerText());
+    const before = await host.read();
+    expect(before.canonical).toBe(host.canonical);
+    expect(before.history).toEqual(host.history);
+    expect(before.selection).toEqual(host.selection);
+    await host.all.click();
+    const after = await host.read();
+    if (nodes > 256) {
+      expect(after.find.resultText).toContain('256 text nodes');
+      expect(after.canonical).toBe(host.canonical);
+      expect(after.history).toEqual(host.history);
+      expect(after.revision).toBe(before.revision);
+    } else {
+      expect(after.find.resultText).toBe('Replaced '+matches);
+      expect(JSON.parse(after.canonical)).toEqual(chapter('dog'));
+      expect(after.history.undo_entries).toBe('1');
+      await page.keyboard.press('Control+z');
+      expect((await host.read()).canonical).toBe(host.canonical);
+      await expect(summary).toHaveText(forecast);
+    }
+  });
+}
+
+test('OSR-391 forecasts protected and unchanged hits, formatting and native refusals in both languages', async ({page}) => {
+  const id = '550e8400-e29b-41d4-a716-446655440006';
+  const source = prose([
+    paragraph([text('Ca'),text('t',[{type:'strong'}])]), paragraph('cat'),
+    paragraph([text('cat',[{type:'reference_link',attrs:{reference_entity_id:id}}])]),
+    paragraph('x x\u0301 x'),
+  ]);
+  const host = await openReplacement(page, source, 'cat', 'cat', {references:[{id,status:'exists'}]});
+  const summary = summary391(page, host);
+  const root = page.locator('#'+host.id);
+  await expect(summary).toHaveText('1 to change · 1 protected · 1 unchanged · 2 text nodes');
+  await root.getByRole('button',{name:'Case: ignore'}).click();
+  await expect(summary).toHaveText('No changes · 1 protected · 1 unchanged');
+  await call(page,'setLocale',host.id,'ru');
+  await expect(summary).toHaveText('Без изменений · Защищено 1 · Уже совпадает 1');
+  await root.locator('[data-editor-ui-find-replace]').fill('dog');
+  await expect(summary).toHaveText('Будет заменено 1 · Защищено 1 · Уже совпадает 0 · Текстовых узлов 1');
+  await host.all.click();
+  expect((await host.read()).find.resultText).toBe('Заменено 1. Пропущено 1');
+  await page.keyboard.press('Control+z');
+  expect((await host.read()).canonical).toBe(host.canonical);
+  await root.locator('[data-editor-ui-find-input]').fill('x');
+  await expect(summary).toContainText('Массовая замена недоступна');
+  await host.all.click();
+  expect((await host.read()).canonical).toBe(host.canonical);
+});
+
+for (const change of ['revision','query','replacement','chapter']) {
+  test(`OSR-391 a held Replace all cannot confirm a new ${change}`, async ({page}) => {
+    const host = await openReplacement(page, prose([paragraph('cat fox fox')]),'cat','dog');
+    const summary = summary391(page,host);
+    await expect(summary).toContainText('1 to change');
+    await host.all.hover();
+    await page.mouse.down();
+    if (change === 'revision') {
+      await call(page,'selectRange',host.id,0,0);
+      await call(page,'command',host.id,{kind:'insert_text',text:'cat '});
+    } else if (change === 'chapter') {
+      await call(page,'replace',host.id,prose([paragraph('cat cat')]));
+    } else {
+      const field = change === 'query' ? 'input' : 'replace';
+      await page.locator('#'+host.id+' [data-editor-ui-find-'+field+']').fill(change === 'query' ? 'fox' : 'wolf');
+    }
+    const before = await host.read();
+    await expect(summary).toContainText(change === 'replacement' ? '1 to change' : '2 to change');
+    await page.mouse.up();
+    const untouched = await host.read();
+    expect(untouched.canonical).toBe(before.canonical);
+    expect(untouched.history).toEqual(before.history);
+    expect(untouched.revision).toBe(before.revision);
+    await host.all.click();
+    expect((await host.read()).find.resultText).toBe(change === 'replacement' ? 'Replaced 1' : 'Replaced 2');
+  });
+}
+
+test('OSR-391 release of Space cannot apply a preview superseded by a revision', async ({page}) => {
+  const host = await openReplacement(page,prose([paragraph('cat')]),'cat','dog');
+  await host.all.focus();
+  await page.keyboard.down('Space');
+  await call(page,'selectRange',host.id,0,0);
+  await call(page,'command',host.id,{kind:'insert_text',text:'cat '});
+  await expect(summary391(page,host)).toContainText('2 to change');
+  await expect(host.all).toBeFocused();
+  await page.keyboard.up('Space');
+  expect(leaves((await host.read()).canonical)[0].text).toBe('cat cat');
+  await host.all.press('Space');
+  expect(leaves((await host.read()).canonical)[0].text).toBe('dog dog');
+});
+
+test('OSR-391 ordinary Find waits to preview deletion until Replace all is targeted', async ({ page }) => {
+  const host = await mount(page, prose([paragraph('cat and cat')]), { locale: 'en' });
+  const root = page.locator('#' + host.id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('cat');
+  const summary = summary391(page, host);
+  await expect(summary).toBeEmpty();
+  const all = root.locator('[data-editor-ui-find-replace-all]');
+  await all.hover();
+  await expect(summary).toHaveText('2 to change · 0 protected · 0 unchanged · 1 text node');
+  expect((await call(page, 'read', host.id)).history).toEqual(host.history);
+  await all.click();
+  const result = await call(page, 'read', host.id);
+  expect(result.find.resultText).toBe('Replaced 2');
+  expect(leaves(result.canonical)[0].text).toBe(' and ');
+});
+
+test('OSR-391 Enter auto-repeat cannot confirm a new preview', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('a')]), 'a', 'aa');
+  await host.all.focus();
+  await page.keyboard.down('Enter');
+  await expect(summary391(page, host)).toContainText('2 to change');
+  await expect(host.all).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await frames(page);
+  const once = await host.read();
+  expect(leaves(once.canonical)[0].text).toBe('aa');
+  expect(once.history.undo_entries).toBe('1');
+  await host.all.press('Enter');
+  const twice = await host.read();
+  expect(leaves(twice.canonical)[0].text).toBe('aaaa');
+  expect(twice.history.undo_entries).toBe('2');
+});
