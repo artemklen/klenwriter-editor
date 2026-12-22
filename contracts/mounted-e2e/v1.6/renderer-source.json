@@ -32,8 +32,8 @@
     },
     {
       "path": "packages/dom/dist/composition.js",
-      "bytes": 59961,
-      "sha256": "a524de47a4bb8f431bdbca81bf3ebcd02edec1c426d1c63a09ca2132c5518f01"
+      "bytes": 64513,
+      "sha256": "b80e3d66a17ca805fe2250323677979b6eaeed0ef490329262a5a88f4603c4f9"
     },
     {
       "path": "packages/dom/dist/drag-geometry.js",

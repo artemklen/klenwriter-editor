@@ -6,7 +6,7 @@ and installed Chrome/Safari acceptance is recorded separately in exact-source ru
 receipts; the presence of code, fixtures or commands does not assert a successful
 run. OSR-39/40 results remain evidence for their original scenarios.
 
-The normative source is [contracts/composition/v1](../contracts/composition/v1/README.md),
+The base contract is [contracts/composition/v1](../contracts/composition/v1/README.md),
 frozen before runtime implementation at `fd5439e`. Its state machine, structural
 and event tables, independent native/DOM literals, installed matrix and manifest
 must be read together. The existing [DOM](dom.md), [selection](selection.md) and
@@ -115,6 +115,15 @@ no busy original ticket are all required. Printable input must match that
 literal key; Backspace/Delete/Enter must match their existing command and
 Shift-Enter distinction. The actual owned DOM range must correspond to native;
 any supplied target range must also match. Keyup without input closes the permit.
+
+[Composition 1.1](../contracts/composition/v1.1/README.md) covers two cases after commit.
+Navigation such as End can leave the caret in place. On key release the editor
+checks the accepted caret and document again. Bookmarks and automatic typography
+reversal stay invalidated. For basic renderers, the browser can supply the
+preceding text range for Backspace. Both the trusted key and the trusted input
+are required. The editor verifies the range against the registered DOM and
+native text before issuing the normal deletion. The limit is one text leaf and
+12 UTF-8 bytes. Ambiguous ranges still enter recovery.
 
 Dead/Process, keyCode229/isComposing, modifier-only keys, Escape and an unresolved
 composition-closing Enter do not establish an ordinary permit. A held-key repeat
