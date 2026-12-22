@@ -292,6 +292,11 @@ impl Endpoint for KwdjEndpoint {
                 .call_json_v2(&serde_json::to_string(&request).expect("closed read serializes"));
         }
         let response = match decode::<SdkRequest>(json) {
+            Ok(SdkRequest::QueryCommand { stamp, command })
+                if self.allow_replace_ranges && command.id == replace_ranges::ID =>
+            {
+                return self.query_ranges(&stamp, &command.payload_json);
+            }
             Ok(SdkRequest::Command {
                 stamp,
                 command,

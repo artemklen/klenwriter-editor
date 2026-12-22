@@ -454,9 +454,9 @@ function commandGate(request: DeepReadonly<QueryRequestV2 | MountedMutationV2>, 
   // Bound before JSON.parse; only a closed shallow payload is inspected afterwards.
   const commands: readonly string[] = (tableCaptions ? kwdj11DomInventory : kwdjDomInventory).inventory.commands;
   // The SDK2 endpoint also accepts a single isolated edit batch from Find.
-  // It does not participate in the profile command catalog or its queries.
-  const replaceRanges = request.kind === 'command' && command.id === prefix + 'command/replace-ranges'
-    && request.history_hint.kind === 'isolated';
+  // Query checks the same isolated batch without publishing the transaction.
+  const replaceRanges = command.id === prefix + 'command/replace-ranges'
+    && (request.kind === 'query_command' || request.history_hint.kind === 'isolated');
   if ((!replaceRanges && !commands.includes(command.id))
     || typeof command.payload_json !== 'string' || command.payload_json.length > 2_097_152) return commandRefusal(request);
   try {

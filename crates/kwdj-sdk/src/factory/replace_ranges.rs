@@ -14,7 +14,7 @@ use editor_core::transaction::Operation;
 use editor_engine::NodeId;
 use editor_engine::transaction::error_code;
 use editor_engine::tree::TreeNode;
-use editor_engine::{DispatchOutcome, NodeRef, Transaction, TransactionLimits};
+use editor_engine::{CommandEffect, DispatchOutcome, NodeRef, Transaction, TransactionLimits};
 use editor_extensions::Recipes;
 use editor_kwdj::KwdjSdkProfile;
 use editor_protocol::{DiagnosticDto, HistoryHintDto, SdkReply, SdkResponse, StampDto};
@@ -98,13 +98,13 @@ fn splice(run: &mut [CheckedEdit<'_>]) -> Operation<NodeRef> {
 }
 
 impl KwdjEndpoint {
-    fn apply_ranges(
-        &mut self,
+    fn ranges_transaction(
+        &self,
         stamp: &StampDto,
         hint: HistoryHintDto,
         payload: &str,
-    ) -> Result<&'static str, DiagnosticDto> {
-        let session = self.inner.session_mut()?;
+    ) -> Result<Transaction, DiagnosticDto> {
+        let session = self.inner.session()?;
         stamp_check(stamp, session.stamp())?;
         if !matches!(hint, HistoryHintDto::Isolated {}) {
             return Err(diagnostic("sdk.invalid_dto", "history_hint"));
@@ -203,10 +203,63 @@ impl KwdjEndpoint {
             .map(splice)
             .collect();
 
-        // One dispatch enforces access, grapheme boundaries, work limits and
-        // profile validation before publishing a single isolated history unit.
-        let transaction = Transaction::new(key, session.revision(), operations);
-        match session.dispatch(transaction) {
+        Ok(Transaction::new(key, session.revision(), operations))
+    }
+
+    pub(super) fn query_ranges(&mut self, stamp: &StampDto, payload: &str) -> String {
+        let result = self
+            .ranges_transaction(stamp, HistoryHintDto::Isolated {}, payload)
+            .and_then(|transaction| {
+                self.inner
+                    .session()?
+                    .query_transaction(transaction)
+                    .map_err(|error| {
+                        diagnostic(
+                            error_code(&error, Recipes::<KwdjSdkProfile<'_>>::error_code),
+                            "command.edits",
+                        )
+                    })
+            });
+        let value = match result {
+            Ok(effect) => SdkReply::Availability {
+                available: true,
+                effect: Some(
+                    match effect {
+                        CommandEffect::Changed => "changed",
+                        CommandEffect::Unchanged => "unchanged",
+                    }
+                    .into(),
+                ),
+                presentation: None,
+                diagnostic: None,
+            },
+            Err(mut diagnostic) => {
+                diagnostic.stamp = self
+                    .inner
+                    .session()
+                    .ok()
+                    .map(|s| Box::new(stamp_out(s.stamp())));
+                SdkReply::Availability {
+                    available: false,
+                    effect: None,
+                    presentation: None,
+                    diagnostic: Some(diagnostic),
+                }
+            }
+        };
+        self.inner.encode_response(SdkResponse::Ok {
+            value: Box::new(value),
+        })
+    }
+
+    fn apply_ranges(
+        &mut self,
+        stamp: &StampDto,
+        hint: HistoryHintDto,
+        payload: &str,
+    ) -> Result<&'static str, DiagnosticDto> {
+        let transaction = self.ranges_transaction(stamp, hint, payload)?;
+        match self.inner.session_mut()?.dispatch(transaction) {
             DispatchOutcome::Changed(_) => Ok("changed"),
             DispatchOutcome::Unchanged { .. } => Ok("unchanged"),
             DispatchOutcome::Refused { error, .. } => Err(diagnostic(
