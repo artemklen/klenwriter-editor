@@ -1705,3 +1705,63 @@ test('OSR-403 fallback highlights leave both words readable and clickable', asyn
   }
   expect(await call(page, 'read', id)).toMatchObject({ canonical, history, revision, selection });
 });
+
+test('OSR-385 mapping DOM offsets is linear and navigates every formatted match', async ({ page }) => {
+  const size = 1000;
+  const parts = Array.from({ length: size }, (_, i) => text(i % 2 ? 'КОТ ' : 'кот ', i % 2 ? [{ type: 'strong' }] : undefined));
+  const { id } = await mount(page, prose([paragraph(parts)]), { locale: 'en' });
+  const root = page.locator('#' + id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  const input = root.locator('[data-editor-ui-find-input]');
+  const visits = await input.evaluate(field => {
+    // Only count JS reads of text-node lengths during synchronous lookup.
+    const prototype = CharacterData.prototype;
+    const length = Object.getOwnPropertyDescriptor(prototype, 'length');
+    let reads = 0;
+    try {
+      Object.defineProperty(prototype, 'length', {
+        ...length, get() { reads++; return length.get.call(this); },
+      });
+      field.value = 'кот';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return reads;
+    } finally { Object.defineProperty(prototype, 'length', length); }
+  });
+  expect(visits).toBeLessThanOrEqual(3 * size);
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('1 of ' + size);
+  const matches = await call(page, 'highlight', id);
+  expect(matches.current).toEqual(['кот']);
+  expect(matches.others).toEqual(parts.slice(1).map(part => part.text.trim()));
+  await input.press('Shift+Enter');
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText(size + ' of ' + size);
+  expect((await call(page, 'highlight', id)).current).toEqual(['КОТ']);
+  await input.press('Enter');
+  expect((await call(page, 'highlight', id)).current).toEqual(['кот']);
+});
+
+test('OSR-385 reuses live ranges while open and releases them on close and chapter change', async ({ page }) => {
+  const { id } = await mount(page, documents.cats, { locale: 'en' });
+  const root = page.locator('#' + id);
+  const open = root.locator('[data-editor-ui-find-open]');
+  const input = root.locator('[data-editor-ui-find-input]');
+  const save = () => root.evaluate(wrapper => {
+    const find = wrapper.querySelector('[data-editor-ui-find]');
+    const next = ['highlightCurrent', 'highlightMatch'].flatMap(key => [...CSS.highlights.get(find.dataset[key])]);
+    const shared = next.filter(range => window.lastFindRanges?.includes(range)).length;
+    window.lastFindRanges = next;
+    return { shared, text: next.map(range => range.toString()) };
+  });
+  await open.click();
+  await input.fill('кот');
+  expect(await save()).toEqual({ shared: 0, text: ['кот', 'кот'] });
+  await input.press('Enter');
+  expect(await save()).toEqual({ shared: 2, text: ['кот', 'кот'] });
+  await input.fill('от');
+  expect(await save()).toEqual({ shared: 2, text: ['от', 'от'] });
+  await input.press('Escape');
+  await open.click();
+  expect(await save()).toEqual({ shared: 0, text: ['от', 'от'] });
+  await call(page, 'replace', id, prose([paragraph('Вот ОТ')]));
+  await frames(page);
+  expect(await save()).toEqual({ shared: 0, text: ['от', 'ОТ'] });
+});

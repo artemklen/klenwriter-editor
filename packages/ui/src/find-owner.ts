@@ -23,7 +23,12 @@ const CURRENT_BG = '#e07a14';
 const CURRENT_INK = '#1c140c';
 
 interface DomPart { readonly node: Text }
-interface DomSegment { readonly text: string; readonly parts: readonly DomPart[] }
+interface DomSegment {
+  readonly text: string;
+  readonly parts: readonly DomPart[];
+  index: number;
+  offset: number;
+}
 interface PaintApi {
   readonly registry: { set(name: string, value: unknown): void; delete(name: string): void };
   readonly ctor: new (...ranges: Range[]) => { add(range: Range): unknown };
@@ -48,7 +53,7 @@ function domSegments(root: HTMLElement): DomSegment[] {
   const flush = () => {
     if (!parts.length) return;
     const text = parts.map(part => part.node.data).join('');
-    if (text.length) segments.push({ text, parts });
+    if (text.length) segments.push({ text, parts, index: 0, offset: 0 });
     parts = [];
   };
   const walk = (node: Node) => {
@@ -75,22 +80,26 @@ function domSegments(root: HTMLElement): DomSegment[] {
 }
 
 function pointAt(segment: DomSegment, offset: number, end: boolean): { node: Text; offset: number } | null {
-  let cursor = 0;
-  for (let index = 0; index < segment.parts.length; index++) {
-    const part = segment.parts[index]!;
-    const next = cursor + part.node.length;
-    const last = index === segment.parts.length - 1;
-    if (offset < next || (offset === next && (end || last))) return { node: part.node, offset: offset - cursor };
-    cursor = next;
+  // Segments are fresh for each paint. Endpoints only advance. At a
+  // shared boundary the end belongs to the left text, the start to the right.
+  while (segment.index < segment.parts.length) {
+    const part = segment.parts[segment.index]!;
+    const next = segment.offset + part.node.length;
+    const last = segment.index === segment.parts.length - 1;
+    if (offset < next || (offset === next && (end || last))) {
+      return { node: part.node, offset: offset - segment.offset };
+    }
+    segment.index++;
+    segment.offset = next;
   }
   return null;
 }
 
-function rangeFor(segment: DomSegment, from: number, to: number): Range | null {
+function rangeFor(segment: DomSegment, from: number, to: number, reuse: Range | undefined): Range | null {
   const start = pointAt(segment, from, false);
   const end = pointAt(segment, to, true);
   if (!start || !end) return null;
-  const range = start.node.ownerDocument.createRange();
+  const range = reuse ?? start.node.ownerDocument.createRange();
   try {
     range.setStart(start.node, start.offset);
     range.setEnd(end.node, end.offset);
@@ -170,6 +179,7 @@ export class FindOwner {
   #stamp: StampDto | null = null;
   #segments: readonly FindSegment[] = [];
   #matches: readonly FindMatch[] = [];
+  #previousRanges: Range[] = [];
   #marks = new Map<string, readonly string[]>();
   #index = 0;
   #unavailable = false;
@@ -344,6 +354,9 @@ export class FindOwner {
       if (!segments) { this.#fail(); return; }
       this.#unavailable = false;
       this.#segments = segments;
+      if (!this.#query || this.#stamp?.session !== stamp.session || this.#stamp.generation !== stamp.generation) {
+        this.#previousRanges = [];
+      }
       this.#stamp = stamp;
       this.#feedback = null;
       this.#rematch(false);
@@ -371,6 +384,7 @@ export class FindOwner {
     this.#openButton.hidden = false;
     delete this.#root.dataset.open;
     this.#clearPaint();
+    this.#previousRanges = [];
     this.#revealCaret();
     this.#editorElement.focus({ preventScroll: true });
   }
@@ -379,6 +393,7 @@ export class FindOwner {
     if (this.#destroyed) return;
     this.#destroyed = true;
     this.#clearPaint();
+    this.#previousRanges = [];
     const view = this.#document.defaultView;
     if (view && this.#sheet) {
       view.document.adoptedStyleSheets = view.document.adoptedStyleSheets.filter(sheet => sheet !== this.#sheet);
@@ -441,6 +456,7 @@ export class FindOwner {
     this.#drift = false;
     this.#segments = [];
     this.#matches = [];
+    this.#previousRanges = [];
     this.#marks = new Map();
     this.#index = 0;
     this.#stamp = null;
@@ -669,13 +685,16 @@ export class FindOwner {
       return domMatches.length === this.#matches.length ? domMatches : [];
     })();
     if (!same && !source.length) return [];
+    // Live ranges cost work on every DOM mutation until the engine collects
+    // them. Reposition the previous set instead of allocating one per keystroke.
     const ranges: Range[] = [];
     for (const match of source) {
       const segment = dom[match.segment];
-      const range = segment ? rangeFor(segment, match.from, match.to) : null;
-      if (range) ranges.push(range);
+      const range = segment ? rangeFor(segment, match.from, match.to, this.#previousRanges[ranges.length]) : null;
+      if (!range) return [];
+      ranges.push(range);
     }
-    return ranges.length === this.#matches.length ? ranges : [];
+    return ranges;
   }
 
   #paint(revealMatch: boolean): void {
@@ -684,6 +703,9 @@ export class FindOwner {
     // the matches and index for recovery, but never offer a blind replacement.
     this.#observer.takeRecords();
     const ranges = this.#ranges();
+    // Keep at most the last query's ranges while the panel is open. An empty
+    // field can immediately be refilled, but never keeps ranges across an edit.
+    if (this.#query) this.#previousRanges = ranges;
     this.#drift = this.#open && ranges.length !== this.#matches.length;
     this.#renderStatus();
     const current = ranges[this.#index];

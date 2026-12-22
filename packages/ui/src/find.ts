@@ -61,19 +61,24 @@ function splitsPair(text: string, offset: number): boolean {
   return left >= 0xd800 && left <= 0xdbff && right >= 0xdc00 && right <= 0xdfff;
 }
 
-function spansFor(segment: FindSegment, from: number, to: number): FindSpan[] {
+// Non-overlapping hits arrive in text order. Keep the start offset of
+// the current piece so a second hit in that piece can reuse it.
+interface PieceCursor { index: number; offset: number }
+
+function spansFor(segment: FindSegment, cursor: PieceCursor, from: number, to: number): FindSpan[] {
   const spans: FindSpan[] = [];
-  let cursor = 0;
-  for (const piece of segment.pieces) {
-    const next = cursor + piece.text.length;
-    const start = Math.max(from, cursor);
+  while (cursor.index < segment.pieces.length) {
+    const piece = segment.pieces[cursor.index]!;
+    const next = cursor.offset + piece.text.length;
+    const start = Math.max(from, cursor.offset);
     const end = Math.min(to, next);
     if (start < end) {
-      const lead = start - cursor;
-      spans.push({ node: piece.node, from: piece.from + lead, to: piece.from + (end - cursor) });
+      spans.push({ node: piece.node, from: piece.from + (start - cursor.offset), to: piece.from + (end - cursor.offset) });
     }
-    cursor = next;
-    if (cursor >= to) break;
+    if (to < next) break;
+    cursor.index++;
+    cursor.offset = next;
+    if (to === next) break;
   }
   return spans;
 }
@@ -139,6 +144,7 @@ export function findMatches(segments: readonly FindSegment[], query: string, cas
   for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
     const segment = segments[segmentIndex]!;
     const haystack = caseSensitive ? segment.text : findFold(segment.text);
+    const cursor = { index: 0, offset: 0 };
     let from = 0;
     while (from <= haystack.length - needle.length) {
       const at = haystack.indexOf(needle, from);
@@ -149,7 +155,7 @@ export function findMatches(segments: readonly FindSegment[], query: string, cas
         continue;
       }
       matches.push(Object.freeze({
-        segment: segmentIndex, from: at, to, spans: Object.freeze(spansFor(segment, at, to)),
+        segment: segmentIndex, from: at, to, spans: Object.freeze(spansFor(segment, cursor, at, to)),
       }));
       from = to;
     }
