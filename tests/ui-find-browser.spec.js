@@ -1656,3 +1656,52 @@ test('OSR-370 native highlights need no fallback listeners or layer', async ({ p
   expect(await call(page, 'highlight', id)).toMatchObject({ current: ['кот'], others: ['кот'], overlays: [] });
   await expect(page.locator('[data-editor-ui-find-layer]')).toHaveCount(0);
 });
+
+test('OSR-403 fallback highlights leave both words readable and clickable', async ({ page }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'Highlight', { configurable: true, value: undefined }));
+  const { id } = await mount(page, prose([paragraph('На крыше кот, рядом КОТ.')]), { locale: 'en', scroll: true });
+  const { canonical, history, revision, selection } = await call(page, 'read', id);
+  const root = page.locator('#' + id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('кот');
+  for (const forcedColors of ['none', 'active']) {
+    await page.emulateMedia({ forcedColors });
+    await frames(page);
+    // Leave the native caret alone. Hiding it would mutate the mounted DOM.
+    const pixels = await page.screenshot({ caret: 'initial', scale: 'css' });
+    const sample = await page.evaluate(async ({ id, png }) => {
+      const bytes = Uint8Array.from(atob(png), char => char.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      image.close();
+      const marks = ['match', 'current'].map(kind => {
+        const mark = document.querySelector('[data-editor-ui-find-mark=' + kind + ']');
+        const { x, y, width, height } = mark.getBoundingClientRect();
+        const target = document.elementFromPoint(x + width / 2, y + height / 2);
+        // Exclude the outline. A solid fill erases all internal glyph contrast.
+        const { data } = context.getImageData(Math.ceil(x) + 3, Math.ceil(y) + 3, Math.floor(width) - 7, Math.floor(height) - 7);
+        let low = 255, high = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const brightness = (data[i] + data[i + 1] + data[i + 2]) / 3;
+          low = Math.min(low, brightness);
+          high = Math.max(high, brightness);
+        }
+        return { spread: high - low, hitsText: document.getElementById(id + '-editor').contains(target),
+          outline: getComputedStyle(mark).outlineStyle };
+      });
+      return { forced: matchMedia('(forced-colors: active)').matches, marks };
+    }, { id, png: pixels.toString('base64') });
+    expect(sample.forced).toBe(forcedColors === 'active');
+    for (const mark of sample.marks) {
+      expect(mark.hitsText).toBe(true);
+      expect(mark.spread).toBeGreaterThan(90);
+    }
+    expect(sample.marks[1].outline).toBe('solid');
+    expect(sample.marks[0].outline).not.toBe(sample.marks[1].outline);
+  }
+  expect(await call(page, 'read', id)).toMatchObject({ canonical, history, revision, selection });
+});
