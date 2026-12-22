@@ -41,8 +41,9 @@ interface Generation {
   terminalUsed:boolean; terminalEcho:{readonly code:string|null;readonly fingerprint:string;readonly node:Node;readonly offset:number;ended:boolean}|null;
   submission:InputSubmissionV2|null; response:ResponseV2|null; outcome:CompositionRecovery['nativeOutcome'];
   accepted:Accepted|null;
+  navigation?:{key:string;id:string;serial:bigint}|null;
 }
-interface Permit { readonly key:string; readonly code:string; readonly shift:boolean; serial:bigint; readonly accepted:Accepted }
+interface Permit { readonly trusted:boolean; readonly key:string; readonly code:string; readonly shift:boolean; serial:bigint; readonly accepted:Accepted }
 interface NativeFrame { readonly base:DeepReadonly<StampDto>; readonly context:DeepReadonly<SessionContextV2>; readonly selection:DeepReadonly<SelectionDto>; readonly affected:readonly string[] }
 type Packet={readonly region:RecoveryRegion;readonly composition:CompositionRecovery};
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
@@ -69,11 +70,23 @@ export class CompositionOwner {
     this.#unsubscribe=configuration.selection.observeInputIntent((before,after,event)=>{
       configuration.observeIntent?.(before,after,event);
       const g=this.#generation;if(!g)return;
+      g.navigation=null;
       if(!configuration.selection.intentAvailable()){g.foreignDuringClaim=true;return;}
       if(event && this.#ownedEvents.has(event) && before===g.serial){
         g.serial=after;
         if(this.#permit?.serial===before){this.#permit.serial=after;this.#permit.accepted.serial=after;}
         return;
+      }
+      // SelectionOwner invalidates bookmarks even when navigation ends at
+      // the same caret. Only the matching release can confirm that no-op.
+      if(g.phase==='committed'&&event?.type==='keydown'&&event.isTrusted&&event.target===configuration.element
+        &&g.accepted?.serial===before&&g.serial===before&&after===before+1n&&!this.#permit&&!g.foreignDuringClaim){
+        const key=event as KeyboardEvent;
+        if(!key.defaultPrevented&&!key.isComposing&&key.keyCode!==229&&!key.repeat
+          &&!key.ctrlKey&&!key.metaKey&&!key.altKey&&!key.shiftKey&&this.#held.has(key.code||key.key)
+          &&['End','Home','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown'].includes(key.key)){
+          g.navigation={key:key.key,id:key.code||key.key,serial:after};
+        }
       }
       if(g.phase==='committing'){
         if(event===null && (this.#nativeScope || g.outcome==='queued') && before===g.serial)g.serial=after;
@@ -479,7 +492,9 @@ export class CompositionOwner {
     if((g.phase==='committed'||g.phase==='cancelled')&&!event.isComposing&&!compositionType(event.inputType)&&this.#permit){
       const permit=this.#permit;this.#permit=null;this.#retainEvent(event);
       const inputType=permit.key==='Backspace'?'deleteContentBackward':permit.key==='Delete'?'deleteContentForward':permit.key==='Enter'?(permit.shift?'insertLineBreak':'insertParagraph'):'insertText';
-      if(!event.cancelable||event.inputType!==inputType||inputType==='insertText'&&event.data!==permit.key||!this.#accepted(permit.accepted,permit.serial)||!this.#targetRange(event)&&!this.#typedBackspaceRange(event,permit)&&!this.#literalBackspaceRange(event,permit)){
+      if(!event.cancelable||event.inputType!==inputType||inputType==='insertText'&&event.data!==permit.key||!this.#accepted(permit.accepted,permit.serial)
+        ||!this.#targetRange(event)&&!this.#typedBackspaceRange(event,permit)
+          &&!this.#literalBackspaceRange(event,permit)&&!this.#basicBackspaceRange(event,permit)){
         this.#recover('ambiguous_tail',event);if(event.cancelable)event.preventDefault();return true;
       }
       g.literalWindow=null;
@@ -522,6 +537,36 @@ export class CompositionOwner {
     const c=this.#configuration,browser=c?.element.ownerDocument.getSelection();
     if(!c||!browser||!browser.isCollapsed||!browser.anchorNode||!c.element.contains(browser.anchorNode))return false;
     try{const ranges=event.getTargetRanges?.()??[];return ranges.length===0||ranges.length===1&&ranges[0].startContainer===browser.anchorNode&&ranges[0].endContainer===browser.focusNode&&ranges[0].startOffset===browser.anchorOffset&&ranges[0].endOffset===browser.focusOffset;}catch{return false;}
+  }
+  // Basic renderers have no typed result. A browser may report the deletion
+  // interval instead of the collapsed caret. Prove it against the native
+  // text and the registered DOM, then let ordinary Backspace own deletion.
+  #basicBackspaceRange(event:InputEvent,permit:Permit):boolean {
+    const c=this.#configuration,g=this.#generation,response=g?.response;
+    if(!c||!g||c.typed?.enabled()||g.phase!=='committed'||g.accepted!==permit.accepted
+      ||!permit.trusted||permit.key!=='Backspace'||permit.shift||!event.isTrusted||event.defaultPrevented
+      ||event.inputType!=='deleteContentBackward'||event.target!==c.element
+      ||response?.status!=='ok'||response.value.kind!=='mutation'||response.value.effect!=='changed')return false;
+    try {
+      const state=response.value.state,selection=state.selection;
+      if(!selection||!same(selection.anchor,selection.focus)||!same(c.readState(),state)
+        ||!c.canEdit()||c.busy()||!c.element.ownerDocument.hasFocus())return false;
+      const ranges=event.getTargetRanges();
+      if(ranges.length!==1)return false;
+      const range=ranges[0];
+      const start=c.view.textPosition(range.startContainer,range.startOffset);
+      const end=c.view.textPosition(range.endContainer,range.endOffset);
+      if(!start||!end||isDomRefusal(start)||isDomRefusal(end)||start.kind!=='text'||end.kind!=='text'
+        ||start.node!==end.node||!same(end,selection.focus)||start.offset>=end.offset||end.offset-start.offset>12)return false;
+      const leaf=c.view.geometryRow(end.node)?.view;
+      if(!leaf?.parent||leaf.text===null)return false;
+      const span={node:end.node,type_id:leaf.type_id,attributes:leaf.attributes,marks:leaf.marks,
+        from_utf16:start.offset,to_utf16:end.offset,text:leaf.text.slice(start.offset,end.offset)};
+      const region={block:leaf.parent,range:{anchor:start,focus:end},spans:[span]};
+      if(c.view.checkInputRegion(region,state.stamp)!==null)return false;
+      return !this.#destroyed&&!this.#blocked&&this.#generation===g&&g.response===response
+        &&g.accepted===permit.accepted&&c.canEdit()&&!c.busy()&&this.#accepted(permit.accepted,permit.serial);
+    }catch{return false;}
   }
   #typedBackspaceRange(event:InputEvent,permit:Permit):boolean {
     const c=this.#configuration,g=this.#generation,response=g?.response;
@@ -584,6 +629,7 @@ export class CompositionOwner {
     const c=this.#configuration,g=this.#generation;if(this.#destroyed||!c||!g||this.#blocked||g.phase==='recovery')return;
     // Idle typing keeps the existing ordinary path. Only this generation owns
     // held identities, using the existing bounded text budget for all payloads.
+    g.navigation=null;
     const id=event.code||event.key,previous=this.#held.has(id);
     const heldUnits=this.#heldUnits+(previous?0:id.length);
     const closingUnits=g.phase==='composing'?id.length:g.closingKey?.length??0;
@@ -604,12 +650,23 @@ export class CompositionOwner {
     if(previous||event.repeat||event.key==='Enter'&&(!g.closingKey||g.closingKey==='Enter'||g.closingKey==='NumpadEnter')&&!this.#enterReleased){this.#recover('ambiguous_tail',event);event.preventDefault();return;}
     if(this.#permit||!g.accepted||!this.#accepted(g.accepted)||c.busy()){this.#recover('ambiguous_tail',event);event.preventDefault();return;}
     if(this.#keyUnits()+event.key.length+event.code.length>TEXT_LIMIT){this.#recover('capture_limit',event);if(event.cancelable)event.preventDefault();return;}
-    this.#permit={key:event.key,code:event.code,shift:event.shiftKey,serial:g.accepted.serial,accepted:g.accepted};
+    this.#permit={trusted:event.isTrusted&&event.target===c.element&&!event.defaultPrevented,key:event.key,code:event.code,shift:event.shiftKey,serial:g.accepted.serial,accepted:g.accepted};
     this.#ownedEvents.add(event);c.selection.invalidate(false,event);this.#emit();
   }
   keyup(event:KeyboardEvent):void {
     if(this.#destroyed||!this.#generation)return;
-    const id=event.code||event.key;if(this.#held.delete(id))this.#heldUnits-=id.length;if(event.key==='Enter')this.#enterReleased=true;
+    const g=this.#generation,c=this.#configuration,nav=g.navigation;
+    g.navigation=null;
+    const id=event.code||event.key;
+    if(nav&&c&&event.isTrusted&&event.target===c.element&&event.key===nav.key&&nav.id===id&&this.#held.has(id)
+      &&!event.defaultPrevented&&!event.isComposing&&event.keyCode!==229&&!this.#blocked&&!this.#permit
+      &&g.phase==='committed'&&g.accepted&&same(g.accepted.selection.anchor,g.accepted.selection.focus)
+      &&c.element.ownerDocument.hasFocus()&&c.canEdit()&&!c.busy()&&this.#accepted(g.accepted,nav.serial)
+      &&this.#generation===g&&c.selection.intent()===nav.serial){
+      g.serial=g.accepted.serial=nav.serial;
+    }
+    if(this.#held.delete(id))this.#heldUnits-=id.length;
+    if(event.key==='Enter')this.#enterReleased=true;
     if(this.#permit&&(this.#permit.code||this.#permit.key)===(event.code||event.key))this.#permit=null;
     this.#emit();
   }
