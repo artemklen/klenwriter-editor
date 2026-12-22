@@ -46,6 +46,15 @@ export type UiFailure=DomRefusal|SelectionReadFailure|Readonly<{status:'ui_refus
 export type UiResult=UiFailure|Readonly<{status:'submitted';action:string;
  submission:Submission;focus:Promise<HostFocus>}>|Readonly<{
  status:'cancelled';action:string;restore:BookmarkRestore|null}>;
+/** Host policies for chapter shells. Omit an option to keep the default. */
+export interface UiFindOptions {
+ /** Visible vertical interval in viewport CSS pixels. Read on each reveal. */
+ readonly viewport?: () => Readonly<{ top: number; bottom: number }> | null;
+ /** Focus the field without jumping back to a previously selected result. */
+ readonly preservePositionOnOpen?: boolean;
+ /** Hide Find on editor insertion, deletion or composition, retaining the query. */
+ readonly closeOnInput?: boolean;
+}
 export interface EditorUi {
  readonly ready:Promise<{readonly status:'ready'}|UiFailure>;
  setLocale(locale:UiLocale):void;

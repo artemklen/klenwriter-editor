@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, NodeViewDto, SessionContextV2, StampDto, StateDto } from '@klenwriter/editor-sdk';
 import type { CssRect, HostFocus, InteractionMode, MountedEditor, MountedHostRequest, TableNavigationExit } from '@klenwriter/editor-dom';
-import type { EditorUi, UiAction, UiActionContext, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
+import type { EditorUi, UiFindOptions, UiAction, UiActionContext, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
 import { command, element, fields, host, id, json, list, text, UiError, unavailable } from './data.js';
 import { label } from './strings.js';
 import { documentCountUnavailable, documentCountsFromReply, formatDocumentCounts } from './text-stats.js';
@@ -26,7 +26,7 @@ interface Options {
   readonly onResult?: (result: UiResult) => void;
   readonly textStats?: UiTextStats;
   /** Host opt-in. Absent: no find chrome and no find shortcut. */
-  readonly find?: true;
+  readonly find?: true | UiFindOptions;
   /** Host opt-in. Absent: no focus control and no dimming. `enabled` starts it on. */
   readonly focusMode?: { readonly enabled: boolean };
   /** Host opt-in. Absent: no typewriter control and the previous scroll. `enabled` starts it on. */
@@ -132,9 +132,15 @@ function textStatsOption(value: unknown): UiTextStats {
   const wordGoal = f.wordGoal !== undefined ? wordGoalOption(f.wordGoal) : undefined;
   return Object.freeze({ project: f.project as UiTextStats['project'], ...(wordGoal ? { wordGoal } : {}) });
 }
-function findOption(value: unknown): true {
-  if (value !== true) throw new UiError('ui.invalid_options');
-  return true;
+function findOption(value: unknown): true | UiFindOptions {
+  if (value === true) return true;
+  const source = fields(value, [], ['viewport', 'preservePositionOnOpen', 'closeOnInput']);
+  if (source.viewport !== undefined && typeof source.viewport !== 'function'
+      || source.preservePositionOnOpen !== undefined && typeof source.preservePositionOnOpen !== 'boolean'
+      || source.closeOnInput !== undefined && typeof source.closeOnInput !== 'boolean') {
+    throw new UiError('ui.invalid_options');
+  }
+  return Object.freeze(source) as UiFindOptions;
 }
 function focusModeOption(value: unknown): { readonly enabled: boolean } {
   if (value === true) return Object.freeze({ enabled: false });
@@ -242,6 +248,7 @@ class Ui implements EditorUi {
     configuration.slots.toolbar.append(this.#toolbar); configuration.slots.gutter.append(this.#gutter); configuration.slots.entry.append(this.#entry);
     if (configuration.find) {
       this.#findOwner = new FindOwner({
+        behavior: configuration.find,
         editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
         locale: this.#locale, prefix: this.#prefix,
       });

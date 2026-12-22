@@ -19,6 +19,14 @@ type Assert<T extends true> = T;
 type Compatible<A,B> = A extends B ? true : false;
 type AuthorTools = Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'focusMode' | 'typewriter' | 'find' | 'outline'>;
 const toggles: AuthorTools = {focusMode:true,typewriter:true,find:true,outline:true};
+const shell: ActualUi.UiFindOptions = {
+  viewport: () => ({ top: 56, bottom: window.innerHeight }), preservePositionOnOpen: true, closeOnInput: true,
+};
+const chapter: AuthorTools = {find:shell};
+// @ts-expect-error A viewport must provide numeric edges.
+const badViewport: AuthorTools = {find:{viewport:()=>({top:'56px'})}};
+// @ts-expect-error Host options are explicit.
+const typo: AuthorTools = {find:{closeOnInpt:true}};
 const presets: AuthorTools = {focusMode:{enabled:false}, typewriter:{enabled:true}};
 type UI = Assert<Compatible<ActualUi.EditorUi,ExpectedUi.EditorUi>>;
 // Independent declarations intentionally have distinct nominal unique-symbol
