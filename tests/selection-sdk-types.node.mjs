@@ -10,8 +10,16 @@ test('selection read types: additive SDK2/mounted overloads preserve narrow lega
   const directory = mkdtempSync(join(tmpdir(), 'selection-sdk-types-'));
   try {
     const sdk = resolve('packages/sdk/dist/index.js'), dom = resolve('packages/dom/dist/index.js');
+    const ui = resolve('packages/ui/dist/index.js');
     const source = `import type { EditorController, EditorControllerV2, ReadRequestV2, Response, ResponseV2, StampDto, MutationRequestV2, Submission } from ${JSON.stringify(sdk)};
-import type { MountedEditor, DomRefusal, SelectionBookmark, WritingPositionToken } from ${JSON.stringify(dom)};
+import type { MountedEditor, MountedSelectionController, DomRefusal, SelectionBookmark, WritingPositionToken } from ${JSON.stringify(dom)};
+import type { createEditorUi } from ${JSON.stringify(ui)};
+// OSR-405: a 1.4 host can supply only the three required bookmark methods.
+declare const bookmarks: Pick<MountedSelectionController, 'captureBookmark' | 'restoreBookmark' | 'releaseBookmark'>;
+declare const host: Omit<MountedEditor, 'selection'>;
+const controller: MountedSelectionController = bookmarks;
+const compatible: MountedEditor = { ...host, selection: bookmarks };
+const forUi: Parameters<typeof createEditorUi>[0]['editor'] = { ...host, selection: bookmarks };
 declare const legacy:EditorController, editor:EditorControllerV2, mounted:MountedEditor, stamp:StampDto;
 declare const anyRead:ReadRequestV2;
 const acceptsLegacy=(value:Response)=>value;
@@ -30,6 +38,10 @@ const mutation:MutationRequestV2={kind:'selection_text',stamp,max_bytes:0};
 // @ts-expect-error Even ABI2 read results are never native mutation tickets.
 const fabricated:Submission=pure;
 const chapter = {chapterId:'chapter',canonicalRevision:'rev'};
+// The built-in controller provides both methods. Custom controllers can omit them.
+if (!mounted.selection.captureWritingPosition || !mounted.selection.restoreWritingPosition) {
+  throw new Error('This host does not support writing positions');
+}
 const saved = await mounted.selection.captureWritingPosition(chapter);
 if (saved.status === 'captured') {
  const position:WritingPositionToken = saved.token;
