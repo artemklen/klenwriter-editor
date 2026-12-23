@@ -27,27 +27,30 @@ this map. Generic names carry no mandatory KWDJ storage semantics.
 | `packages/angular` | `@klenwriter/editor-angular` | Angular binding |
 | `packages/kwdj` | `@klenwriter/editor-kwdj` | Optional KWDJ profile boundary |
 
-## Availability and publisher authorization
+## Registry checks and publisher authorization
 
-At `2026-10-17T07:00:09Z`, all ten exact public registry requests returned HTTP404;
-the [response fingerprints and URLs](../evidence/osr-54/availability.json) preserve
-that observation. Exact-name web searches returned no indexed matches. These are
-date-bound public observations, not name reservation or proof of ownership of an
-npm scope or private package. GitHub reports the repository public and the current
-account ADMIN. npm CLI returned ENEEDAUTH; public npm scope/profile pages returned
-403 to the reader. npm scope ownership and crates.io publisher authorization are
-unverified. No registry write, account signup, token creation or publish occurred.
+See [versioning](versioning.md) for the current stable release, its manifest
+and the checksums of published packages. Each new release requires
+[version-specific authorization](release-candidate.md) and fresh checks of
+publisher rights and availability.
 
-The checked-in Rust manifests use `publish = false` and the JavaScript workspace
-packages use `private: true`. The coordinated candidate archives use version
-`1.0.0` and have a release manifest with their source and checksums. The
-[release workflow](release-rollback.md) requires version-specific authorization
-and a fresh publisher rights and availability check before registry writes.
+### Historical checks before 1.0.0
 
-OSR-42 adds the optional `@klenwriter/editor-ui` package. Its separate
-[registry observation](../evidence/osr-42/package-name-availability.json) records
-HTTP404 on 2026-10-19; the original ten-name OSR-54 observation remains unchanged.
-This additional observation also makes no reservation or publishing claim.
+At `2026-10-17T07:00:09Z`, all ten exact public registry requests returned
+HTTP 404. The [OSR-54 response fingerprints and URLs](../evidence/osr-54/availability.json)
+preserve that observation. Exact-name web searches returned no indexed matches.
+GitHub reported a public repository and ADMIN access. The npm CLI returned
+ENEEDAUTH and public npm scope and profile pages returned HTTP 403. The
+check could establish neither npm scope ownership nor crates.io publishing
+rights. It made no registry writes, account signups or token changes.
+
+At that point the checked-in Rust manifests used `publish = false` and the
+JavaScript workspace packages used `private: true`. The coordinated 1.0.0
+candidate archives had a release manifest with their source and checksums.
+
+OSR-42 added the optional `@klenwriter/editor-ui` package. Its separate
+[registry observation](../evidence/osr-42/package-name-availability.json)
+records HTTP 404 on 2026-10-19. Neither observation reserved any names.
 
 ## Independent version namespaces
 

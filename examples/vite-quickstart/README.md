@@ -1,21 +1,23 @@
 # KlenWriter Editor with Vite
 
 Build a plain JavaScript editor for a site served at `/` or a path such as
-`/cms/`. This example uses Node.js 24.22.0, npm 11.14.0, Vite `8.3.8` and the
-prebuilt editor packages. The example manifest targets the `1.5.0` candidate.
-To test a local bundle from the repository root, run
-`node scripts/test-vite.mjs --candidate /absolute/path/to/candidate`.
-The steps below install the published `1.4.0` packages from npm.
+`/cms/`. This example uses Node.js 24.22.0, npm 11.14.0, Vite `8.3.8` and
+the prebuilt editor packages from npm. All six editor dependencies in the
+[example manifest](package.json) are pinned to `1.5.0`.
+
+To test a [local candidate](../../docs/release-candidate.md) instead, run
+`node scripts/test-vite.mjs --candidate /absolute/path/to/candidate` from
+the repository root.
 
 ## Run the example
 
 Copy [package.json](package.json), [index.html](index.html),
 [app.mjs](app.mjs) and [vite.config.mjs](vite.config.mjs) into an empty
-directory outside any workspace. Run these commands in Bash to replace
-all six editor pins together.
+directory outside any workspace. Install the pinned dependencies from npm
+and start Vite.
 
-```bash
-npm install --ignore-scripts --save-exact @klenwriter/editor{,-dom,-kwdj,-sdk,-ui,-wasm}@1.4.0 || exit 1
+```sh
+npm install --ignore-scripts || exit 1
 npm run dev
 ```
 

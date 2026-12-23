@@ -4,29 +4,37 @@
 
 Base URL: https://wasm.aklen.me/
 
-Version 1.4.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together. Existing documents need no migration.
+Version 1.5.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together. Existing documents need no migration.
 
-Shape a poem with [verse indentation](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/command-parity.md#poetry-admission-and-line-editing). Use the DOM editor with KWDJ renderers and the poetry profile. SDK2 lets you indent a line or selection by up to eight steps. One Undo restores the layout. Pasting multiple lines at the start of a line keeps their order and leading spaces.
+[Find](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/find.en.md) now follows a match even in a paragraph that fills several screens. It finds words split by Shift+Enter within a block and handles final Greek sigma in case-insensitive searches. A host can keep matches clear of a sticky chapter header.
 
-The DOM editor shows [table captions](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/command-parity.md#table-caption-editing) above the rows. To edit a caption, use `set_table_caption` with the KWDJ 1.1.0 profile.
+Preview [Replace all](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/replace.en.md) to see which matches will change, stay the same or be skipped. One command can change up to 256 text nodes. For example, 1,500 matches in one node fit. If the preview counts 257 nodes to change, narrow the search or replace individual matches. Single Replace skips a protected reference and moves to the next match.
 
-[Find](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/find.en.md) keeps focus after the last replacement. [Replace all](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/replace.en.md) counts only actual changes and skips protected references. One operation can change up to 256 text nodes. If the edit exceeds that limit, the document stays intact and the editor suggests narrowing the search or replacing individual matches.
+Let authors [return to their writing position](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/selection.md) when they reopen the same saved chapter revision. Copying and pasting a nonbreaking space preserves it even when the clipboard includes HTML. See [paste recovery](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/clipboard.md#recovering-a-refused-paste-in-a-host) for the case where the author switches chapters.
 
-Hosts that switch on `DomCode` should handle `dom.invalid_utf8` and `dom.replace_failed`. See [error handling and recovery](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/failure-states.md).
+With the KWDJ DOM adapter, [insert a table](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#creating-a-table) or [turn a paragraph into verse](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#converting-paragraphs-and-verse) in a poetry document. The mounted editor refuses conversions that would lose indentation or internal line breaks. Use the KWDJ 1.1.0 renderer and registry for [table captions](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#table-caption-editing).
 
-Authors can track [word and character counts](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/text-stats.en.md), set a [word goal](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/word-goal.en.md) and navigate the [chapter outline](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/chapter-outline.en.md). [Focus mode](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/focus-mode.en.md) dims surrounding text. [Typewriter mode](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/typewriter-mode.en.md) keeps the current line near the center.
+Hosts can localize [spoiler and disclosure labels](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#spoiler-and-disclosure-parity). See the [recovery guide](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/failure-states.md) for handling editor errors.
 
-Desktop Firefox and Chrome on Linux remain experimental. Mobile authoring and collaborative editing are deferred. The [verse layout tests](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/support.md#verse-layout-in-140) ran in Chromium, Firefox and WebKit. Installed Safari has yet to be retested for this change.
+Authors can track [word and character counts](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/text-stats.en.md), set a [word goal](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/word-goal.en.md) and navigate the [chapter outline](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/chapter-outline.en.md). [Focus mode](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/focus-mode.en.md) dims surrounding text. [Typewriter mode](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/typewriter-mode.en.md) keeps the current line near the center.
 
-MIT OR Apache-2.0
+Desktop Firefox and Chrome on Linux remain experimental. Mobile authoring and collaborative editing are deferred.
 
-For a plain JavaScript app with the KWDJ profile, install the editor and profile packages from npm.
+Version 1.5.0 uses the source-available [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/LICENSE) for original code and documentation. Read [Section 2](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/LICENSE#L23-L79) and [NOTICE](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/NOTICE) before use or redistribution. Releases through 1.4.0 retain MIT OR Apache-2.0 for original work. Third-party components and the [code of conduct](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/CODE_OF_CONDUCT.md) retain their own terms.
+
+Start with Vanilla for simple paragraphs. For verse or tables, use the DOM adapter or Angular. See the [package guide](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/workspace.md) to choose a KWDJ profile. Install Vanilla and the KWDJ package with npm.
 
 ```sh
-npm install @klenwriter/editor@1.4.0 @klenwriter/editor-kwdj@1.4.0
+npm install @klenwriter/editor@1.5.0 @klenwriter/editor-kwdj@1.5.0
 ```
 
-For the complete [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-vanilla.md) or the [Angular example with a toolbar](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-angular.md), use `@1.4.0` as the version suffix in the guide’s npm command. Each example installs six matching packages, including prebuilt WASM. No Rust toolchain is required.
+The [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-vanilla.md) and [Angular example with a toolbar](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-angular.md) each use six matching packages, including prebuilt WASM. Angular requires exactly `22.3.0`. The [Vite example](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/vite-quickstart/README.md) serves the editor at the site root or under a path such as `/cms/`.
+
+Some guides in the tag still show the previous release. Use the [example files from v1.5.0](https://github.com/artemklen/klenwriter-editor/tree/v1.5.0/examples) and set every KlenWriter package to `1.5.0`. In the download commands, use commit `f25db263ef254e524aae05aa1eae7c7a0a4c48aa` for the source files. For archive installation, use the 1.5.0 bundle filename and both SHA-256 values in the [release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0).
+
+Download the 7 npm packages and 11 Rust crates individually from their registries. Check the [registry checksums](https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/registry-readback.json) before use.
+
+The [release bundle](https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/klenwriter-editor-1.5.0-f25db263ef25.tar.gz) includes all 18 archives, standalone WASM, profiles and notices. Check the [manifest](https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/release-manifest.json) and the [SHA-256 checksums](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0) before installation.
 
 ### When not to use
 
@@ -41,14 +49,16 @@ Look elsewhere if you need any of these today.
 
 ## Integration
 
+- [Run the Vanilla example](https://wasm.aklen.me/#vanilla-quickstart)
+
 - [Page in Markdown](content.md)
-- [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-vanilla.md)
-- [Angular quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-angular.md)
-- [Native Rust quickstart](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-rust.md)
-- [v1 compatibility matrix](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/support.md)
+- [Vanilla quickstart](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-vanilla.md)
+- [Angular quickstart](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-angular.md)
+- [Native Rust quickstart](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-rust.md)
+- [v1 compatibility matrix](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/support.md)
 
 ## Source and release
 
 - [Source repository](https://github.com/artemklen/klenwriter-editor)
-- [Release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
-- [Security policy](https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/SECURITY.md)
+- [Release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0)
+- [Security policy](https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/SECURITY.md)

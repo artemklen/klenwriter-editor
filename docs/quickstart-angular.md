@@ -35,25 +35,25 @@ the peer, compiler pins, example or release checks.
 
 ## Test a local build
 
-The example in this checkout uses `1.5.0` archives. Follow the
+To test a local build, follow the
 [candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
-to test a local build. The npm and download instructions below use the
+with the example from the same checkout. The instructions below use the
 published release and its matching example files.
 
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs
-the published `1.4.0` packages together. The explicit package arguments replace
+the published `1.5.0` packages together. The explicit package arguments replace
 the example's local archive paths in `package.json`.
 To use the release archive instead, follow the [bundle instructions](#install-in-a-clean-directory).
 
 ```bash
 mkdir angular-quickstart && cd angular-quickstart || exit 1
-base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/0e37dd8c585180fb7dc9c872d55ca597e14517cd/examples/angular-quickstart
+base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/angular-quickstart
 for file in package.json angular.json tsconfig.json index.html main.ts; do
   curl -fsSL "$base/$file" -o "$file" || exit 1
 done
-npm install --ignore-scripts --save-exact @klenwriter/editor{-angular,-dom,-kwdj,-sdk,-ui,-wasm}@1.4.0 || exit 1
+npm install --ignore-scripts --save-exact @klenwriter/editor{-angular,-dom,-kwdj,-sdk,-ui,-wasm}@1.5.0 || exit 1
 npm run build || exit 1
 npm start
 ```
@@ -74,18 +74,18 @@ and destroys it on teardown. The global DOM and UI styles are listed in `angular
 ## Install in a clean directory
 
 To install the six editor packages from the release bundle, download the
-[1.4.0 archive](https://github.com/artemklen/klenwriter-editor/releases/download/v1.4.0/klenwriter-editor-1.4.0-0e37dd8c5851.tar.gz)
+[1.5.0 archive](https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/klenwriter-editor-1.5.0-f25db263ef25.tar.gz)
 into a fresh directory. Run these commands there with tar, jq and shasum.
 They verify the archive and manifest, then use the recorded source revision
 to fetch the matching example files.
 
 ```sh
-bundle_file=klenwriter-editor-1.4.0-0e37dd8c5851.tar.gz
-bundle_sha256=f82324a251b32be5e1661902adb6ad14617af3e2f46429a61156ad5cc7f8b38f
+bundle_file=klenwriter-editor-1.5.0-f25db263ef25.tar.gz
+bundle_sha256=fc827947c0d53135ee9c458c55b5417ecf9d27e0cf68055b396ac617059eda71
 printf '%s  %s\n' "$bundle_sha256" "$bundle_file" | shasum -a 256 -c - || exit 1
 tar -xzf "$bundle_file" || exit 1
 bundle="$PWD/candidate"
-manifest_sha256=1961b2ae54c5867d09a9482f2b6a936a6c3d1ece15ec20a9fe7166b9e1e48054
+manifest_sha256=5002280f97d05fd79b23f8d23cfda870c355a294ee54e2bb30359d9ae51607ea
 printf '%s  %s\n' "$manifest_sha256" "$bundle/release-manifest.json" | shasum -a 256 -c - || exit 1
 revision=$(jq -er '.source.commit' "$bundle/release-manifest.json") || exit 1
 source=https://raw.githubusercontent.com/artemklen/klenwriter-editor
@@ -97,7 +97,7 @@ for file in package.json angular.json tsconfig.json index.html main.ts; do
 done
 
 for name in editor-angular editor-dom editor-kwdj editor-sdk editor-ui editor-wasm; do
-  archive="klenwriter-$name-1.4.0.tgz"
+  archive="klenwriter-$name-1.5.0.tgz"
   digest=$(jq -er --arg path "npm/$archive" \
     '.artifacts[] | select(.kind == "npm" and .path == $path) | .sha256' \
     "$bundle/release-manifest.json") || exit 1

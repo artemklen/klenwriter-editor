@@ -4,9 +4,9 @@ Open a KWDJ document, insert a character through the typed editor command, and e
 
 ## Run with crates.io
 
-From the root of the [1.4.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0),
-use Rust `1.97.1` to run the example. Its [Cargo manifest](https://github.com/artemklen/klenwriter-editor/blob/v1.4.0/examples/native-quickstart/Cargo.toml)
-pins the editor crates to `1.4.0`.
+From the root of the [1.5.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.5.0),
+use Rust `1.97.1` to run the example. Its [Cargo manifest](https://github.com/artemklen/klenwriter-editor/blob/v1.5.0/examples/native-quickstart/Cargo.toml)
+pins the editor crates to `1.5.0`.
 
 ```sh
 cargo +1.97.1 run --manifest-path examples/native-quickstart/Cargo.toml --example quickstart
@@ -14,9 +14,9 @@ cargo +1.97.1 run --manifest-path examples/native-quickstart/Cargo.toml --exampl
 
 ## Package and run
 
-The [local example](../examples/native-quickstart/Cargo.toml) pins the
-candidate crates to `1.5.0`. Use Python 3.12 or later for the
-archive helper. Prepare the locked public Cargo dependencies once with
+To test a local candidate, use the [example](../examples/native-quickstart/Cargo.toml)
+from the same checkout. The archive helper needs Python 3.12 or later.
+Prepare the locked public Cargo dependencies once with
 `cargo +1.97.1 fetch --locked` from the repository root. The helper runs offline.
 
 From the repository root, choose a fresh output directory for the local archives.
