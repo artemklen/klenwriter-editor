@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { checkRobotsSource, verifySiteContent } from './site-content.mjs';
 import { readRegistryArtifact } from './registry-readback.mjs';
 
 const [version, digest, mode, deployment] = process.argv.slice(2);
@@ -40,6 +41,7 @@ assert.equal(receipt.manifestSha256, digest);
 assert.equal(receipt.version, version);
 assert.deepEqual(receipt.source, manifest.source);
 
+checkRobotsSource(readFileSync('site/robots.txt'));
 const html = readFileSync('site/index.html', 'utf8');
 const markdown = readFileSync('site/content.md', 'utf8');
 const llms = readFileSync('site/llms.txt', 'utf8');
@@ -96,7 +98,7 @@ if (mode === '--live') {
     const file = path === 'site/' ? 'site/index.html' : path.split('?')[0];
     const expected = execFileSync('git', ['show', deployment + ':' + file], { maxBuffer: 16 * 1024 * 1024 });
     const actual = await get(site + path.slice('site/'.length));
-    assert(actual.equals(expected), 'Public content differs for ' + path);
+    verifySiteContent(path, expected, actual);
     console.log('HTTP 200', path, sha256(actual));
   }
   for (const artifact of packages) {

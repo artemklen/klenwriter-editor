@@ -6,6 +6,32 @@ import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { capturedSourceHash } from '../scripts/m0-perf/source-integrity.mjs';
 import { identity } from '../scripts/package-identity.mjs';
+import { verifySiteContent } from '../scripts/release/site-content.mjs';
+
+test('the public robots response requires the exact deployed source and one server policy', () => {
+  const path = 'site/robots.txt';
+  const source = readFileSync(path);
+  const policy = Buffer.from(
+    '\n\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: Claude-Web\nDisallow: /\n\n' +
+    'User-agent: Claude-User\nDisallow: /\n\nUser-agent: Claude-SearchBot\nDisallow: /\n\n' +
+    'User-agent: anthropic-ai\nDisallow: /\n');
+  const response = Buffer.concat([source, policy]);
+  verifySiteContent(path, source, response);
+  for (const body of [
+    source, policy, response.subarray(1), response.subarray(0, -1),
+    Buffer.from(response.toString().replace('Claude-User', 'Claude-Other')),
+    Buffer.from(response.toString().replace('Disallow: /', 'Allow: /')),
+    Buffer.concat([response, policy]), Buffer.concat([response, Buffer.from('\n')]),
+  ]) {
+    assert.throws(() => verifySiteContent(path, source, body), /Public content differs/);
+  }
+  const duplicate = Buffer.concat([source, Buffer.from('USER-AGENT: claudebot # duplicate\nDisallow: /\n')]);
+  assert.throws(() => verifySiteContent(path, duplicate, Buffer.concat([duplicate, policy])), /server policy/);
+  for (const asset of ['site/', 'site/index.html', 'site/preview.png?v=1.5.0', 'site/other/robots.txt']) {
+    verifySiteContent(asset, source, source);
+    assert.throws(() => verifySiteContent(asset, source, response), /Public content differs/);
+  }
+});
 
 test('calibration verifies the historical lock and detects tampering independently of workspace updates', () => {
   const root = mkdtempSync(join(tmpdir(), 'editor-calibration-'));
