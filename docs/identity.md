@@ -19,6 +19,13 @@ this map. Generic names carry no mandatory KWDJ storage semantics.
 | `crates/engine` | `klenwriter-editor-engine` | Generic sessions/transactions boundary |
 | `crates/kwdj` | `klenwriter-editor-kwdj` | Separate KWDJ profile/codec |
 | `crates/wasm` | `klenwriter-editor-wasm` | WASM composition/distribution |
+| `crates/registry` | `klenwriter-editor-registry` | Extension registry and schema compiler |
+| `crates/protocol` | `klenwriter-editor-protocol` | Shared bridge protocol |
+| `crates/bridge` | `klenwriter-editor-bridge` | Typed session bridge and endpoint factories |
+| `crates/kwdj-sdk` | `klenwriter-editor-kwdj-sdk` | KWDJ adapter for the SDK |
+| `crates/notes` | `klenwriter-editor-notes` | Generic Notes profile and codec |
+| `crates/extensions` | `klenwriter-editor-extensions` | Runtime command recipes |
+| `crates/notes-sdk` | `klenwriter-editor-notes-sdk` | Generic Notes adapter for the SDK |
 | `packages/wasm` | `@klenwriter/editor-wasm` | Prebuilt artifact and glue |
 | `packages/sdk` | `@klenwriter/editor-sdk` | Generic SDK boundary |
 | `packages/dom` | `@klenwriter/editor-dom` | Generic DOM/input boundary |
