@@ -1,28 +1,23 @@
 # Compatibility and limitations
 
-## Candidate
+## KlenWriter Editor 1.5.0
 
-This checkout builds `1.5.0`. Use its [local archives](release-candidate.md)
-to test the changes. The installed-browser records below cover earlier builds.
-
-## KlenWriter Editor 1.4.0
-
-[`1.4.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
+[`1.5.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0)
 is the latest stable release under the [maintenance policy](support-policy.md).
 It targets the desktop environments below. There is no separately maintained
 older line. The `1.3.1` build was internal.
 
 Use the [Vanilla](quickstart-vanilla.md) or [Angular](quickstart-angular.md)
-quickstart to try published packages from npm. For a local bundle, use its
-matching [package map](../package-map.json), native crates, npm archives
-and prebuilt WASM together. See [release manifests and acceptance records](https://github.com/artemklen/klenwriter-editor/releases)
+quickstart to try published packages from npm. To test a [local candidate](release-candidate.md),
+use the matching [package map](../package-map.json), native crates, npm
+archives and prebuilt WASM together. See [release manifests and acceptance records](https://github.com/artemklen/klenwriter-editor/releases)
 for each published build.
 
 ## Desktop browser targets
 
 **Supported** identifies the browser and OS combinations targeted for
 installed-browser qualification. The versions in this table describe
-previously recorded runs. Qualification for a particular build applies
+runs on earlier builds. Qualification for a particular build applies
 only to the versions and scenarios in its own acceptance record.
 
 | Environment | Tier | Scope and evidence |

@@ -1,13 +1,5 @@
 # Roadmap
 
-## Candidate
-
-The [1.5.0 candidate](../CHANGELOG.md#150) adds chapter search controls,
-a replacement preview and [writing position restoration](selection.md).
-Hosts can create tables and convert paragraphs to verse with the
-[standard commands](command-parity.md). The [Vite example](../examples/vite-quickstart/README.md)
-covers production builds under a subpath.
-
 ## Released
 
 The editor ships as a coordinated set of Rust crates, npm packages and
@@ -23,6 +15,7 @@ The [changelog](../CHANGELOG.md) lists the changes in each distribution.
 | 1.2.0 | Hosts can add, edit or remove a table caption in one undoable command. |
 | 1.3.0 | Hosts can opt into [counts](text-stats.en.md), [word goals](word-goal.en.md), [find](find.en.md), [replace](replace.en.md), [focus mode](focus-mode.en.md), [typewriter mode](typewriter-mode.en.md) and a [chapter outline](chapter-outline.en.md). |
 | [1.4.0](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0) | Authors can [indent verse](command-parity.md#poetry-admission-and-line-editing) and see [table captions](command-parity.md#table-caption-editing). [Replace](replace.en.md) explains unchanged matches and the limit of 256 text nodes per command. The [Vanilla](quickstart-vanilla.md) and [Angular](quickstart-angular.md) examples install directly from npm. |
+| [1.5.0](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0) | Authors can preview [replacements](replace.en.md), [insert tables](command-parity.md#creating-a-table) and [convert paragraphs to verse](command-parity.md#converting-paragraphs-and-verse). Hosts can configure [chapter search](find.en.md) and [restore the writing position](selection.md). The [Vite example](../examples/vite-quickstart/README.md) covers production builds under a subpath. |
 
 Release 1.4.0 includes the changes from the internal 1.3.1 build. The find bar
 keeps focus after the final replacement, and regression tests check how older

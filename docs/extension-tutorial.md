@@ -1,11 +1,10 @@
 # Run and save a public extension
 
-Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and editor packages at version `1.4.0`.
+Use the authored Generic Notes D1 descriptor to add a callout and highlight to a note. Save the canonical JSON and reopen it in a fresh session with the same D1 descriptor. This headless example uses the prebuilt SDK2 WASM and editor packages at version `1.5.0`.
 
-Use the [1.4.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0)
-with the [published bundle](#use-the-published-bundle). To try the `1.5.0`
-candidate, build local archives from this checkout and run the tutorial
-from the same revision.
+Use the [1.5.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.5.0)
+with the [published bundle](#use-the-published-bundle). To test a local candidate,
+build the archives and run the tutorial from the same checkout.
 
 ## Run the tutorial
 
@@ -21,10 +20,11 @@ If the checked archives and their inventory already exist, start with the last c
 
 ### Use the published bundle
 
-Download the [1.4.0 bundle](https://github.com/artemklen/klenwriter-editor/releases/download/v1.4.0/klenwriter-editor-1.4.0-0e37dd8c5851.tar.gz),
-verify its SHA-256 against the [release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0)
-and extract it. From the repository root, pass the path to the extracted
-`candidate` directory to the runner.
+Download the [1.5.0 bundle](https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/klenwriter-editor-1.5.0-f25db263ef25.tar.gz),
+check its SHA-256 against the [release notes](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0)
+(`fc827947c0d53135ee9c458c55b5417ecf9d27e0cf68055b396ac617059eda71`)
+and extract it into an empty directory. From the repository root, pass the
+path to the extracted `candidate` directory to the runner.
 
 ```sh
 node examples/notes-extension/run-save-reopen.mjs /path/to/candidate

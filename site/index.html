@@ -14,10 +14,10 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="KlenWriter Editor — A block editor for the web">
   <meta property="og:url" content="https://wasm.aklen.me/">
-  <meta property="og:image" content="https://wasm.aklen.me/preview.png?v=1.4.0">
+  <meta property="og:image" content="https://wasm.aklen.me/preview.png?v=1.5.0">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="KlenWriter Editor — A block editor for the web. 1.4.0 released. MIT OR Apache-2.0.">
+  <meta property="og:image:alt" content="KlenWriter Editor — A block editor for the web. 1.5.0 released. MIT + NO CLAUDE.">
   <link rel="describedby" href="llms.txt">
   <script type="application/ld+json">
   {
@@ -27,10 +27,11 @@
     "url": "https://wasm.aklen.me/",
     "description": "A block editor for the web. KlenWriter Editor runs a Rust editing engine in the browser through WebAssembly.",
     "codeRepository": "https://github.com/artemklen/klenwriter-editor",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "license": {
       "@type": "CreativeWork",
-      "name": "MIT OR Apache-2.0"
+      "name": "MIT + NO CLAUDE License (MITNC-1.0)",
+      "url": "https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/LICENSE"
     }
   }
   </script>
@@ -42,7 +43,7 @@
       <div>
         <a href="#packages">Packages</a>
         <a href="#support">Browser support</a>
-        <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/README.md">Documentation</a>
+        <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/README.md">Documentation</a>
         <a href="https://github.com/artemklen/klenwriter-editor">GitHub</a>
       </div>
     </nav>
@@ -50,25 +51,26 @@
   <main>
     <section id="overview" aria-labelledby="intro">
       <div>
-        <p><a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0">1.4.0 released</a> · MIT OR Apache-2.0</p>
+        <p><a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0">1.5.0 released</a> · MIT + NO CLAUDE</p>
         <h1 id="intro">A block editor for the web.</h1>
         <p>KlenWriter Editor runs a Rust editing engine in the browser through WebAssembly. Build with plain JavaScript or Angular and keep control of how your app saves documents.</p>
-        <p><a href="#install">Install with npm</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-vanilla.md">Vanilla quickstart</a></p>
+        <p><a href="#install">Install with npm</a> <a href="#vanilla-quickstart">Vanilla quickstart</a></p>
       </div>
       <div aria-hidden="true"></div>
-      <p>Facts verified at <code>0e37dd8c585180fb7dc9c872d55ca597e14517cd</code></p>
+      <p>Facts verified at <code>f25db263ef254e524aae05aa1eae7c7a0a4c48aa</code></p>
     </section>
     <section id="status" aria-labelledby="status-title">
       <h2 id="status-title">Status and roadmap</h2>
       <div>
-        <p>Version 1.4.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together. Existing documents need no migration.</p>
-        <p>Shape a poem with <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/command-parity.md#poetry-admission-and-line-editing">verse indentation</a>. Use the DOM editor with KWDJ renderers and the poetry profile. SDK2 lets you indent a line or selection by up to eight steps. One Undo restores the layout. Pasting multiple lines at the start of a line keeps their order and leading spaces.</p>
-        <p>The DOM editor shows <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/command-parity.md#table-caption-editing">table captions</a> above the rows. To edit a caption, use <code>set_table_caption</code> with the KWDJ 1.1.0 profile.</p>
-        <p><a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/find.en.md">Find</a> keeps focus after the last replacement. <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/replace.en.md">Replace all</a> counts only actual changes and skips protected references. One operation can change up to 256 text nodes. If the edit exceeds that limit, the document stays intact and the editor suggests narrowing the search or replacing individual matches.</p>
-        <p>Hosts that switch on <code>DomCode</code> should handle <code>dom.invalid_utf8</code> and <code>dom.replace_failed</code>. See <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/failure-states.md">error handling and recovery</a>.</p>
-        <p>Authors can track <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/text-stats.en.md">word and character counts</a>, set a <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/word-goal.en.md">word goal</a> and navigate the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/chapter-outline.en.md">chapter outline</a>. <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/focus-mode.en.md">Focus mode</a> dims surrounding text. <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/typewriter-mode.en.md">Typewriter mode</a> keeps the current line near the center.</p>
-        <p>Desktop Firefox and Chrome on Linux remain experimental. Mobile authoring and collaborative editing are deferred. The <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/support.md#verse-layout-in-140">verse layout tests</a> ran in Chromium, Firefox and WebKit. Installed Safari has yet to be retested for this change.</p>
-        <p><a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0">Release notes</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/roadmap.md">Roadmap</a></p>
+        <p>Version 1.5.0 is published on npm and crates.io. Upgrade the web packages, Rust crates and WASM together. Existing documents need no migration.</p>
+        <p><a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/find.en.md">Find</a> now follows a match even in a paragraph that fills several screens. It finds words split by Shift+Enter within a block and handles final Greek sigma in case-insensitive searches. A host can keep matches clear of a sticky chapter header.</p>
+        <p>Preview <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/replace.en.md">Replace all</a> to see which matches will change, stay the same or be skipped. One command can change up to 256 text nodes. For example, 1,500 matches in one node fit. If the preview counts 257 nodes to change, narrow the search or replace individual matches. Single Replace skips a protected reference and moves to the next match.</p>
+        <p>Let authors <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/selection.md">return to their writing position</a> when they reopen the same saved chapter revision. Copying and pasting a nonbreaking space preserves it even when the clipboard includes HTML. See <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/clipboard.md#recovering-a-refused-paste-in-a-host">paste recovery</a> for the case where the author switches chapters.</p>
+        <p>With the KWDJ DOM adapter, <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#creating-a-table">insert a table</a> or <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#converting-paragraphs-and-verse">turn a paragraph into verse</a> in a poetry document. The mounted editor refuses conversions that would lose indentation or internal line breaks. Use the KWDJ 1.1.0 renderer and registry for <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#table-caption-editing">table captions</a>.</p>
+        <p>Hosts can localize <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/command-parity.md#spoiler-and-disclosure-parity">spoiler and disclosure labels</a>. See the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/failure-states.md">recovery guide</a> for handling editor errors.</p>
+        <p>Authors can track <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/text-stats.en.md">word and character counts</a>, set a <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/word-goal.en.md">word goal</a> and navigate the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/chapter-outline.en.md">chapter outline</a>. <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/focus-mode.en.md">Focus mode</a> dims surrounding text. <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/typewriter-mode.en.md">Typewriter mode</a> keeps the current line near the center.</p>
+        <p>Desktop Firefox and Chrome on Linux remain experimental. Mobile authoring and collaborative editing are deferred.</p>
+        <p><a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0">Release notes</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/roadmap.md">Roadmap</a></p>
       </div>
     </section>
     <section id="fit" aria-labelledby="fit-title">
@@ -116,7 +118,8 @@
     <section id="packages" aria-labelledby="packages-title">
       <h2 id="packages-title">Packages</h2>
       <div>
-        <p>Download the 7 npm packages and 11 Rust crates individually from their registries. Each package name links to its release archive. Check the <a href="https://github.com/artemklen/klenwriter-editor/releases/download/v1.4.0/registry-readback.json">registry checksums</a> before use.</p>
+        <p>Download the 7 npm packages and 11 Rust crates individually from their registries. Each package name links to its release archive. Check the <a href="https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/registry-readback.json">registry checksums</a> before use.</p>
+        <p>The <a href="https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/klenwriter-editor-1.5.0-f25db263ef25.tar.gz">release bundle</a> includes all 18 archives, standalone WASM, profiles and notices. Check the <a href="https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/release-manifest.json">manifest</a> and the <a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0">SHA-256 checksums</a> before installation.</p>
         <div>
           <h3 id="table-npm">npm</h3>
           <div aria-labelledby="table-npm" role="region" tabindex="0">
@@ -125,13 +128,13 @@
                 <tr><th scope="col">Package archive</th><th scope="col">Version</th><th scope="col">Purpose</th></tr>
               </thead>
               <tbody>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor/-/editor-1.4.0.tgz"><code>@klenwriter/editor</code></a></td><td>1.4.0</td><td>Plain JavaScript binding</td></tr>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-angular/-/editor-angular-1.4.0.tgz"><code>@klenwriter/editor-angular</code></a></td><td>1.4.0</td><td>Angular binding</td></tr>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-dom/-/editor-dom-1.4.0.tgz"><code>@klenwriter/editor-dom</code></a></td><td>1.4.0</td><td>Rendering and browser input</td></tr>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-ui/-/editor-ui-1.4.0.tgz"><code>@klenwriter/editor-ui</code></a></td><td>1.4.0</td><td>Writing tools, toolbar, block controls and dialogs</td></tr>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-sdk/-/editor-sdk-1.4.0.tgz"><code>@klenwriter/editor-sdk</code></a></td><td>1.4.0</td><td>Session lifecycle</td></tr>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-wasm/-/editor-wasm-1.4.0.tgz"><code>@klenwriter/editor-wasm</code></a></td><td>1.4.0</td><td>Prebuilt WebAssembly and JavaScript glue</td></tr>
-                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-kwdj/-/editor-kwdj-1.4.0.tgz"><code>@klenwriter/editor-kwdj</code></a></td><td>1.4.0</td><td>KWDJ profile</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor/-/editor-1.5.0.tgz"><code>@klenwriter/editor</code></a></td><td>1.5.0</td><td>Plain JavaScript binding</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-angular/-/editor-angular-1.5.0.tgz"><code>@klenwriter/editor-angular</code></a></td><td>1.5.0</td><td>Angular binding</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-dom/-/editor-dom-1.5.0.tgz"><code>@klenwriter/editor-dom</code></a></td><td>1.5.0</td><td>Rendering and browser input</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-ui/-/editor-ui-1.5.0.tgz"><code>@klenwriter/editor-ui</code></a></td><td>1.5.0</td><td>Writing tools, toolbar, block controls and dialogs</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-sdk/-/editor-sdk-1.5.0.tgz"><code>@klenwriter/editor-sdk</code></a></td><td>1.5.0</td><td>Session lifecycle</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-wasm/-/editor-wasm-1.5.0.tgz"><code>@klenwriter/editor-wasm</code></a></td><td>1.5.0</td><td>Prebuilt WebAssembly and JavaScript glue</td></tr>
+                <tr><td><a href="https://registry.npmjs.org/@klenwriter/editor-kwdj/-/editor-kwdj-1.5.0.tgz"><code>@klenwriter/editor-kwdj</code></a></td><td>1.5.0</td><td>KWDJ profile</td></tr>
               </tbody>
             </table>
           </div>
@@ -144,17 +147,17 @@
                 <tr><th scope="col">Crate archive</th><th scope="col">Version</th><th scope="col">Purpose</th></tr>
               </thead>
               <tbody>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-core/klenwriter-editor-core-1.4.0.crate"><code>klenwriter-editor-core</code></a></td><td>1.4.0</td><td>Document primitives</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-engine/klenwriter-editor-engine-1.4.0.crate"><code>klenwriter-editor-engine</code></a></td><td>1.4.0</td><td>Sessions and transactions</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-registry/klenwriter-editor-registry-1.4.0.crate"><code>klenwriter-editor-registry</code></a></td><td>1.4.0</td><td>Extension registry and schema compiler</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-extensions/klenwriter-editor-extensions-1.4.0.crate"><code>klenwriter-editor-extensions</code></a></td><td>1.4.0</td><td>Runtime command recipes</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-protocol/klenwriter-editor-protocol-1.4.0.crate"><code>klenwriter-editor-protocol</code></a></td><td>1.4.0</td><td>Shared bridge protocol</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-bridge/klenwriter-editor-bridge-1.4.0.crate"><code>klenwriter-editor-bridge</code></a></td><td>1.4.0</td><td>Typed session bridge</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-wasm/klenwriter-editor-wasm-1.4.0.crate"><code>klenwriter-editor-wasm</code></a></td><td>1.4.0</td><td>WASM entry point</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-kwdj/klenwriter-editor-kwdj-1.4.0.crate"><code>klenwriter-editor-kwdj</code></a></td><td>1.4.0</td><td>KWDJ profile and codec</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-kwdj-sdk/klenwriter-editor-kwdj-sdk-1.4.0.crate"><code>klenwriter-editor-kwdj-sdk</code></a></td><td>1.4.0</td><td>KWDJ adapter for the SDK</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-notes/klenwriter-editor-notes-1.4.0.crate"><code>klenwriter-editor-notes</code></a></td><td>1.4.0</td><td>Notes profile and codec</td></tr>
-                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-notes-sdk/klenwriter-editor-notes-sdk-1.4.0.crate"><code>klenwriter-editor-notes-sdk</code></a></td><td>1.4.0</td><td>Notes adapter for the SDK</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-core/klenwriter-editor-core-1.5.0.crate"><code>klenwriter-editor-core</code></a></td><td>1.5.0</td><td>Document primitives</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-engine/klenwriter-editor-engine-1.5.0.crate"><code>klenwriter-editor-engine</code></a></td><td>1.5.0</td><td>Sessions and transactions</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-registry/klenwriter-editor-registry-1.5.0.crate"><code>klenwriter-editor-registry</code></a></td><td>1.5.0</td><td>Extension registry and schema compiler</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-extensions/klenwriter-editor-extensions-1.5.0.crate"><code>klenwriter-editor-extensions</code></a></td><td>1.5.0</td><td>Runtime command recipes</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-protocol/klenwriter-editor-protocol-1.5.0.crate"><code>klenwriter-editor-protocol</code></a></td><td>1.5.0</td><td>Shared bridge protocol</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-bridge/klenwriter-editor-bridge-1.5.0.crate"><code>klenwriter-editor-bridge</code></a></td><td>1.5.0</td><td>Typed session bridge</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-wasm/klenwriter-editor-wasm-1.5.0.crate"><code>klenwriter-editor-wasm</code></a></td><td>1.5.0</td><td>WASM entry point</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-kwdj/klenwriter-editor-kwdj-1.5.0.crate"><code>klenwriter-editor-kwdj</code></a></td><td>1.5.0</td><td>KWDJ profile and codec</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-kwdj-sdk/klenwriter-editor-kwdj-sdk-1.5.0.crate"><code>klenwriter-editor-kwdj-sdk</code></a></td><td>1.5.0</td><td>KWDJ adapter for the SDK</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-notes/klenwriter-editor-notes-1.5.0.crate"><code>klenwriter-editor-notes</code></a></td><td>1.5.0</td><td>Notes profile and codec</td></tr>
+                <tr><td><a href="https://static.crates.io/crates/klenwriter-editor-notes-sdk/klenwriter-editor-notes-sdk-1.5.0.crate"><code>klenwriter-editor-notes-sdk</code></a></td><td>1.5.0</td><td>Notes adapter for the SDK</td></tr>
               </tbody>
             </table>
           </div>
@@ -165,7 +168,7 @@
       <h2 id="extensions-title">Extensions and profiles</h2>
       <div>
         <p>KWDJ and Generic Notes are independent profiles. Supply a JSON descriptor to extend Notes without rebuilding WASM, or compile a profile with the public Rust crates.</p>
-        <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/extension-tutorial.md">extension tutorial</a> adds a callout and a highlight, saves canonical JSON and reopens the note in a fresh session.</p>
+        <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/extension-tutorial.md">extension tutorial</a> adds a callout and a highlight, saves canonical JSON and reopens the note in a fresh session.</p>
       </div>
     </section>
     <section id="usage" aria-labelledby="usage-title">
@@ -173,27 +176,41 @@
       <div>
         <div>
           <h3 id="install">Install with npm</h3>
-          <p>For a plain JavaScript app with the KWDJ profile, install the editor and profile packages from npm.</p>
-          <pre tabindex="0"><code class="language-sh"><span>npm</span> install @klenwriter/editor@1.4.0 @klenwriter/editor-kwdj@1.4.0</code></pre>
-          <p>For the complete <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-vanilla.md">Vanilla quickstart</a> or the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-angular.md">Angular example with a toolbar</a>, use <code>@1.4.0</code> as the version suffix in the guide’s npm command. Each example installs six matching packages, including prebuilt WASM. No Rust toolchain is required.</p>
+          <p>Start with Vanilla for simple paragraphs. For verse or tables, use the DOM adapter or Angular. See the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/workspace.md">package guide</a> to choose a KWDJ profile. Install Vanilla and the KWDJ package with npm.</p>
+          <pre tabindex="0"><code class="language-sh"><span>npm</span> install @klenwriter/editor@1.5.0 @klenwriter/editor-kwdj@1.5.0</code></pre>
+          <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-vanilla.md">Vanilla quickstart</a> and <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-angular.md">Angular example with a toolbar</a> each use six matching packages, including prebuilt WASM. Angular requires exactly <code>22.3.0</code>. The <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/vite-quickstart/README.md">Vite example</a> serves the editor at the site root or under a path such as <code>/cms/</code>.</p>
+          <p>Some guides in the tag still show the previous release. Use the <a href="https://github.com/artemklen/klenwriter-editor/tree/v1.5.0/examples">example files from v1.5.0</a> and set every KlenWriter package to <code>1.5.0</code>. In the download commands, use commit <code>f25db263ef254e524aae05aa1eae7c7a0a4c48aa</code> for the source files. For archive installation, use the 1.5.0 bundle filename and both SHA-256 values in the <a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0">release notes</a>.</p>
+        </div>
+        <div>
+          <h3 id="vanilla-quickstart">Vanilla quickstart</h3>
+          <p>Run this in Bash with curl, Node.js 24.22.0 and npm 11.14.0. It creates a new directory and downloads the five example files from the release commit.</p>
+          <pre tabindex="0"><code class="language-bash">mkdir vanilla-quickstart &amp;&amp; cd vanilla-quickstart || exit 1
+base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/vanilla-quickstart
+for file in package.json index.html app.mjs serve.mjs hills.png; do
+  curl -fsSL "$base/$file" -o "$file" || exit 1
+done
+npm install --ignore-scripts --save-exact @klenwriter/editor{,-dom,-kwdj,-sdk,-ui,-wasm}@1.5.0 || exit 1
+cp node_modules/@klenwriter/editor-kwdj/dist/registry.json kwdj-registry.json || exit 1
+npm start</code></pre>
+          <p>Open <code>http://127.0.0.1:4173/</code> and wait for “Editor ready”. Edit a paragraph and click Save. Refresh the page and click Reopen saved to check your edit.</p>
         </div>
         <div>
           <h3>Save a document</h3>
-          <p>Mount the editor and wait for it to be ready. This excerpt from the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/examples/vanilla-quickstart/app.mjs">example app</a> exports the current document for saving.</p>
+          <p>Mount the editor and wait for it to be ready. This excerpt from the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/vanilla-quickstart/app.mjs">example app</a> exports the current document for saving.</p>
           <pre tabindex="0"><code class="language-js"><span>async</span> <span>function</span> snapshot() {
   <span>const</span> result = <span>await</span> exportDocument(editor);
   <span>if</span> (result.status !== <span>'exported'</span>) <span>throw</span> <span>new</span> Error(JSON.stringify(result));
   canonical.textContent = result.canonicalJson;
   <span>return</span> result.canonicalJson;
 }</code></pre>
-          <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/examples/vanilla-alpha/README.md">standalone playground</a> is a historical example you run locally. For other integrations, see the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-angular.md">Angular quickstart</a> or <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/quickstart-rust.md">native Rust quickstart</a>.</p>
+          <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/vanilla-alpha/README.md">standalone playground</a> is a historical example you run locally. For other integrations, see the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-angular.md">Angular quickstart</a> or <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/quickstart-rust.md">native Rust quickstart</a>.</p>
         </div>
       </div>
     </section>
     <section id="build" aria-labelledby="build-title">
       <h2 id="build-title">Build from source</h2>
       <div>
-        <p>From the <a href="https://github.com/artemklen/klenwriter-editor/tree/v1.4.0">v1.4.0 source tree</a>, use Node.js 24.22.0, npm 11.14.0 and rustup with Rust 1.97.1. Follow the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/CONTRIBUTING.md">build instructions</a> for platform prerequisites.</p>
+        <p>From the <a href="https://github.com/artemklen/klenwriter-editor/tree/v1.5.0">v1.5.0 source tree</a>, use Node.js 24.22.0, npm 11.14.0 and rustup with Rust 1.97.1. Follow the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/CONTRIBUTING.md">build instructions</a> for platform prerequisites.</p>
         <pre tabindex="0"><code class="language-sh"><span>npm</span> ci --ignore-scripts
 <span>cargo</span> install wasm-bindgen-cli --version 0.2.129 --locked --root .tools
 <span>PLAYWRIGHT_SKIP_BROWSER_GC=1</span> npx playwright install chromium firefox webkit
@@ -204,7 +221,7 @@
     <section id="support" aria-labelledby="table-support">
       <h2 id="table-support">Browser and input support matrix</h2>
       <div>
-        <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/support.md">v1 compatibility matrix</a> covers desktop editing. Supported targets include Russian and English input, ordinary dead keys, keyboard navigation and focus.</p>
+        <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/support.md">v1 compatibility matrix</a> covers desktop editing. Supported targets include Russian and English input, ordinary dead keys, keyboard navigation and focus.</p>
         <div aria-labelledby="table-support" role="region" tabindex="0">
           <table>
             <thead>
@@ -226,46 +243,51 @@
     <section id="quality" aria-labelledby="quality-title">
       <h2 id="quality-title">Quality and evidence</h2>
       <div>
-        <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/mounted-corpus.md">mounted test corpus</a> exercises the DOM adapter and packaged WASM with document edits, undo history, reopening and expected rejections. The suite runs in Chromium, WebKit and Firefox.</p>
-        <p>Automated WebKit runs do not establish Safari support on their own. Inserting Unicode text does not test an operating system’s input method. See the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/docs/accessibility.md">accessibility guide</a> for the scope of keyboard and screen reader testing.</p>
+        <p>The <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/mounted-corpus.md">mounted test corpus</a> exercises the DOM adapter and packaged WASM with document edits, undo history, reopening and expected rejections. The suite runs in Chromium, WebKit and Firefox.</p>
+        <p>Automated WebKit runs do not establish Safari support on their own. Inserting Unicode text does not test an operating system’s input method. See the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/docs/accessibility.md">accessibility guide</a> for the scope of keyboard and screen reader testing.</p>
       </div>
     </section>
     <section id="license" aria-labelledby="license-title">
       <h2 id="license-title">License, contributing, security and links</h2>
       <div>
-        <p>Choose <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/LICENSE-MIT">MIT</a> or <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/LICENSE-APACHE">Apache-2.0</a> for the original code and documentation. The <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/CODE_OF_CONDUCT.md">code of conduct</a> has its own license.</p>
-        <p>Read the <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/CONTRIBUTING.md">contribution guide</a> to submit a patch or report a bug. For a suspected vulnerability, sign in to GitHub and <a href="https://github.com/artemklen/klenwriter-editor/security/advisories/new">report it privately through GitHub Security Advisories</a>.</p>
-        <p><a href="https://github.com/artemklen/klenwriter-editor">Source repository</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/package-map.json">Package map</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/0e37dd8c585180fb7dc9c872d55ca597e14517cd/SECURITY.md">Security policy</a> <a href="content.md">Page in Markdown</a></p>
+        <p>Version 1.5.0 uses the source-available <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/LICENSE">MIT + NO CLAUDE License (MITNC-1.0)</a> for original code and documentation. Read <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/LICENSE#L23-L79">Section 2</a> and <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/NOTICE">NOTICE</a> before use or redistribution. Releases through 1.4.0 retain MIT OR Apache-2.0 for original work. Third-party components and the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/CODE_OF_CONDUCT.md">code of conduct</a> retain their own terms.</p>
+        <p>Read the <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/CONTRIBUTING.md">contribution guide</a> to submit a patch or report a bug. For a suspected vulnerability, sign in to GitHub and <a href="https://github.com/artemklen/klenwriter-editor/security/advisories/new">report it privately through GitHub Security Advisories</a>.</p>
+        <p><a href="https://github.com/artemklen/klenwriter-editor">Source repository</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/package-map.json">Package map</a> <a href="https://github.com/artemklen/klenwriter-editor/blob/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/SECURITY.md">Security policy</a> <a href="content.md">Page in Markdown</a></p>
         <div>
           <h3 id="table-sources">Sources</h3>
-          <p>The <a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0">1.4.0 release</a> records publication and archive checksums. File references below use the first eight characters of the verified commit.</p>
+          <p>The <a href="https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0">1.5.0 release</a> records publication and archive checksums. File references below use the first eight characters of the verified commit.</p>
           <div aria-labelledby="table-sources" role="region" tabindex="0">
             <table>
               <thead>
                 <tr><th scope="col">Topic</th><th scope="col">Source lines at commit</th></tr>
               </thead>
               <tbody>
-                <tr><td>Editor and integrations</td><td><code>README.md:3-11@0e37dd8c</code> · <code>docs/ui.md:3-7@0e37dd8c</code></td></tr>
-                <tr><td>Release and upgrade</td><td><code>CHANGELOG.md:3-32@0e37dd8c</code></td></tr>
-                <tr><td>Verse commands and layout</td><td><code>docs/command-parity.md:159-187@0e37dd8c</code> · <code>docs/support.md:36-50@0e37dd8c</code></td></tr>
-                <tr><td>Table captions</td><td><code>docs/command-parity.md:117-119@0e37dd8c</code> · <code>docs/command-parity.md:136-140@0e37dd8c</code></td></tr>
-                <tr><td>Find, replace and undo</td><td><code>docs/find.en.md:3-14@0e37dd8c</code> · <code>docs/replace.en.md:5-23@0e37dd8c</code> · <code>CHANGELOG.md:11-16@0e37dd8c</code></td></tr>
-                <tr><td>Limit of 256 text nodes</td><td><code>docs/replace.en.md:23-27@0e37dd8c</code> · <code>tests/ui-find-browser.spec.js:1231-1260@0e37dd8c</code></td></tr>
-                <tr><td>DOM error handling</td><td><code>docs/failure-states.md:3-15@0e37dd8c</code> · <code>CHANGELOG.md:17-23@0e37dd8c</code></td></tr>
-                <tr><td>Optional writing tools</td><td><code>README.md:51-59@0e37dd8c</code></td></tr>
-                <tr><td>Roadmap and collaboration</td><td><code>docs/roadmap.md:30-38@0e37dd8c</code> · <code>docs/support.md:88-93@0e37dd8c</code></td></tr>
-                <tr><td>Browser tiers, input and screen readers</td><td><code>docs/support.md:18-30@0e37dd8c</code> · <code>docs/accessibility.md:13-15@0e37dd8c</code></td></tr>
-                <tr><td>Storage, media and identity</td><td><code>docs/support.md:81-86@0e37dd8c</code></td></tr>
-                <tr><td>Rust and browser layers</td><td><code>docs/dom.md:3-9@0e37dd8c</code> · <code>README.md:40-49@0e37dd8c</code></td></tr>
-                <tr><td>Crates and versions</td><td><code>package-map.json:7-19@0e37dd8c</code> · <code>package-map.json:23-83@0e37dd8c</code></td></tr>
-                <tr><td>Web packages and versions</td><td><code>package-map.json:8@0e37dd8c</code> · <code>package-map.json:84-126@0e37dd8c</code> · <code>packages/ui/package.json:5@0e37dd8c</code></td></tr>
-                <tr><td>Profiles and extensions</td><td><code>docs/extensions.md:3-11@0e37dd8c</code> · <code>docs/extensions.md:15-22@0e37dd8c</code> · <code>docs/extension-tutorial.md:6@0e37dd8c</code></td></tr>
-                <tr><td>Install and quickstarts</td><td><code>README.md:61-67@0e37dd8c</code> · <code>docs/quickstart-vanilla.md:3-32@0e37dd8c</code> · <code>docs/quickstart-angular.md:3-36@0e37dd8c</code> · <code>docs/quickstart-rust.md:6-17@0e37dd8c</code></td></tr>
-                <tr><td>Vanilla example</td><td><code>examples/vanilla-quickstart/app.mjs:2-6@0e37dd8c</code> · <code>examples/vanilla-quickstart/app.mjs:45-50@0e37dd8c</code></td></tr>
-                <tr><td>Local playground</td><td><code>docs/support.md:68-79@0e37dd8c</code> · <code>examples/vanilla-alpha/README.md:3-7@0e37dd8c</code></td></tr>
-                <tr><td>Toolchain and checks</td><td><code>README.md:81-89@0e37dd8c</code> · <code>CONTRIBUTING.md:80-95@0e37dd8c</code></td></tr>
-                <tr><td>Test scope and limitations</td><td><code>docs/mounted-corpus.md:3-10@0e37dd8c</code> · <code>docs/mounted-corpus.md:24-32@0e37dd8c</code> · <code>README.md:122-124@0e37dd8c</code> · <code>docs/accessibility.md:13-15@0e37dd8c</code></td></tr>
-                <tr><td>Licensing and reporting</td><td><code>README.md:13-17@0e37dd8c</code> · <code>README.md:69-74@0e37dd8c</code> · <code>CONTRIBUTING.md:3-18@0e37dd8c</code> · <code>SECURITY.md:3-9@0e37dd8c</code></td></tr>
+                <tr><td>Editor and integrations</td><td><code>README.md:3-11@f25db263</code> · <code>docs/ui.md:3-7@f25db263</code> · <code>docs/workspace.md:3-16@f25db263</code></td></tr>
+                <tr><td>Release and upgrade</td><td><code>CHANGELOG.md:3-39@f25db263</code></td></tr>
+                <tr><td>Find in a chapter</td><td><code>docs/find.en.md:20-41@f25db263</code> · <code>docs/find.en.md:43-65@f25db263</code></td></tr>
+                <tr><td>Replace and protected references</td><td><code>docs/replace.en.md:9-37@f25db263</code> · <code>tests/ui-find-browser.spec.js:2105-2142@f25db263</code></td></tr>
+                <tr><td>Limit of 256 text nodes</td><td><code>docs/replace.en.md:23-37@f25db263</code> · <code>tests/ui-find-browser.spec.js:1959-1990@f25db263</code></td></tr>
+                <tr><td>Writing position</td><td><code>docs/selection.md:73-112@f25db263</code> · <code>docs/selection.md:114-129@f25db263</code></td></tr>
+                <tr><td>Clipboard recovery</td><td><code>docs/clipboard.md:37-41@f25db263</code> · <code>docs/clipboard.md:146-159@f25db263</code></td></tr>
+                <tr><td>Tables and captions</td><td><code>docs/command-parity.md:138-166@f25db263</code> · <code>docs/command-parity.md:170-182@f25db263</code></td></tr>
+                <tr><td>Verse commands and layout</td><td><code>docs/command-parity.md:212-229@f25db263</code> · <code>docs/command-parity.md:231-259@f25db263</code> · <code>docs/support.md:41-55@f25db263</code></td></tr>
+                <tr><td>Spoilers and disclosures</td><td><code>docs/command-parity.md:95-108@f25db263</code></td></tr>
+                <tr><td>DOM error handling</td><td><code>docs/failure-states.md:3-15@f25db263</code></td></tr>
+                <tr><td>Optional writing tools</td><td><code>README.md:83-87@f25db263</code></td></tr>
+                <tr><td>Roadmap and collaboration</td><td><code>docs/roadmap.md:35-41@f25db263</code> · <code>docs/support.md:93-98@f25db263</code></td></tr>
+                <tr><td>Browser tiers, input and screen readers</td><td><code>docs/support.md:21-39@f25db263</code> · <code>docs/accessibility.md:13-15@f25db263</code></td></tr>
+                <tr><td>Storage, media and identity</td><td><code>docs/support.md:86-91@f25db263</code></td></tr>
+                <tr><td>Rust and browser layers</td><td><code>docs/dom.md:3-9@f25db263</code> · <code>README.md:68-77@f25db263</code></td></tr>
+                <tr><td>Crates and versions</td><td><code>package-map.json:7-19@f25db263</code> · <code>package-map.json:23-83@f25db263</code></td></tr>
+                <tr><td>Web packages and versions</td><td><code>package-map.json:8@f25db263</code> · <code>package-map.json:84-126@f25db263</code> · <code>packages/ui/package.json:5@f25db263</code></td></tr>
+                <tr><td>Profiles and extensions</td><td><code>docs/extensions.md:3-11@f25db263</code> · <code>docs/extensions.md:15-22@f25db263</code> · <code>docs/extension-tutorial.md:39-46@f25db263</code></td></tr>
+                <tr><td>Install and quickstarts</td><td><code>README.md:89-95@f25db263</code> · <code>docs/quickstart-vanilla.md:3-33@f25db263</code> · <code>docs/quickstart-angular.md:3-25@f25db263</code> · <code>docs/quickstart-angular.md:43-58@f25db263</code> · <code>docs/quickstart-rust.md:5-18@f25db263</code></td></tr>
+                <tr><td>Vite development and production</td><td><code>examples/vite-quickstart/README.md:28-61@f25db263</code></td></tr>
+                <tr><td>Vanilla example</td><td><code>examples/vanilla-quickstart/app.mjs:2-6@f25db263</code> · <code>examples/vanilla-quickstart/app.mjs:45-50@f25db263</code></td></tr>
+                <tr><td>Local playground</td><td><code>docs/support.md:73-84@f25db263</code> · <code>examples/vanilla-alpha/README.md:3-7@f25db263</code></td></tr>
+                <tr><td>Toolchain and checks</td><td><code>README.md:109-117@f25db263</code> · <code>CONTRIBUTING.md:85-95@f25db263</code></td></tr>
+                <tr><td>Test scope and limitations</td><td><code>docs/mounted-corpus.md:3-10@f25db263</code> · <code>docs/mounted-corpus.md:24-32@f25db263</code> · <code>README.md:150-152@f25db263</code> · <code>docs/accessibility.md:13-15@f25db263</code></td></tr>
+                <tr><td>Licensing and reporting</td><td><code>README.md:30-40@f25db263</code> · <code>LICENSE:23-79@f25db263</code> · <code>NOTICE:4-29@f25db263</code> · <code>README.md:97-102@f25db263</code> · <code>CONTRIBUTING.md:3-18@f25db263</code> · <code>SECURITY.md:3-9@f25db263</code></td></tr>
               </tbody>
             </table>
           </div>

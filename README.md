@@ -27,24 +27,25 @@ toolbar and the versioned dependency table.
 
 GitHub is the canonical repository. No GitLab mirror is configured or planned.
 
-This branch uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) for
+Starting with version 1.5.0, the project uses the
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) for
 original code and documentation. This source-available license excludes
-Anthropic and the other parties defined in Section 2. Independent users may
-choose their tools for their own non-Anthropic purposes. Do not knowingly
-provide the work or its derivatives to excluded parties. When redistributing
-the work, keep the copyright and permission notices and the Section 2 exclusion.
+Anthropic and the other parties defined in [Section 2](LICENSE#L23-L79).
+Independent users may choose their tools for their own non-Anthropic purposes.
+Do not knowingly provide the work or its derivatives to excluded parties.
+When redistributing the work, keep the copyright and permission notices and
+the Section 2 exclusion.
 See [NOTICE](NOTICE) for scope, exceptions and historical terms.
 
 Published releases through [1.4.0](https://github.com/artemklen/klenwriter-editor/tree/v1.4.0)
-retain **MIT OR Apache-2.0** for the project's original work. The license
-change applies to development after that release.
+retain **MIT OR Apache-2.0** for the project's original work.
 
 The distribution name is **KlenWriter Editor**. It uses
 `klenwriter-editor-*` Rust crates and `@klenwriter/editor*` web packages. Names and
 versions are recorded in the [package map](package-map.json).
 [Distribution identity](docs/identity.md).
 
-The current stable release is [`1.4.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.4.0).
+The current stable release is [`1.5.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0).
 Try the published packages with the [Vanilla](docs/quickstart-vanilla.md)
 or [Angular](docs/quickstart-angular.md) npm quickstart. Both guides also
 cover installation from the release bundle. The [Rust quickstart](docs/quickstart-rust.md)
@@ -54,16 +55,17 @@ Use the web packages, native crates, prebuilt WASM and KWDJ corpus from the
 same release. The internal `1.3.1` build was reserved for CMS testing.
 Its changes shipped in `1.4.0`.
 
-This checkout targets the [1.5.0 candidate](CHANGELOG.md#150). To try its
-chapter search, replacement preview and writing position support, use the
-[local build and consumer checks](docs/release-candidate.md) with a matching
-set of archives.
+[Version 1.5.0](CHANGELOG.md#150) adds [chapter search controls](docs/find.en.md),
+a [replacement preview](docs/replace.en.md) and [writing position restoration](docs/selection.md).
+Hosts can [insert tables and convert paragraphs to verse](docs/command-parity.md).
+Existing KWDJ documents need no migration.
 
 See the [1.4.0 changes](CHANGELOG.md#140) for verse indentation, visible
 table captions and updated replacement behavior.
 
-[Build a release candidate](docs/release-candidate.md),
-[GitHub releases](https://github.com/artemklen/klenwriter-editor/releases)
+To test a local candidate, [build and check its archives](docs/release-candidate.md)
+from the same revision. Find published bundles and their checksums on
+[GitHub Releases](https://github.com/artemklen/klenwriter-editor/releases).
 
 The headless SDK supports compatible ABI1 and explicit ABI2 in one prebuilt
 WASM. [Extension authors](docs/extensions.md) can supply bounded runtime JSON
@@ -89,6 +91,7 @@ in the host configuration. The settings stay outside the KWDJ document.
 ## Get started
 
 - [Vanilla quickstart](docs/quickstart-vanilla.md)
+- [Vite quickstart](examples/vite-quickstart/README.md)
 - [Native Rust quickstart](docs/quickstart-rust.md)
 - [Zoneless Angular quickstart](docs/quickstart-angular.md)
 - [Historical standalone playground (0.1.0-alpha.1)](examples/vanilla-alpha/README.md)
