@@ -237,6 +237,14 @@ landing page at `wasm.aklen.me` over HTTPS. This includes patch releases.
    The check reads the public release assets, compares the homepage, every
    tracked file in `site/` and the versioned preview byte for byte, and
    verifies each linked registry archive against the approved manifest.
+   For `/robots.txt`, nginx appends a fixed policy to the deployed file
+   (OPS-742). The check requires the complete source bytes followed by
+   exactly two LF bytes and the five server-managed `Disallow: /` groups
+   defined in [the site check](../scripts/release/site-content.mjs).
+   Keep those groups out of `site/robots.txt`. If the policy changes,
+   confirm the change with the deployment owner before updating the
+   expected response and its tests.
+
    Open the public page in a fresh browser and check the release badge,
    install command, documentation and downloads.
 4. **Record the result.** Attach the PR, tag and merge SHAs, verification

@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
 # Guide for agents: https://wasm.aklen.me/llms.txt
+# The server appends the five Anthropic crawler groups after these rules.
