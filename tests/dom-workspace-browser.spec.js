@@ -128,6 +128,14 @@ test.describe('OSR-207 table keyboard navigation', () => {
   });
 });
 
+async function applyFocusTheme(page, id) {
+  await page.route('**/focus-theme.css', route => route.fulfill({
+    contentType:'text/css',
+    body:`#${id} { --editor-focus-color: rgb(12, 34, 56) } #host-recovery-control { outline: 2px solid Highlight }`,
+  }));
+  await page.addStyleTag({url:'/focus-theme.css'});
+}
+
 test.describe('OSR-208 rectangular table selection', () => {
   const corpus=JSON.parse(readFileSync(new URL('../contracts/kwdj/v1/fixtures/positive.json',import.meta.url),'utf8')).fixtures;
   const tables={
@@ -176,6 +184,21 @@ test.describe('OSR-208 rectangular table selection', () => {
     await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:5});
     await page.mouse.up();
   }
+  test('OSR-409 selected cells follow the same theme and keep an inset system outline', async ({page}) => {
+    const {editor, id} = await mount(page, 'DOC-010');
+    await page.keyboard.press('Shift+ArrowDown');
+    const cells = highlights(editor);
+    await expect(cells).toHaveCount(2);
+    await expect(cells.first()).toHaveCSS('outline-color', 'rgb(118, 118, 118)');
+    await applyFocusTheme(page, id);
+    await expect(cells.first()).toHaveCSS('outline-color', 'rgb(12, 34, 56)');
+    await page.emulateMedia({forcedColors:'active'});
+    const system = await page.locator('#host-recovery-control').evaluate(node => getComputedStyle(node).outlineColor);
+    await expect(cells.first()).toHaveCSS('outline-color', system);
+    await expect(cells.first()).toHaveCSS('outline-offset', '-2px');
+    await expect(cells.first()).toHaveCSS('outline-width', '2px');
+    await expect(cells.first()).toHaveCSS('outline-style', 'solid');
+  });
   test('keyboard and mouse select the same expanded DOC-011 span rectangle',async({page})=>{
     const record=await mount(page,'DOC-011');
     await page.keyboard.press('Shift+ArrowUp');
@@ -4393,6 +4416,47 @@ for (const multiple of [false, true]) {
     expect(await call(page, 'snapshot', reopened.id)).toBe(edited);
   });
 }
+
+test('OSR-409 typing and Tab keep a neutral outline, host themes and forced colors', async ({page}) => {
+  const source = canonicalizeRaw(JSON.stringify({
+    schema:'klenwriter.document', schema_version:1, profile:'prose',
+    content:[{type:'paragraph',content:[]}],
+  }));
+  const {id, ready} = await call(page, 'mount', {source});
+  expect(ready).toBe('ready');
+  const editor = page.locator('#' + id);
+  const outline = () => editor.evaluate(element => {
+    const style = getComputedStyle(element);
+    return {
+      visible: element.matches(':focus-visible'), color: style.outlineColor,
+      width: style.outlineWidth, offset: style.outlineOffset, line: style.outlineStyle,
+    };
+  });
+  await editor.click();
+  await page.keyboard.type('Ink');
+  await expect(editor).toHaveText('Ink');
+  const typing = await outline();
+  const ring = {visible:true, color:'rgb(118, 118, 118)', width:'2px', offset:'2px', line:'solid'};
+  expect(typing).toEqual(ring);
+  await page.locator('#host-recovery-control').focus();
+  await page.keyboard.press('Tab');
+  await expect(editor).toBeFocused();
+  const keyboard = await outline();
+  expect(keyboard).toEqual(ring);
+
+  await applyFocusTheme(page, id);
+  const themed = await outline();
+  expect(themed).toEqual({...ring, color:'rgb(12, 34, 56)'});
+  await page.emulateMedia({forcedColors:'active'});
+  expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true);
+  const system = await page.locator('#host-recovery-control').evaluate(node => getComputedStyle(node).outlineColor);
+  const forced = await outline();
+  expect(forced).toEqual({...ring, color:system});
+  await page.emulateMedia({forcedColors:'none'});
+  expect(await outline()).toEqual(themed);
+  await expect(editor).toBeFocused();
+  observations.get(page).focus = {typing, keyboard, themed, forced, system};
+});
 
 for (const path of ['@klenwriter/editor-dom/style.css', '@klenwriter/editor/style.css']) {
   test(`OSR-352 verse and stanza geometry without typed attr() in ${path}`, async ({ page }) => {

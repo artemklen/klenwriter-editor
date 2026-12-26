@@ -107,8 +107,8 @@
     },
     {
       "path": "packages/dom/dist/style.css",
-      "bytes": 4108,
-      "sha256": "eec1882891b35b57ec8031a496fab4054f5155e0ba4e1430bdf1c66a10f80340"
+      "bytes": 4262,
+      "sha256": "163767d31dcf44a26b58bc43448ce8d712195e3a6b65a1febddc780974a17bd8"
     },
     {
       "path": "packages/dom/dist/text-fragments.js",
@@ -1130,8 +1130,8 @@
     },
     {
       "path": "packages/dom/src/style.css",
-      "bytes": 4108,
-      "sha256": "eec1882891b35b57ec8031a496fab4054f5155e0ba4e1430bdf1c66a10f80340"
+      "bytes": 4262,
+      "sha256": "163767d31dcf44a26b58bc43448ce8d712195e3a6b65a1febddc780974a17bd8"
     },
     {
       "path": "packages/kwdj/src/dom-inventory.ts",

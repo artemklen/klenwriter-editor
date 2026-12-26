@@ -33,7 +33,11 @@ Set a custom property on the editor element in the host stylesheet.
 
 | Custom property | Default | Applies to |
 | --- | --- | --- |
-| `--editor-focus-color` | `Highlight` | Color of the visible keyboard focus outline |
+| `--editor-focus-color` | `#767676` | Focus outline on the writing surface |
+
+The 2px focus outline also appears when a browser matches `:focus-visible`
+while typing after a click. Keep the color distinct from the page background.
+In forced colors mode the outline uses the system `Highlight` color.
 
 ## Editor UI language
 
