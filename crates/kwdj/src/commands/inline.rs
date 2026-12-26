@@ -7,7 +7,10 @@ use editor_core::commands::{
     StoredMarksUpdate,
 };
 use editor_core::document::{Attribute, Attributes, Mark, Node, Primitive};
-use editor_core::positions::{Affinity, Edge, Position, Selection, Utf16Offset, utf16_to_utf8};
+use editor_core::positions::{
+    Affinity, BoundaryPolicy, Edge, InlineSpan, Position, PositionError, Selection, Utf16Offset,
+    grapheme_boundaries, utf16_to_utf8, validate_inline_boundary,
+};
 use editor_core::transaction::{MarkEdit, Operation, WorkMeter};
 
 use crate::{KwdjError, KwdjErrorCode, Profile};
@@ -806,6 +809,255 @@ pub(super) fn finalize_typing_override<V: CandidateRead, const SDK: bool>(
     Ok(Some(canonical))
 }
 
+pub(super) fn erase_inline_range<V: CandidateRead>(
+    view: &V,
+    selection: Selection<V::Id>,
+    start: TextPoint<V::Id>,
+    end: TextPoint<V::Id>,
+    cell_caret: Option<Position<LocalRef<V::Id>>>,
+    builder: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    let caret = deletion_selection(view, start, end, cell_caret, None, builder)?;
+    builder
+        .push(Operation::ReplaceInlineRange {
+            range: map_selection(selection),
+            inserted: None,
+        })
+        .map_err(KwdjError::operational)?;
+    builder
+        .set_selection(caret)
+        .map_err(KwdjError::operational)?;
+    Ok(CommandPresentation::default())
+}
+
+/// Keep the usual block or cell position at an unmerged, editable seam.
+/// JoinText maps the left edge to the retained prefix's exact UTF-16 length.
+/// A newly formed grapheme instead needs a valid post-normalization address.
+fn deletion_selection<V: CandidateRead>(
+    view: &V,
+    start: TextPoint<V::Id>,
+    end: TextPoint<V::Id>,
+    cell_caret: Option<Position<LocalRef<V::Id>>>,
+    split: Option<usize>,
+    builder: &mut PlanBuilder<'_, V::Id>,
+) -> Result<SelectionIntent<V::Id>, KwdjError> {
+    let work = builder.work();
+    let prefix = start.index + usize::from(start.leaf.is_some() && start.utf16.get() > 0);
+    let collapsed = |p: Position<LocalRef<V::Id>>| {
+        Some(Selection {
+            anchor: p.clone(),
+            focus: p,
+        })
+    };
+    let gap =
+        SelectionIntent::MapFromUserResult(collapsed(cell_caret.unwrap_or(Position::Child {
+            parent: start.block.into(),
+            index: prefix,
+            affinity: Affinity::After,
+        })));
+    let Some(last) = prefix.checked_sub(1) else {
+        return Ok(gap);
+    };
+    // If the selection ends exactly at a leaf's end, the next child
+    // supplies the suffix. A partially retained leaf supplies its own.
+    let mut suffix_index = end.index;
+    let mut tail_byte = 0;
+    if let Some(leaf) = end.leaf {
+        units(work, 1)?;
+        let source = view
+            .node(leaf)
+            .and_then(|node| node.text)
+            .ok_or_else(invalid)?;
+        bytes(work, source.len())?;
+        let at = utf16_to_utf8(source, end.utf16)
+            .map_err(|_| invalid())?
+            .get();
+        if at == source.len() {
+            suffix_index += 1;
+        } else {
+            tail_byte = at;
+        }
+    }
+    units(work, 4)?;
+    let left = view.node(start.block).ok_or_else(invalid)?;
+    let right = view.node(end.block).ok_or_else(invalid)?;
+    let Some(&suffix) = right.children.get(suffix_index) else {
+        return Ok(gap);
+    };
+    let prefix_leaf = *left.children.get(last).ok_or_else(invalid)?;
+    let before = view.node(prefix_leaf).ok_or_else(invalid)?;
+    let after = view.node(suffix).ok_or_else(invalid)?;
+    if before.primitive != Primitive::Text || after.primitive != Primitive::Text {
+        return Ok(gap);
+    }
+    let joins = if prefix_leaf == suffix {
+        true
+    } else {
+        scan_metadata(before.attributes, before.marks, work)?;
+        scan_metadata(after.attributes, after.marks, work)?;
+        before.attributes == after.attributes && before.marks == after.marks
+    };
+    let mut head = before.text.ok_or_else(invalid)?;
+    let tail = after
+        .text
+        .and_then(|text| text.get(tail_byte..))
+        .ok_or_else(invalid)?;
+    bytes(work, head.len())?;
+    bytes(work, tail.len())?;
+    if start.leaf == Some(prefix_leaf) {
+        head = &head[..utf16_to_utf8(head, start.utf16)
+            .map_err(|_| invalid())?
+            .get()];
+    }
+    let spans = retained_spans(view, &left.children[..last], head, tail, work)?;
+    match validate_inline_boundary(
+        &spans,
+        prefix,
+        Utf16Offset::new(0),
+        BoundaryPolicy::Grapheme,
+    ) {
+        Ok(_) if !joins => Ok(gap),
+        Ok(_) => Ok(SelectionIntent::MapFromUserResult(collapsed(
+            Position::Edge {
+                node: prefix_leaf.into(),
+                side: Edge::After,
+            },
+        ))),
+        Err(PositionError::NotGraphemeBoundary) => {
+            let (target, mut offset) = joined_grapheme_end(
+                view,
+                &spans,
+                suffix,
+                tail,
+                &right.children[suffix_index + 1..],
+                work,
+            )?;
+            let leaf = if target == suffix && joins {
+                // This coordinate only exists after JoinText retains the left ID.
+                offset += head.encode_utf16().count();
+                prefix_leaf.into()
+            } else if target == suffix && tail_byte > 0 {
+                // An unmerged, partially retained suffix needs an addressable
+                // split. Across blocks, the move already owns that split.
+                bytes(work, 2 * size_of::<usize>())?;
+                units(work, 2)?;
+                let operation = match split {
+                    Some(operation) => operation,
+                    None => builder
+                        .push(Operation::SplitText {
+                            leaf: suffix.into(),
+                            at: end.utf16,
+                        })
+                        .map_err(KwdjError::operational)?,
+                };
+                LocalRef::Created {
+                    operation,
+                    path: vec![0],
+                }
+            } else {
+                target.into()
+            };
+            Ok(SelectionIntent::Set(collapsed(Position::Text {
+                leaf,
+                utf16: Utf16Offset::new(offset),
+                affinity: Affinity::After,
+            })))
+        }
+        Err(_) => Err(invalid()),
+    }
+}
+
+/// A split leaf can supply both halves. Use distinct child indices and include
+/// preceding styled text for the segmenter's RI and ZWJ context.
+fn retained_spans<'a, V: CandidateRead>(
+    view: &'a V,
+    earlier: &[V::Id],
+    head: &'a str,
+    tail: &'a str,
+    work: &mut WorkMeter,
+) -> Result<Vec<InlineSpan<'a, usize>>, KwdjError> {
+    let mut spans = Vec::new();
+    for (i, &id) in earlier.iter().enumerate().rev() {
+        units(work, 1)?;
+        let Some(text) = view.node(id).ok_or_else(invalid)?.text else {
+            break;
+        };
+        bytes(work, text.len())?;
+        push(&mut spans, InlineSpan::Text { leaf: i, text }, work)?;
+    }
+    spans.reverse();
+    for (leaf, text) in [(earlier.len(), head), (earlier.len() + 1, tail)] {
+        push(&mut spans, InlineSpan::Text { leaf, text }, work)?;
+    }
+    // Budget core's temporary chunk list before checking the seam.
+    units(work, spans.len())?;
+    bytes(
+        work,
+        spans
+            .len()
+            .max(4)
+            .checked_mul(2 * size_of::<(usize, &str)>())
+            .ok_or_else(invalid)?,
+    )?;
+    Ok(spans)
+}
+
+/// Deleting a separator formed a new grapheme. Affinity::After must advance
+/// over the whole cluster, including any differently styled tail.
+fn joined_grapheme_end<V: CandidateRead>(
+    view: &V,
+    spans: &[InlineSpan<'_, usize>],
+    suffix: V::Id,
+    tail: &str,
+    later: &[V::Id],
+    work: &mut WorkMeter,
+) -> Result<(V::Id, usize), KwdjError> {
+    let mut joined = String::new();
+    for span in spans {
+        let InlineSpan::Text { text, .. } = span else {
+            return Err(invalid());
+        };
+        bytes(work, text.len())?;
+        joined.push_str(text);
+    }
+    let seam = joined[..joined.len() - tail.len()].encode_utf16().count();
+    let mut targets = Vec::new();
+    push(&mut targets, (suffix, tail.encode_utf16().count()), work)?;
+    for &id in later {
+        units(work, 1)?;
+        let Some(text) = view.node(id).ok_or_else(invalid)?.text else {
+            break;
+        };
+        bytes(work, text.len())?;
+        joined.push_str(text);
+        push(&mut targets, (id, text.encode_utf16().count()), work)?;
+    }
+    bytes(
+        work,
+        joined
+            .len()
+            .checked_add(1)
+            .and_then(|n| n.max(4).checked_mul(2 * size_of::<Utf16Offset>()))
+            .ok_or_else(invalid)?,
+    )?;
+    units(work, joined.len())?;
+    let boundaries = grapheme_boundaries(&joined).map_err(|_| invalid())?;
+    units(work, boundaries.len())?;
+    let mut advance = boundaries
+        .into_iter()
+        .find(|offset| offset.get() > seam)
+        .ok_or_else(invalid)?
+        .get()
+        - seam;
+    for (leaf, len) in targets {
+        if advance <= len {
+            return Ok((leaf, advance));
+        }
+        advance -= len;
+    }
+    Err(invalid())
+}
+
 /// Bounded typing companion: the prototype is actual authored inline payload;
 /// the core range operation admits both outer EGC boundaries as one edit.
 pub(super) fn insert_text<V: CandidateRead>(
@@ -837,9 +1089,10 @@ pub(super) fn insert_text<V: CandidateRead>(
         range.start
     };
     let marks = caret_marks(view, state, typing_point, builder.work())?;
-    let inserted = if text.is_empty() {
-        None
-    } else {
+    if text.is_empty() {
+        return erase_inline_range(view, selection, start, end, None, builder);
+    }
+    let inserted = {
         let marks = builder
             .charged_copy_marks(marks)
             .map_err(KwdjError::operational)?;
@@ -859,61 +1112,37 @@ pub(super) fn insert_text<V: CandidateRead>(
             children: Vec::new(),
         })
     };
-    let inserted_units = if inserted.is_some() {
-        bytes(builder.work(), text.len())?;
-        text.encode_utf16().count()
-    } else {
-        0
-    };
+    bytes(builder.work(), text.len())?;
+    let inserted_units = text.encode_utf16().count();
     let operation = builder
         .push(Operation::ReplaceInlineRange {
             range: map_selection(selection),
             inserted,
         })
         .map_err(KwdjError::operational)?;
-    if !text.is_empty() {
-        bytes(builder.work(), std::mem::size_of::<usize>() * 2)?;
-        let caret = Position::Text {
-            leaf: LocalRef::Created {
-                operation,
-                path: vec![0],
-            },
-            utf16: Utf16Offset::new(inserted_units),
-            affinity: Affinity::After,
-        };
-        let focus = Position::Text {
-            leaf: LocalRef::Created {
-                operation,
-                path: vec![0],
-            },
-            utf16: Utf16Offset::new(inserted_units),
-            affinity: Affinity::After,
-        };
-        builder
-            .set_selection(SelectionIntent::MapFromUserResult(Some(Selection {
-                anchor: caret,
-                focus,
-            })))
-            .map_err(KwdjError::operational)?;
-    } else {
-        let prefix = start.index + usize::from(start.leaf.is_some() && start.utf16.get() > 0);
-        let caret = Position::Child {
-            parent: LocalRef::Existing(start.block),
-            index: prefix,
-            affinity: Affinity::After,
-        };
-        let focus = Position::Child {
-            parent: LocalRef::Existing(start.block),
-            index: prefix,
-            affinity: Affinity::After,
-        };
-        builder
-            .set_selection(SelectionIntent::MapFromUserResult(Some(Selection {
-                anchor: caret,
-                focus,
-            })))
-            .map_err(KwdjError::operational)?;
-    }
+    bytes(builder.work(), std::mem::size_of::<usize>() * 2)?;
+    let caret = Position::Text {
+        leaf: LocalRef::Created {
+            operation,
+            path: vec![0],
+        },
+        utf16: Utf16Offset::new(inserted_units),
+        affinity: Affinity::After,
+    };
+    let focus = Position::Text {
+        leaf: LocalRef::Created {
+            operation,
+            path: vec![0],
+        },
+        utf16: Utf16Offset::new(inserted_units),
+        affinity: Affinity::After,
+    };
+    builder
+        .set_selection(SelectionIntent::MapFromUserResult(Some(Selection {
+            anchor: caret,
+            focus,
+        })))
+        .map_err(KwdjError::operational)?;
     Ok(CommandPresentation::default())
 }
 
@@ -955,6 +1184,7 @@ fn insert_across_blocks<V: CandidateRead>(
     // split; old style seams inside a complete EGC are never split or moved
     // individually.
     let mut tail = Vec::new();
+    let mut split = None;
     let tail_index = if let Some(leaf) = end.leaf {
         let node = view.node(leaf).ok_or_else(invalid)?;
         let source = node.text.ok_or_else(invalid)?;
@@ -967,6 +1197,7 @@ fn insert_across_blocks<V: CandidateRead>(
                     at: end.utf16,
                 })
                 .map_err(KwdjError::operational)?;
+            split = Some(operation);
             bytes(builder.work(), std::mem::size_of::<usize>())?;
             push(
                 &mut tail,
@@ -1061,12 +1292,12 @@ fn insert_across_blocks<V: CandidateRead>(
             })
             .map_err(KwdjError::operational)?;
     }
-    let (anchor, focus) = if !text.is_empty() {
+    let selection = if !text.is_empty() {
         bytes(builder.work(), text.len())?;
         let utf16 = Utf16Offset::new(text.encode_utf16().count());
         bytes(builder.work(), std::mem::size_of::<usize>() * 2)?;
-        (
-            Position::Text {
+        SelectionIntent::MapFromUserResult(Some(Selection {
+            anchor: Position::Text {
                 leaf: LocalRef::Created {
                     operation: inserted_operation,
                     path: vec![0],
@@ -1074,7 +1305,7 @@ fn insert_across_blocks<V: CandidateRead>(
                 utf16,
                 affinity: Affinity::After,
             },
-            Position::Text {
+            focus: Position::Text {
                 leaf: LocalRef::Created {
                     operation: inserted_operation,
                     path: vec![0],
@@ -1082,26 +1313,12 @@ fn insert_across_blocks<V: CandidateRead>(
                 utf16,
                 affinity: Affinity::After,
             },
-        )
+        }))
     } else {
-        (
-            Position::Child {
-                parent: LocalRef::Existing(start.block),
-                index: prefix,
-                affinity: Affinity::After,
-            },
-            Position::Child {
-                parent: LocalRef::Existing(start.block),
-                index: prefix,
-                affinity: Affinity::After,
-            },
-        )
+        deletion_selection(view, start, end, None, split, builder)?
     };
     builder
-        .set_selection(SelectionIntent::MapFromUserResult(Some(Selection {
-            anchor,
-            focus,
-        })))
+        .set_selection(selection)
         .map_err(KwdjError::operational)?;
     Ok(CommandPresentation::default())
 }

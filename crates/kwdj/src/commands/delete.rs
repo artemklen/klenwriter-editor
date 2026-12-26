@@ -400,21 +400,23 @@ fn delete_next_egc<V: CandidateRead>(
         anchor: original_start,
         focus: text_position(end.id, next - end.start),
     };
-    erase_cell_inline_range(view, selection, point, plan)
+    let end = inline::text_point(view, selection.focus, plan.work())?;
+    erase_cell_inline_range(view, selection, point, end, plan)
 }
 
 pub(super) fn erase_cell_inline_range<V: CandidateRead>(
     view: &V,
     selection: Selection<V::Id>,
     start: TextPoint<V::Id>,
+    end: TextPoint<V::Id>,
     plan: &mut PlanBuilder<'_, V::Id>,
 ) -> Result<CommandPresentation, KwdjError> {
     let block = get(view, start.block, plan)?;
     if !eligible(block.type_id) {
         return Err(unsupported());
     }
-    // Keep a caret on the retained prefix when normalization rejoins the suffix.
-    // A child gap on its own could map to the end of that joined text.
+    // Preserve the cell's existing preference for the retained prefix when
+    // there is no join or newly formed grapheme to resolve.
     let position = if let Some(leaf) = start.leaf
         && start.utf16.get() > 0
     {
@@ -430,13 +432,7 @@ pub(super) fn erase_cell_inline_range<V: CandidateRead>(
             affinity: Affinity::After,
         }
     };
-    plan.push(Operation::ReplaceInlineRange {
-        range: inline::map_selection(selection),
-        inserted: None,
-    })
-    .map_err(KwdjError::operational)?;
-    caret(plan, position)?;
-    Ok(CommandPresentation::default())
+    inline::erase_inline_range(view, selection, start, end, Some(position), plan)
 }
 
 fn delete_egc<V: CandidateRead>(
