@@ -32,7 +32,9 @@ When the editor cannot highlight every match, the bar shows “Search unavailabl
 
 In browsers without the CSS Highlight API, the editor draws marks over visible matches and updates their positions as you scroll or resize the window.
 
-Press Escape or click **Close find** to remove the highlights, close the bar and return focus to the previous caret position.
+Press Escape or click **Close find** to remove the highlights and return focus to the caret or directed selection. The next character goes at the original caret or replaces the selected text. Moving between matches leaves the insertion point in place.
+
+Closing the bar uses the current chapter's latest selection. If the host holds all 64 [selection bookmarks](selection.md), the bar closes with focus on the **Find** button and keeps the model selection intact. Release unused bookmarks with `editor.selection.releaseBookmark(bookmark)`.
 
 ## How matching works
 
