@@ -58,7 +58,11 @@ createEditorUi({
 })
 ```
 
-On each jump, the editor calls `viewport` to account for changes such as the title wrapping onto two lines. Return the visible top and bottom in CSS pixels from the top of the window. The editor accounts for scroll containers. If the callback returns `null` or invalid bounds or throws, the editor uses the usual window bounds.
+Return the visible top and bottom from `viewport` in CSS pixels from the top of the window. The editor accounts for scroll containers. If the callback returns `null` or invalid bounds or throws, the editor uses the usual window bounds.
+
+While focus is in the Find bar, the editor keeps the current match visible when the window or the `entry` slot changes size. It reads `viewport` again and scrolls only if needed. If the host changes the height of a header outside the slots, call `ui.refresh()` after updating the layout. The match, focus and history stay unchanged.
+
+You can scroll away to read elsewhere. Once the match is fully out of view, resizing the window leaves you there. Press Enter or edit the query to resume navigating.
 
 With `preservePositionOnOpen`, reopening Find keeps the text in place. Press Enter, edit the query or change case sensitivity to jump to a match. With `closeOnInput`, inserting or deleting text in the chapter or starting an IME composition closes the bar. The editor keeps the query and leaves focus in the text.
 

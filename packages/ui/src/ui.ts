@@ -262,7 +262,7 @@ class Ui implements EditorUi {
     if (configuration.typewriter) {
       this.#typewriterOwner = new TypewriterOwner({
         editorElement: configuration.editorElement, entry: this.#entry,
-        locale: this.#locale, enabled: configuration.typewriter.enabled, onPlaced: () => this.refresh(),
+        locale: this.#locale, enabled: configuration.typewriter.enabled, onPlaced: () => this.#scheduleRefresh(),
       });
     }
     if (configuration.outline) {
@@ -276,7 +276,7 @@ class Ui implements EditorUi {
       if (this.#destroyed) return failure('ui.disposed');
       this.#wireInput(); // Mounted input owner is attached before its ready promise resolves.
       this.#initialized = true;
-      const subscription = configuration.editor.subscribe(event => { this.#drag?.publication(event); this.#slash?.publication(event); this.refresh(); });
+      const subscription = configuration.editor.subscribe(event => { this.#drag?.publication(event); this.#slash?.publication(event); this.#scheduleRefresh(); });
       if (typeof subscription !== 'function') {
         const result: UiFailure = subscription.status === 'dom_refused' ? subscription : { status: 'sdk_failure', response: subscription };
         this.#show(result); return result;
@@ -324,11 +324,11 @@ class Ui implements EditorUi {
     this.#listen(configuration.editorElement, 'pointermove', e => {
       const event = e as PointerEvent;
       if (!this.#pending && !this.#tasks.size && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-        this.#pointer = { x: event.clientX, y: event.clientY }; this.refresh();
+        this.#pointer = { x: event.clientX, y: event.clientY }; this.#scheduleRefresh();
       }
     });
-    this.#listen(configuration.editorElement, 'keyup', () => { if (!this.#pending) { this.#hover = null; this.#pointer = null; } this.refresh(); });
-    this.#listen(this.#document, 'selectionchange', () => this.refresh());
+    this.#listen(configuration.editorElement, 'keyup', () => { if (!this.#pending) { this.#hover = null; this.#pointer = null; } this.#scheduleRefresh(); });
+    this.#listen(this.#document, 'selectionchange', () => this.#scheduleRefresh());
     this.#listen(this.#document, 'focusin', () => {
       const control = this.#controls.get(this.#document.activeElement!) ?? null;
       if (control !== this.#reasonFocusControl) this.#enterReason(false, control);
@@ -348,18 +348,23 @@ class Ui implements EditorUi {
       if (control && !control.button.contains(e.target as Node)) this.#leaveReason(true);
     });
     this.#listen(this.#document, 'keydown', e => this.#dismissReasons(e as KeyboardEvent));
-    this.#listen(this.#window, 'resize', () => this.refresh());
-    this.#listen(this.#window, 'scroll', () => this.refresh(), true);
-    if (this.#document.fonts) this.#listen(this.#document.fonts, 'loadingdone', () => this.refresh());
+    this.#listen(this.#window, 'resize', () => { this.#findOwner?.viewportChanged('resize'); this.#scheduleRefresh(); });
+    this.#listen(this.#window, 'scroll', () => { this.#findOwner?.viewportChanged('scroll'); this.#scheduleRefresh(); }, true);
+    if (this.#document.fonts) this.#listen(this.#document.fonts, 'loadingdone', () => this.#scheduleRefresh());
     // A remount starts a fresh event queue. Equal-height chapters may also
     // leave ResizeObserver silent, but the root always gets fresh children.
     if (this.#textStats || this.#findOwner || this.#outlineOwner || this.#focusOwner) {
-      this.#documentObserver = new MutationObserver(() => this.refresh());
+      this.#documentObserver = new MutationObserver(() => this.#scheduleRefresh());
       this.#documentObserver.observe(configuration.editorElement, { childList: true });
     }
     const observer = (this.#window as unknown as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
     if (observer) {
-      this.#observer = new observer(() => this.refresh()); this.#observer.observe(configuration.editorElement);
+      this.#observer = new observer(entries => {
+        // The Find bar can wrap or expand without a window resize.
+        if (entries.some(entry => entry.target === configuration.slots.entry)) this.#findOwner?.viewportChanged('resize');
+        this.#scheduleRefresh();
+      });
+      this.#observer.observe(configuration.editorElement);
       for (const slot of Object.values(configuration.slots)) this.#observer.observe(slot);
     }
   }
@@ -367,11 +372,11 @@ class Ui implements EditorUi {
     const element = this.#options!.editorElement;
     for (const name of ['compositionstart', 'beforeinput']) this.#listen(element, name, event => {
       if (name === 'compositionstart' || (event as InputEvent).isComposing) this.#statsComposing = true;
-      this.#drag?.cancel(label('stale', this.#locale)); this.refresh();
+      this.#drag?.cancel(label('stale', this.#locale)); this.#scheduleRefresh();
     });
     for (const name of ['dragstart', 'drop']) this.#listen(element, name, () => {
       this.#drag?.cancel(); this.#slash?.retire(); this.#releasePending('invalidated'); this.#hidePopup();
-      this.#setStatus(label('externalDrop', this.#locale)); this.refresh();
+      this.#setStatus(label('externalDrop', this.#locale)); this.#scheduleRefresh();
     }, true);
     for (const name of ['compositionend', 'input']) this.#listen(element, name, event => {
       if (name === 'compositionend') this.#statsComposing = false;
@@ -379,7 +384,7 @@ class Ui implements EditorUi {
       // An unchanged terminal has no native publication. Discard an older UI
       // frame so both finite followups are queued after the mounted owner.
       if (this.#raf !== null) { this.#window.cancelAnimationFrame(this.#raf); this.#raf = null; }
-      this.#followupFrames = 2; this.refresh();
+      this.#followupFrames = 2; this.#scheduleRefresh();
     });
   }
   #insideUi(element: Element): boolean {
@@ -467,7 +472,7 @@ class Ui implements EditorUi {
   #click(event: MouseEvent): void {
     const control = this.#find(event.target), gesture = control ? this.#pointerGesture.get(control) : undefined;
     this.#pointerGesture = new WeakMap(); // Consume before callbacks or availability re-evaluation.
-    this.refresh(); // Resume current placement next frame, including a refused click.
+    this.#scheduleRefresh(); // Resume current placement next frame, including a refused click.
     if (!control || this.#destroyed) return;
     event.preventDefault();
     const pointerId = (event as PointerEvent).pointerId;
@@ -696,7 +701,7 @@ class Ui implements EditorUi {
     this.#typewriterOwner?.setLocale(this.#locale);
     this.#outlineOwner?.setLocale(this.#locale);
   }
-  #update(): UiFailure | null {
+  #update(fromFrame = false): UiFailure | null {
     if (this.#destroyed || !this.#options || !this.#initialized) return null;
     // Drag motion uses compact composite geometry, never ordinary NodeView snapshots.
     if (this.#drag?.active) { this.#drag.check(); return null; }
@@ -730,7 +735,7 @@ class Ui implements EditorUi {
         },
         invoke: callback => this.#callback(callback), feedback: message => this.#setStatus(message),
         result: result => this.#emit(result), failure: result => { this.#show(result); this.#emit(result); }, reason: result => this.#reason(result),
-        schedule: () => this.refresh(), moved: source => { this.#hover = source; this.#pointer = null; },
+        schedule: () => this.#scheduleRefresh(), moved: source => { this.#hover = source; this.#pointer = null; },
       }, this.#locale);
       this.#drag.configure(this.#profile!.drag ?? null, this.#locale);
       if (this.#profile!.slash && !this.#slash) this.#slash = new SlashOwner({
@@ -738,7 +743,7 @@ class Ui implements EditorUi {
         snapshot:()=>this.#snapshot(true),invoke:callback=>this.#callback(callback),
         availability:(value,captured)=>this.#availability(value,captured),
         result:result=>this.#emit(result),failure:result=>{this.#show(result);this.#emit(result);},
-        feedback:message=>this.#setStatus(message),schedule:()=>this.refresh(),
+        feedback:message=>this.#setStatus(message),schedule:()=>this.#scheduleRefresh(),
         beforeOpen:()=>{this.#releasePending('invalidated');this.#hidePopup();},
       },this.#profile!.slash,this.#locale);
       const {toolbar,contextualToolbar}=this.#profile!;
@@ -767,12 +772,12 @@ class Ui implements EditorUi {
       const result = this.#error(error); this.#releasePending('invalidated'); this.#hidePopup(); this.#disable(result); return result;
     } finally {
       this.#measureCounts();
-      this.#findOwner?.sync();
+      this.#findOwner?.sync(fromFrame);
       this.#focusOwner?.sync();
       this.#outlineOwner?.sync();
       for (const control of [this.#reasonHoverControl, this.#reasonFocusControl]) if (control && !this.#reasonLive(control)) this.#forgetReason(control);
       this.#rendering = false;
-      if (this.#refreshAgain) { this.#refreshAgain = false; this.refresh(); }
+      if (this.#refreshAgain) { this.#refreshAgain = false; this.#scheduleRefresh(); }
     }
   }
   #placementHeld(): boolean {
@@ -1025,7 +1030,7 @@ class Ui implements EditorUi {
         const owns = this.#ownedFocus(popup.element); this.#hidePopup();
         if (moving && owns && popup.trigger.isConnected) popup.trigger.focus({ preventScroll: true });
       }
-      this.refresh();
+      this.#scheduleRefresh();
     }, () => this.#closeHost(pending, 'destroyed'));
     this.#emit(Object.freeze({ status: 'submitted', action: actionId, submission: result.submission, focus: result.focus }));
   }
@@ -1068,7 +1073,7 @@ class Ui implements EditorUi {
     else { this.#show(result); this.#emit(result); }
     this.#closeHost(pending, 'cancelled');
     if (result.status !== 'cancelled' && owned && this.#document.activeElement === this.#document.body) this.#add.button.focus();
-    this.refresh();
+    this.#scheduleRefresh();
   }
   #closeHost(pending: Pending, reason: UiCloseReason): void {
     if (pending.closed) return;
@@ -1446,18 +1451,23 @@ class Ui implements EditorUi {
   setLocale(locale: UiLocale): void {
     if (this.#destroyed) return;
     if (locale !== 'ru' && locale !== 'en') { this.#show(failure('ui.invalid_options')); return; }
-    this.#drag?.cancel(); this.#locale = locale; this.#labels(); this.#repaintCounts(); this.refresh();
+    this.#drag?.cancel(); this.#locale = locale; this.#labels(); this.#repaintCounts(); this.#scheduleRefresh();
   }
   setInteractionMode(mode: InteractionMode): ReturnType<MountedEditor['setInteractionMode']> {
     if (!this.#options || this.#destroyed) return { status: 'dom_refused', diagnostic: { code: 'dom.disposed', phase: 'mode', stamp: null, node: null, typeId: null, publication: 'none' } };
-    this.#drag?.cancel(); const result = this.#options.editor.setInteractionMode(mode); this.#releasePending('invalidated'); this.#hidePopup(); this.#slash?.retire(); this.refresh(); return result;
+    this.#drag?.cancel(); const result = this.#options.editor.setInteractionMode(mode); this.#releasePending('invalidated'); this.#hidePopup(); this.#slash?.retire(); this.#scheduleRefresh(); return result;
   }
   refresh(): void {
+    // Hosts can change geometry outside the slots observed by the UI.
+    if (!this.#rendering) this.#findOwner?.viewportChanged('refresh');
+    this.#scheduleRefresh();
+  }
+  #scheduleRefresh(): void {
     if (this.#destroyed || !this.#initialized || this.#raf !== null) return;
     if (this.#drag?.active) { this.#drag.check(); return; }
     this.#raf = this.#window.requestAnimationFrame(() => {
       this.#raf = null; if (this.#followupFrames > 0) this.#followupFrames--;
-      this.#update(); if (this.#followupFrames > 0) this.refresh();
+      this.#update(true); if (this.#followupFrames > 0) this.#scheduleRefresh();
     });
   }
   resources(): ReturnType<EditorUi['resources']> {

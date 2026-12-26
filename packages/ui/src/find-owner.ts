@@ -116,6 +116,7 @@ function revealDelta(range: Range, top: number, height: number): number {
 }
 
 interface VisibleArea { top: number; bottom: number }
+type ViewportChange = 'resize' | 'scroll' | 'refresh';
 
 function visibleArea(options: UiFindOptions | null, height: number): VisibleArea | null {
   try {
@@ -130,6 +131,27 @@ function visibleArea(options: UiFindOptions | null, height: number): VisibleArea
   return null;
 }
 
+function* scrollports(host: HTMLElement): Iterable<HTMLElement> {
+  const view = host.ownerDocument.defaultView!;
+  for (let node: HTMLElement | null = host; node && node !== host.ownerDocument.scrollingElement; node = node.parentElement) {
+    if (node.scrollHeight <= node.clientHeight) continue;
+    const overflow = view.getComputedStyle(node).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') yield node;
+  }
+}
+
+function lineVisibility(range: Range, host: HTMLElement, area: VisibleArea): 'inside' | 'partial' | 'outside' {
+  let { top, bottom } = area;
+  for (const node of scrollports(host)) {
+    const start = node.getBoundingClientRect().top + node.clientTop;
+    top = Math.max(top, start);
+    bottom = Math.min(bottom, start + node.clientHeight);
+  }
+  const rect = range.getBoundingClientRect();
+  if (bottom <= top || rect.bottom <= top || rect.top >= bottom) return 'outside';
+  return rect.top >= top && rect.bottom <= bottom ? 'inside' : 'partial';
+}
+
 function reveal(range: Range, host: HTMLElement, viewport: VisibleArea | null): void {
   const view = host.ownerDocument.defaultView;
   if (!view) return;
@@ -141,10 +163,7 @@ function reveal(range: Range, host: HTMLElement, viewport: VisibleArea | null): 
 
   // A paragraph can span several screens. Reveal the range inside each
   // scrollport, remeasuring after inner scrolling before moving the page.
-  for (let node: HTMLElement | null = host; node; node = node.parentElement) {
-    if (node === host.ownerDocument.scrollingElement || node.scrollHeight <= node.clientHeight) continue;
-    const overflow = view.getComputedStyle(node).overflowY;
-    if (overflow !== 'auto' && overflow !== 'scroll') continue;
+  for (const node of scrollports(host)) {
     const top = node.getBoundingClientRect().top + node.clientTop;
     const start = Math.max(top, area.top);
     const end = Math.min(top + node.clientHeight, area.bottom);
@@ -201,6 +220,10 @@ export class FindOwner {
   #behavior: UiFindOptions | null;
   #stopWriting: (() => void) | null = null;
   #deferReveal = false;
+  #trackedArea: VisibleArea | null = null;
+  #trackedWidth = 0;
+  #viewportChange: 'refresh' | 'resize' | null = null;
+  #scrolled = false;
   #query = '';
   #caseSensitive = false;
   #stamp: StampDto | null = null;
@@ -221,6 +244,7 @@ export class FindOwner {
   #matchName: string;
   #currentName: string;
   #removeOverlay: (() => void) | null = null;
+  #scheduleOverlay: (() => void) | null = null;
   #overlayFrame: number | null = null;
   #revealFrame: number | null = null;
   #destroyed = false;
@@ -405,13 +429,60 @@ export class FindOwner {
     this.#renderStatus();
   }
 
-  /** Re-read after a publication. An unchanged revision does not repaint or scroll. */
-  sync(): void {
+  /** The UI already coalesces scroll and resize events into its refresh frame. */
+  viewportChanged(reason: ViewportChange): void {
+    // An in-flow header can shift even marks which are still visible.
+    if (reason !== 'scroll') this.#scheduleOverlay?.();
+    if (!this.#trackedArea) return;
+    if (reason === 'scroll') this.#scrolled = true;
+    else if (this.#viewportChange !== 'resize') this.#viewportChange = reason;
+  }
+
+  #syncViewport(): void {
+    const reason = this.#viewportChange, scrolled = this.#scrolled;
+    this.#viewportChange = null;
+    this.#scrolled = false;
+    const current = this.#previousRanges[this.#index];
+    if (!this.#trackedArea || !current || current.collapsed || this.#drift || this.#deferReveal
+      || this.#revealFrame !== null || !this.#editorElement.contains(current.commonAncestorContainer)) return;
+    const remeasure = reason === 'resize' || (reason === 'refresh' && this.#behavior?.viewport);
+    if (remeasure && this.#bar.contains(this.#document.activeElement)) {
+      const { innerHeight: height, innerWidth: width } = this.#document.defaultView!;
+      const area = visibleArea(this.#behavior, height);
+      if (this.#destroyed || !this.#open || !this.#trackedArea || !sameDocument(this.#stamp, this.#editor.capture())
+        || this.#previousRanges[this.#index] !== current || !this.#bar.contains(this.#document.activeElement)) return;
+      const next = area ?? { top: 0, bottom: height };
+      if (reason === 'resize' || next.top !== this.#trackedArea.top || next.bottom !== this.#trackedArea.bottom) {
+        // A host may collapse its header as the reader scrolls. A width
+        // change can reflow a long paragraph and trigger scroll anchoring
+        // far beyond both viewports without the reader scrolling at all.
+        const visibility = lineVisibility(current, this.#editorElement, next);
+        if (scrolled && width === this.#trackedWidth && visibility === 'outside'
+          && lineVisibility(current, this.#editorElement, this.#trackedArea) === 'outside') {
+          this.#trackedArea = null;
+          return;
+        }
+        this.#trackedWidth = width;
+        this.#trackedArea = next;
+        if (visibility !== 'inside') reveal(current, this.#editorElement, area);
+        return;
+      }
+    }
+    // The reader can leave the result. Only navigation should bring it back.
+    if (lineVisibility(current, this.#editorElement, this.#trackedArea) === 'outside') this.#trackedArea = null;
+  }
+
+  /** A new viewport can hide the current range even when the revision is unchanged. */
+  sync(fromFrame = false): void {
     if (this.#destroyed || !this.#open) return;
     try {
       const stamp = this.#editor.capture();
       if (!stamp) { this.#fail(); return; }
-      if (sameDocument(this.#stamp, stamp)) return;
+      if (sameDocument(this.#stamp, stamp)) {
+        // Synchronous command checks must not call the host inside a replacement.
+        if (fromFrame && (this.#viewportChange || this.#scrolled)) this.#syncViewport();
+        return;
+      }
       if (this.#changedChapter(stamp)) {
         this.#hide(false);
         this.#resetChapter();
@@ -872,6 +943,7 @@ export class FindOwner {
 
   #paint(revealMatch: boolean): void {
     this.#clearPaint();
+    if (revealMatch) this.#trackedArea = null;
     // Consume pending records for the view we are about to measure. Keep
     // the matches and index for recovery, but never offer a blind replacement.
     this.#observer.takeRecords();
@@ -906,6 +978,8 @@ export class FindOwner {
       const area = visibleArea(this.#behavior, this.#document.defaultView!.innerHeight);
       if (this.#destroyed || !this.#open || this.#changedChapter(this.#editor.capture())) return;
       reveal(current, this.#editorElement, area);
+      this.#trackedWidth = this.#document.defaultView!.innerWidth;
+      this.#trackedArea = area ?? { top: 0, bottom: this.#document.defaultView!.innerHeight };
       if (overlay) this.#overlay(others, current);
     });
   }
@@ -963,6 +1037,7 @@ export class FindOwner {
     this.#document.body.append(layer);
     view.addEventListener('scroll', schedule, true);
     view.addEventListener('resize', schedule);
+    this.#scheduleOverlay = schedule;
     this.#removeOverlay = () => {
       view.removeEventListener('scroll', schedule, true);
       view.removeEventListener('resize', schedule);
@@ -973,6 +1048,9 @@ export class FindOwner {
   }
 
   #clearPaint(): void {
+    this.#viewportChange = null;
+    this.#scrolled = false;
+    if (!this.#open || this.#destroyed || this.#unavailable) this.#trackedArea = null;
     if (this.#revealFrame !== null) {
       this.#document.defaultView?.cancelAnimationFrame(this.#revealFrame);
       this.#revealFrame = null;
@@ -982,6 +1060,7 @@ export class FindOwner {
     api?.registry.delete(this.#currentName);
     this.#removeOverlay?.();
     this.#removeOverlay = null;
+    this.#scheduleOverlay = null;
   }
 
   #revealCaret(): void {

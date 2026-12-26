@@ -136,7 +136,10 @@ test.beforeEach(async ({ page }) => {
           wrapper.prepend(header);
           if (config.scroll) element.style.height = '640px';
           find = {
-            viewport: () => ({ top: header.getBoundingClientRect().bottom, bottom: window.innerHeight - 36 }),
+            viewport: () => {
+              record.onViewport?.(record.ui);
+              return { top: header.getBoundingClientRect().bottom, bottom: window.innerHeight - 36 };
+            },
             preservePositionOnOpen: true,
             closeOnInput: true,
           };
@@ -440,6 +443,8 @@ test.beforeEach(async ({ page }) => {
         const { editor } = mounts.get(id);
         return JSON.parse(await canonicalOf(editor));
       },
+      refresh(id) { mounts.get(id).ui.refresh(); },
+      onViewport(id, callback) { mounts.get(id).onViewport = callback; },
       resources(id) { return mounts.get(id).ui.resources(); },
       async destroy(id) {
         const record = mounts.get(id);
@@ -1787,6 +1792,207 @@ test('OSR-385 reuses live ranges while open and releases them on close and chapt
 });
 
 const chapterShell = { locale: 'en', chapterShell: true };
+test('OSR-407 aligns fallback marks after an in-flow panel or title grows without scrolling', async ({ page }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'Highlight', { configurable: true, value: undefined }));
+  const { id } = await mount(page, prose([paragraph('start'), paragraph('needle'), paragraph('end')]), chapterShell);
+  const shell = page.locator('#' + id);
+  await shell.evaluate(wrapper => {
+    wrapper.style.cssText = 'height:560px;overflow:auto;overflow-anchor:none';
+    wrapper.querySelector('header').style.position = 'sticky';
+  });
+  await shell.locator('[data-editor-ui-find-open]').click();
+  await shell.getByRole('searchbox').fill('needle');
+  const aligned = async () => {
+    await frames(page);
+    await frames(page);
+    const offset = await shell.evaluate(wrapper => {
+      const range = document.createRange();
+      range.selectNodeContents(wrapper.querySelector('.ui-fixture-editor p:nth-of-type(2)'));
+      const mark = document.querySelector('[data-editor-ui-find-mark=current]');
+      return mark.getBoundingClientRect().top - range.getBoundingClientRect().top;
+    });
+    expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+  };
+  await aligned();
+  await shell.locator('[data-editor-ui-find-bar]').evaluate(bar => { bar.style.paddingBottom = '32px'; });
+  await aligned();
+  await shell.locator('header > div').first().evaluate((title, id) => {
+    title.style.height = '72px';
+    window.findHost.refresh(id);
+  }, id);
+  await aligned();
+});
+
+test('OSR-407 keeps the host viewport callback out of a replacement in the same task', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('cat')]), 'cat', 'dog', chapterShell);
+  await frames(page);
+  const calls = await host.one.evaluate((button, id) => {
+    let count = 0;
+    window.findHost.onViewport(id, () => count++);
+    window.findHost.refresh(id);
+    button.click();
+    return count;
+  }, host.id);
+  expect(calls).toBe(0);
+  await expect.poll(async () => (await host.read()).history.undo_entries).toBe('1');
+});
+
+test('OSR-407 allows the host to dispose the UI during a pending refresh', async ({ page }) => {
+  const host = await openReplacement(page, prose([paragraph('cat'), paragraph('text '.repeat(500))]), 'cat', 'dog', chapterShell);
+  const { canonical, revision, history } = await host.read();
+  await page.evaluate(id => {
+    window.findHost.onViewport(id, ui => ui.destroy());
+    window.findHost.refresh(id);
+  }, host.id);
+  await expect(host.one).toHaveCount(0);
+  expect(await host.read()).toMatchObject({ canonical, revision, history, find: null });
+  expect((await call(page, 'resources', host.id)).animationFrames).toBe(0);
+});
+
+test('OSR-407 lets the reader scroll away while the host collapses its header', async ({ page }) => {
+  const { id } = await mount(page, prose([paragraph('hit'), paragraph('text '.repeat(5000))]), chapterShell);
+  const shell = page.locator('#' + id);
+  await shell.locator('[data-editor-ui-find-open]').click();
+  await shell.getByRole('searchbox').fill('hit');
+  await frames(page);
+  const position = await shell.locator('header > div').first().evaluate((title, id) => {
+    window.scrollBy(0, 1200);
+    title.hidden = true;
+    window.findHost.refresh(id);
+    return window.scrollY;
+  }, id);
+  expect(position).toBeGreaterThan(800);
+  await frames(page);
+  expect(await page.evaluate(() => window.scrollY)).toBe(position);
+});
+
+test('OSR-407 remeasures a wrapped Find bar without moving focus or switching matches', async ({ page }) => {
+  await page.setViewportSize({ width: 550, height: 680 });
+  const { id } = await mount(page, prose([
+    paragraph('chapter '.repeat(240)), paragraph('hit'), paragraph('word '.repeat(500)), paragraph('HIT'),
+  ]), chapterShell);
+  const shell = page.locator('#' + id);
+  const input = shell.getByRole('searchbox');
+  await shell.locator('#' + id + '-editor').focus();
+  await page.keyboard.press('Control+f');
+  await input.fill('hit');
+  await frames(page);
+  await input.press('Enter');
+  await frames(page);
+  await input.press('Shift+Enter');
+  await frames(page);
+  const gap = () => shell.evaluate(root => {
+    const word = root.querySelector('.ui-fixture-editor p:nth-of-type(2)');
+    const range = document.createRange();
+    range.selectNodeContents(word);
+    return range.getBoundingClientRect().top - root.querySelector('header').getBoundingClientRect().bottom;
+  });
+  expect(await gap()).toBeGreaterThanOrEqual(-1);
+  expect(await gap()).toBeLessThan(48);
+  const replace = shell.locator('[data-editor-ui-find-replace]');
+  await replace.focus();
+  await shell.locator('[data-editor-ui-find-bar]').evaluate(bar => { bar.style.paddingBottom = '56px'; });
+  await expect.poll(gap).toBeGreaterThanOrEqual(-1);
+  await expect(replace).toBeFocused();
+  await expect(shell.locator('[data-editor-ui-find-count]')).toHaveText('1 of 2');
+  // A title outside the observed slots can change height independently.
+  await shell.locator('header > div').first().evaluate((title, id) => {
+    title.style.height = '104px';
+    window.findHost.refresh(id);
+    // A browser may deliver a scroll anchoring event before the refresh frame.
+    window.dispatchEvent(new Event('scroll'));
+  }, id);
+  await frames(page);
+  expect(await gap()).toBeGreaterThanOrEqual(-1);
+  await expect(replace).toBeFocused();
+  await expect(shell.locator('[data-editor-ui-find-count]')).toHaveText('1 of 2');
+});
+
+for (const scroll of [false, true]) {
+  test(`OSR-407 keeps the same line visible after window resize (scroll: ${scroll})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (scroll) await page.evaluate(() => Object.defineProperty(window, 'Highlight', { configurable: true, value: undefined }));
+    const source = prose([paragraph('hit ' + 'word '.repeat(660) + 'HIT ' + 'text '.repeat(640))]);
+    const { id } = await mount(page, source, { ...chapterShell, scroll });
+    const shell = page.locator('#' + id);
+    const editor = page.locator('#' + id + '-editor');
+    const input = shell.getByRole('searchbox');
+    await shell.locator('header > div').first().evaluate(title => { title.style.width = '40vw'; });
+    await editor.focus();
+    await page.keyboard.press('Control+f');
+    await input.fill('hit');
+    await frames(page);
+    await input.press('Enter');
+    const before = await call(page, 'read', id);
+    expect(before.find.countText).toBe('2 of 2');
+    const geometry = () => editor.evaluate(element => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode()) && !node.data.includes('HIT')) {}
+      const offset = node.data.indexOf('HIT');
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + 3);
+      const line = range.getBoundingClientRect();
+      const header = element.parentElement.querySelector('header').getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const top = Math.max(header.bottom, box.top);
+      const bottom = Math.min(window.innerHeight - 36, box.bottom);
+      const mark = document.querySelector('[data-editor-ui-find-mark=current]')?.getBoundingClientRect();
+      return { top, bottom, y: line.top, end: line.bottom, mark: mark?.top };
+    });
+    const visible = async () => {
+      await frames(page);
+      const { top, bottom, y, end, mark } = await geometry();
+      expect(y).toBeGreaterThanOrEqual(top - 1);
+      expect(end).toBeLessThanOrEqual(bottom + 1);
+      if (scroll) expect(Math.abs(mark - y)).toBeLessThanOrEqual(1);
+      await expect(input).toBeFocused();
+      await expect(shell.locator('[data-editor-ui-find-count]')).toHaveText('2 of 2');
+    };
+    await visible();
+    const height = scroll ? 490 : 665;
+    expect((await geometry()).end).toBeGreaterThan(height - 36);
+    await page.setViewportSize({ width: 1440, height });
+    await visible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visible();
+    await page.setViewportSize({ width: 390, height: 609 });
+    await visible();
+    const narrow = await geometry();
+    await page.setViewportSize({ width: 550, height: 609 });
+    await visible();
+    expect((await geometry()).top).toBeLessThan(narrow.top);
+    const { canonical, history, revision, selection } = before;
+    expect(await call(page, 'read', id)).toMatchObject({ canonical, history, revision, selection });
+
+    // Scrolling away is deliberate. A later resize must not undo it.
+    const position = () => editor.evaluate(node => [scrollY, node.scrollTop]);
+    await editor.evaluate((node, id) => {
+      node.scrollTop = 0;
+      window.scrollTo(0, 0);
+      window.findHost.refresh(id);
+    }, id);
+    await frames(page);
+    expect(await position()).toEqual([0, 0]);
+    await page.setViewportSize({ width: 550, height: 649 });
+    await frames(page);
+    expect(await position()).toEqual([0, 0]);
+    await input.press('Enter');
+    await frames(page);
+    await input.press('Enter');
+    await visible();
+    await input.press('Escape');
+    await frames(page);
+    await editor.evaluate(node => { node.scrollTop = 0; window.scrollTo(0, 0); });
+    await page.keyboard.press('Control+f');
+    await expect(input).toBeFocused();
+    await page.setViewportSize({ width: 550, height: 600 });
+    await frames(page);
+    expect(await position()).toEqual([0, 0]);
+  });
+}
+
 for (const scroll of [false, true]) {
   test(`OSR-384 chapter shell keeps the author's place until navigation (scroll: ${scroll})`, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 840 });
