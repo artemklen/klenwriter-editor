@@ -3611,7 +3611,7 @@ async function largeDocumentContrast(host, incomplete) {
   },targets);
 }
 
-async function disposeLargeDocument(page,id,host) {
+async function disposeLargeDocument(page,id,host,record=observations.get(page).largeDocument) {
   const disposed = await call(page,'dispose',id);
   expect(disposed.sameReceipt).toBe(true);
   expect(disposed.recoveries).toEqual([]);
@@ -3620,7 +3620,7 @@ async function disposeLargeDocument(page,id,host) {
   expect(disposed.native).toEqual({sessions:0,snapshot_handles:0,snapshot_bytes:'0',protected_cursors:0});
   await expect(host).toBeEmpty();
   await expect(host).not.toHaveAttribute('contenteditable');
-  observations.get(page).largeDocument.disposed = {dom:disposed.resources.dom,clipboard:disposed.resources.clipboard,native:disposed.native};
+  record.disposed = {dom:disposed.resources.dom,clipboard:disposed.resources.clipboard,native:disposed.native};
 }
 
 for (const fixture of longDocumentFixtures()) {
@@ -3682,7 +3682,7 @@ for (const fixture of longDocumentFixtures()) {
 
     test(`${scenario} trusted seam range deletion keeps canonical history and viewport`, async ({page}) => {
       const {id,host,seam,record} = await mountLargeDocument(page,fixture,mode);
-      const base = await readLargeDocument(page,id,fixture), leaf = stateRow(base,'/0/0').id, block = stateRow(base,'/0').id;
+      const base = await readLargeDocument(page,id,fixture), leaf = stateRow(base,'/0/0').id;
       const start = seam-1, end = seam;
       const beforeSelection = {anchor:position(leaf,end),focus:position(leaf,start)};
       const physical = await browserTextSelection(host,{offset:end},{offset:start});
@@ -3699,18 +3699,22 @@ for (const fixture of longDocumentFixtures()) {
       const edited = [fixture.leaves[0].slice(0,start)+fixture.leaves[0].slice(end),...fixture.leaves.slice(1)];
       const deleted = await readLargeDocument(page,id,fixture,edited);
       expect(stateRow(deleted,'/0/0').id).toBe(leaf);
-      caret(deleted,block,1,'child');
+      // OSR-411: a retained suffix keeps the insertion point at the seam.
+      caret(deleted,leaf,start);
       history(deleted,1,0);
       const after = await editingViewport(host);
-      expect(after).toMatchObject({active:true,collapsed:true,rangeCount:1,
-        anchor:{kind:'child',block:0,offset:1},focus:{kind:'child',block:0,offset:1}});
+      const nativeCaret = {kind:'text',block:0,offset:start};
+      expect(after).toMatchObject({active:true,collapsed:true,rangeCount:1,fullyVisible:true,
+        anchor:nativeCaret,focus:nativeCaret});
       await page.keyboard.press('ControlOrMeta+KeyZ');
       const undone = await readLargeDocument(page,id,fixture);
       expect(undone.state.selection).toEqual(beforeSelection);
       history(undone,0,1);
       await page.keyboard.press('Shift+ControlOrMeta+KeyZ');
       const redone = await readLargeDocument(page,id,fixture,edited);
-      caret(redone,block,1,'child');
+      caret(redone,leaf,start);
+      expect(await editingViewport(host)).toMatchObject({active:true,collapsed:true,rangeCount:1,
+        anchor:nativeCaret,focus:nativeCaret});
       history(redone,1,0);
       const events = await host.evaluate(element => element.largeEvents);
       expect(events[0]).toEqual({type:'beforeinput',inputType:'deleteContentBackward',data:null,trusted:true,prevented:true});
@@ -3856,6 +3860,35 @@ for (const fixture of longDocumentFixtures()) {
   }
 }
 
+test('OSR-411 deleting through the leaf end still yields the trailing child gap', async ({page}) => {
+  const leaves = ['abcdef'];
+  const fixture = {leaves,canonical:canonicalWithLeaves(longDocumentFixtures()[0],leaves)};
+  const {id,ready} = await call(page,'mount',{source:fixture.canonical});
+  expect(ready).toBe('ready');
+  const host = page.locator('#'+id);
+  const base = await readLargeDocument(page,id,fixture);
+  const leaf = stateRow(base,'/0/0').id, block = stateRow(base,'/0').id;
+  await call(page,'select',id,'/0/0',6,'/0/0',1);
+  const before = {anchor:position(leaf,6),focus:position(leaf,1)};
+  await assertLargeSelection(page,id,before);
+  await page.keyboard.press('Backspace');
+  const gap = {kind:'child',block:0,offset:1};
+  const checkGap = async () => {
+    const edited = await readLargeDocument(page,id,fixture,['a']);
+    caret(edited,block,1,'child');
+    history(edited,1,0);
+    expect(await editingViewport(host)).toMatchObject({active:true,collapsed:true,rangeCount:1,anchor:gap,focus:gap});
+  };
+  await checkGap();
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  const undone = await readLargeDocument(page,id,fixture);
+  expect(undone.state.selection).toEqual(before);
+  history(undone,0,1);
+  await page.keyboard.press('Shift+ControlOrMeta+KeyZ');
+  await checkGap();
+  await disposeLargeDocument(page,id,host,observations.get(page));
+});
+
 async function prepareDeletionScrollReview(page) {
   const [fixture] = longDocumentFixtures();
   const mounted = await mountLargeDocument(page,fixture,{}, {scrollable:false,scrollParent:true});
@@ -3873,7 +3906,7 @@ async function prepareDeletionScrollReview(page) {
     scroller.scrollTo(0,scroller.scrollTop+range.top-scroller.getBoundingClientRect().top-90);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  return {...mounted,fixture,leaf,block:stateRow(base,'/0').id};
+  return {...mounted,fixture,leaf};
 }
 
 async function armDeletionScrollReview(host,id,destroy) {
@@ -3982,13 +4015,13 @@ async function finishDeletionScrollReview(page,host,record) {
 }
 
 test('OSR-131 trusted deletion preserves later host scroll on both axes in the same frame', async ({page}) => {
-  const {id,host,fixture,seam,leaf,block,record} = await prepareDeletionScrollReview(page);
+  const {id,host,fixture,seam,leaf,record} = await prepareDeletionScrollReview(page);
   await armDeletionScrollReview(host,id,false);
   const review = await finishDeletionScrollReview(page,host,record);
   const edited = [fixture.leaves[0].slice(0,seam-1)+fixture.leaves[0].slice(seam)];
   const point = await readLargeDocument(page,id,fixture,edited);
   expect(stateRow(point,'/0/0').id).toBe(leaf);
-  caret(point,block,1,'child');
+  caret(point,leaf,seam-1);
   history(point,1,0);
   expect((await call(page,'resources',id)).selection.animationFrames).toBe(0);
   await disposeLargeDocument(page,id,host);

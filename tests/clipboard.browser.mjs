@@ -310,6 +310,74 @@ for (const caption of ['Island', '']) test(`OSR-305 copy a table with ${caption 
   expect(undone.state.history.undo_entries).toBe('0');
 });
 
+for (const reverse of [false, true]) {
+  for (const action of ['Backspace', 'Delete', 'cut']) {
+    test(`OSR-411 ${action} keeps the next edit at the seam (reverse: ${reverse})`, async ({page}) => {
+      const range = (a, b) => reverse ? {anchor:b, focus:a} : {anchor:a, focus:b};
+      for (const across of [false, true]) {
+        const source = doc(across ? [p('abc'), p('def')] : [p('abcdef')]);
+        const {id} = await call(page, 'mount', {source, writer:'pending'});
+        const end = across ? 2 : 5, last = across ? 1 : 0;
+        await call(page, 'select', id, range(text([0,0], 1), text([last,0], end)),
+          range(dom([0,0,0], 1), dom([last,0,0], end)));
+        const before = await checkpoint(page, id, 'directed bcde selection');
+        if (action === 'cut') {
+          const start = async () => {
+            expect((await call(page, 'startCopy', id, 'cut')).writers).toBe(1);
+            pure(await checkpoint(page, id, 'waiting for writer'), before);
+          };
+          await start();
+          await call(page, 'settleWriter', id, false);
+          expect(await call(page, 'finish', id)).toMatchObject({status:'write_failed', clipboard:'unconfirmed'});
+          const refused = await checkpoint(page, id, 'writer refused');
+          pure(refused, before);
+          expect(refused.raw).toEqual(before.raw);
+          await start();
+          await call(page, 'settleWriter', id, true);
+          expect(await call(page, 'finish', id)).toMatchObject({status:'cut', clipboard:'confirmed'});
+        } else {
+          await page.keyboard.press(action);
+        }
+        const deleted = await checkpoint(page, id, 'after deletion');
+        expect(canonical(deleted)).toEqual(doc([p('af')]));
+        const point = {kind:'text', node:before.rows.find(row => row.path.join('/') === '0/0').node.id,
+          offset:1, affinity:'after'};
+        expect(deleted.state.selection).toEqual({anchor:point, focus:point});
+        const actual = {text:'af', offset:1};
+        expect(deleted.raw).toMatchObject({anchor:actual, focus:actual, rangeText:''});
+        expect(deleted.state.history.undo_entries).toBe('1');
+        const restore = async (direction, expected) => {
+          expect(response(await call(page, 'history', id, direction)).status).toBe('ok');
+          const restored = await checkpoint(page, id, direction);
+          expect(restored.canonical).toBe(expected.canonical);
+          expect(restored.state.selection).toEqual(expected.state.selection);
+          expect(restored.raw).toEqual(expected.raw);
+        };
+        if (action === 'cut') {
+          const {text:plain, html} = deleted.writes.at(-1).payload;
+          expect(plain).toBe(across ? 'bc\nde' : 'bcde');
+          // Paste directly at the returned caret without restoring a test selection.
+          const result = await call(page, 'paste', id, {'text/plain':plain, 'text/html':html});
+          expect(result.status).toBe('inserted');
+          const pasted = await checkpoint(page, id, 'cut and paste');
+          expect(pasted.canonical).toBe(before.canonical);
+          expect(pasted.state.history.undo_entries).toBe('2');
+          await restore('undo', deleted);
+          await restore('undo', before);
+          await restore('redo', deleted);
+          await restore('redo', pasted);
+          await restore('undo', deleted);
+        } else {
+          await restore('undo', before);
+          await restore('redo', deleted);
+        }
+        await page.keyboard.press('x');
+        expect(canonical(await checkpoint(page, id, 'next input'))).toEqual(doc([p('axf')]));
+      }
+    });
+  }
+}
+
 test('CB03 cut waits for explicit controlled write ACK; paste reconstructs open block structure',async({page})=>{
   const {id}=await call(page,'mount',{source:richSource,writer:'pending'});await call(page,'select',id,richSelection,richDom);const before=await checkpoint(page,id,'before controlled pending cut');
   expect((await call(page,'startCopy',id,'cut')).writers).toBe(1);const pending=await checkpoint(page,id,'no deletion before writer settles');expect(pending.canonical).toBe(before.canonical);expect(pending.state.history.undo_entries).toBe('0');expect(published(pending)).toEqual(published(before));

@@ -713,7 +713,7 @@ pub(super) fn prepare<V: CandidateRead>(
             && a.block == b.block
             && super::delete::in_table_cell(v, l.parent, plan)?
         {
-            return super::delete::erase_cell_inline_range(v, selection, *a, plan);
+            return super::delete::erase_cell_inline_range(v, selection, *a, *b, plan);
         }
         if a.block == b.block
             || (l.parent == rr.parent && l.type_id == rr.type_id && l.attributes == rr.attributes)

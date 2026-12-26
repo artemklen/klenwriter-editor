@@ -975,7 +975,7 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
         || event.change.impact.root_order_changed || event.change.impact.removed.length
         || before?.anchor.kind !== 'text' || before.focus.kind !== 'text'
         || before.anchor.node !== before.focus.node || before.anchor.offset === before.focus.offset
-        || after?.anchor.kind !== 'child' || after.anchor.index !== 1 || after.anchor.affinity !== 'after'
+        || !after || after.anchor.kind === 'edge' || after.anchor.affinity !== 'after'
         || !equal(after.anchor, after.focus) || !equal(lastSelection, before)
         || !currentStamp || !stampSame(currentStamp, event.before) || options.layoutBlocked?.()) return null;
     const win = doc.defaultView, active = doc.activeElement;
@@ -986,10 +986,13 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     const id = before.anchor.node, previous = rows.get(id), next = candidates.get(id);
     if (!previous || !next || previous.view.primitive !== 'text' || next.view.primitive !== 'text'
         || previous.view.text === null || next.view.text === null || previous.view.parent === null
-        || next.view.parent !== previous.view.parent || after.anchor.parent !== previous.view.parent) return null;
+        || next.view.parent !== previous.view.parent) return null;
     const parent = rows.get(previous.view.parent);
     if (parent?.view.primitive !== 'text_block' || parent.view.children.length !== 1 || parent.view.children[0] !== id) return null;
     const from = Math.min(before.anchor.offset, before.focus.offset), to = Math.max(before.anchor.offset, before.focus.offset);
+    if (after.anchor.kind === 'child'
+      ? after.anchor.parent !== previous.view.parent || after.anchor.index !== 1
+      : after.anchor.node !== id || after.anchor.offset !== from) return null;
     if (from <= 0 || !scalarBoundary(previous.view.text, from) || !scalarBoundary(previous.view.text, to)
         || next.view.text !== previous.view.text.slice(0, from) + previous.view.text.slice(to)) return null;
 
@@ -1030,14 +1033,19 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     }
     return null;
   }
-  function preserveDeletionViewport({leaf, scroller, top, left, active}: DeletionViewport): DeletionScroll | null {
+  function preserveDeletionViewport(
+    {leaf, scroller, top, left, active}: DeletionViewport, caret: DeepReadonly<PositionDto>,
+  ): DeletionScroll | null {
     const tail = rows.get(leaf)?.texts.at(-1);
     if (!tail || !tail.length) return null;
-    // A child-gap Range has no caret rectangle. Its native reveal targets the
-    // last physical line of the retained leaf.
+    // At a text seam the browser reveals the actual insertion point. Only
+    // child gaps lack a caret rectangle and need the last physical line.
+    const textSeam = caret.kind === 'text';
+    const point = textSeam ? domPoint(caret) : {node:tail,offset:tail.length};
+    if (isDomRefusal(point)) return null;
     const measureCaret = () => {
       const range = doc.createRange();
-      range.setStart(tail, tail.length);
+      range.setStart(point.node, point.offset);
       range.collapse(true);
       return range.getBoundingClientRect();
     };
@@ -1050,13 +1058,17 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
     const caretX = rect.left - clipLeft + scroller.scrollLeft;
     const expectedTop = Math.max(0, Math.min(limitY, caretCenter - height / 2));
     const expectedLeft = Math.max(0, Math.min(limitX, caretX - width / 2));
-    if (rect.height <= 0 || height <= 0 || width <= 0 || expectedTop - top < height) return null;
+    if (rect.height <= 0 || height <= 0 || width <= 0 || limitY <= 0 || (!textSeam && expectedTop - top < height)) return null;
     const restore = (savedTop: number, savedLeft: number) => {
       // WebKit may center the line box rather than the Range's font bounds.
       // Allow that difference in the reveal target, but require stable caret geometry.
-      if (!host.contains(tail) || scroller.clientHeight !== height || scroller.clientWidth !== width
+      // WebKit can center a seam after a later beforeinput listener scrolled
+      // it out of view. Only restore that explicit host scroll in this case.
+      if (textSeam ? savedTop === top || (caretCenter >= savedTop && caretCenter <= savedTop + height)
+                   : expectedTop - savedTop < height) return;
+      if (!host.contains(point.node) || scroller.clientHeight !== height || scroller.clientWidth !== width
           || scroller.scrollHeight - height !== limitY || scroller.scrollWidth - width !== limitX
-          || expectedTop - savedTop < height || Math.abs(scroller.scrollTop - expectedTop) > 4) return;
+          || Math.abs(scroller.scrollTop - expectedTop) > 4) return;
       const currentBox = scroller.getBoundingClientRect();
       const currentClipTop = currentBox.top + scroller.clientTop;
       const currentClipLeft = currentBox.left + scroller.clientLeft;
@@ -1239,7 +1251,7 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
         && retainedScroll.scroller.ownerDocument === doc && retainedScroll.scroller.contains(host)
         && host.contains(retainedScroll.active) && doc.hasFocus() && doc.activeElement === retainedScroll.active) {
       try {
-        const correction = preserveDeletionViewport(retainedScroll);
+        const correction = preserveDeletionViewport(retainedScroll, event.selection_after.anchor);
         if (correction) options.scheduleDeletionScroll?.(correction, event.after, event.selection_after);
       } catch { return refusal('dom.presentation_unsupported', null, publication); }
     }

@@ -134,6 +134,357 @@ fn history(s: &mut DistributionSession, direction: &str) {
 }
 
 #[test]
+fn osr411_delete_keeps_the_utf16_seam_through_normalization_and_history() {
+    for (source, start, end, prefix, suffix) in [
+        (
+            doc("prose", json!([p("abcdef")])),
+            ([0, 0], 1),
+            ([0, 0], 5),
+            "a",
+            "f",
+        ),
+        (
+            doc("prose", json!([p("abc"), p("def")])),
+            ([0, 0], 1),
+            ([1, 0], 2),
+            "a",
+            "f",
+        ),
+        (
+            doc("prose", json!([p("💡é👩‍💻я")])),
+            ([0, 0], 2),
+            ([0, 0], 9),
+            "💡",
+            "я",
+        ),
+        (
+            doc(
+                "prose",
+                json!([{"type":"paragraph","content":[
+                    {"type":"text","text":"a"},
+                    {"type":"text","text":"bcde","marks":[{"type":"strong"}]},
+                    {"type":"text","text":"f"}
+                ]}]),
+            ),
+            ([0, 1], 0),
+            ([0, 1], 4),
+            "a",
+            "f",
+        ),
+    ] {
+        for reversed in [false, true] {
+            for (id, kind) in [
+                (
+                    "org.klenwriter.kwdj/command/delete-selection",
+                    "delete_selection",
+                ),
+                (
+                    "org.klenwriter.kwdj/command/delete-backward",
+                    "delete_backward",
+                ),
+            ] {
+                let mut s = open(&source);
+                let original = canonical_snapshot(&mut s);
+                let left = role(&mut s, &[0, 0]);
+                let a = text(role(&mut s, &start.0), start.1);
+                let b = text(role(&mut s, &end.0), end.1);
+                let (a, b) = if reversed { (b, a) } else { (a, b) };
+                select(&mut s, a, b);
+                let selected = state(&mut s)["selection"].clone();
+                let result = command(&mut s, id, json!({"kind":kind}));
+                assert_eq!(result["value"]["effect"], "changed", "{result}");
+                let deleted = canonical_snapshot(&mut s);
+                assert_eq!(
+                    snapshot(&mut s),
+                    doc("prose", json!([p(&format!("{prefix}{suffix}"))]))
+                );
+                let caret = text(left, prefix.encode_utf16().count());
+                let collapsed = json!({"anchor":caret,"focus":caret});
+                assert_eq!(state(&mut s)["selection"], collapsed, "{kind} {source}");
+                undo(&mut s);
+                assert_eq!(canonical_snapshot(&mut s), original);
+                assert_eq!(state(&mut s)["selection"], selected);
+                history(&mut s, "redo");
+                assert_eq!(canonical_snapshot(&mut s), deleted);
+                assert_eq!(state(&mut s)["selection"], collapsed);
+                let typed = command(
+                    &mut s,
+                    "org.klenwriter.kwdj/command/insert-text",
+                    json!({"kind":"insert_text","text":"x"}),
+                );
+                assert_eq!(typed["value"]["effect"], "changed", "{typed}");
+                assert_eq!(
+                    snapshot(&mut s),
+                    doc("prose", json!([p(&format!("{prefix}x{suffix}"))]))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn osr411_new_grapheme_at_the_seam_advances_to_its_end() {
+    for (content, cluster) in [
+        (json!([p("🇺x🇸z")]), "🇺🇸"),
+        (json!([p("🇺"), p("🇸z")]), "🇺🇸"),
+        (
+            json!([{"type":"paragraph","content":[
+                {"type":"text","text":"e"},
+                {"type":"hard_break"},
+                {"type":"text","text":"\u{301}z"}
+            ]}]),
+            "e\u{301}",
+        ),
+    ] {
+        let mut s = open(&doc("prose", content.clone()));
+        let original = canonical_snapshot(&mut s);
+        let left = role(&mut s, &[0, 0]);
+        let (a, b) = if content.as_array().unwrap().len() == 2 {
+            (text(left.clone(), 2), text(role(&mut s, &[1, 0]), 0))
+        } else if cluster == "🇺🇸" {
+            (text(left.clone(), 2), text(left.clone(), 3))
+        } else {
+            let block = role(&mut s, &[0]);
+            (gap(block.clone(), 1), gap(block, 2))
+        };
+        select(&mut s, b, a);
+        let selected = state(&mut s)["selection"].clone();
+        let removed = command(
+            &mut s,
+            "org.klenwriter.kwdj/command/delete-selection",
+            json!({"kind":"delete_selection"}),
+        );
+        assert_eq!(removed["value"]["effect"], "changed", "{removed}");
+        let deleted = canonical_snapshot(&mut s);
+        assert_eq!(
+            snapshot(&mut s),
+            doc("prose", json!([p(&format!("{cluster}z"))]))
+        );
+        let caret = text(left, cluster.encode_utf16().count());
+        let collapsed = json!({"anchor":caret,"focus":caret});
+        assert_eq!(state(&mut s)["selection"], collapsed);
+        undo(&mut s);
+        assert_eq!(canonical_snapshot(&mut s), original);
+        assert_eq!(state(&mut s)["selection"], selected);
+        history(&mut s, "redo");
+        assert_eq!(canonical_snapshot(&mut s), deleted);
+        assert_eq!(state(&mut s)["selection"], collapsed);
+        let typed = command(
+            &mut s,
+            "org.klenwriter.kwdj/command/insert-text",
+            json!({"kind":"insert_text","text":"!"}),
+        );
+        assert_eq!(typed["value"]["effect"], "changed", "{typed}");
+        assert_eq!(
+            snapshot(&mut s),
+            doc("prose", json!([p(&format!("{cluster}!z"))]))
+        );
+    }
+}
+
+#[test]
+fn osr411_new_grapheme_can_end_in_a_later_styled_leaf() {
+    let marked = |text: &str| json!({"type":"text","text":text,"marks":[{"type":"strong"}]});
+    let source = doc(
+        "prose",
+        json!([{"type":"paragraph","content":[
+            {"type":"text","text":"e"},
+            {"type":"hard_break"},
+            {"type":"text","text":"\u{301}"},
+            marked("\u{302}z")
+        ]}]),
+    );
+    let mut s = open(&source);
+    let block = role(&mut s, &[0]);
+    let target = role(&mut s, &[0, 3]);
+    select(&mut s, gap(block.clone(), 1), gap(block, 2));
+    let removed = command(
+        &mut s,
+        "org.klenwriter.kwdj/command/delete-selection",
+        json!({"kind":"delete_selection"}),
+    );
+    assert_eq!(removed["value"]["effect"], "changed", "{removed}");
+    let caret = text(target, 1);
+    assert_eq!(
+        state(&mut s)["selection"],
+        json!({"anchor":caret,"focus":caret})
+    );
+    let typed = command(
+        &mut s,
+        "org.klenwriter.kwdj/command/insert-text",
+        json!({"kind":"insert_text","text":"!"}),
+    );
+    assert_eq!(typed["value"]["effect"], "changed", "{typed}");
+    assert_eq!(
+        snapshot(&mut s)["content"][0]["content"],
+        json!([
+            {"type":"text","text":"e\u{301}"}, marked("\u{302}!z")
+        ])
+    );
+}
+
+#[test]
+fn osr411_profile_deletion_keeps_graphemes_editable_across_styles_and_in_cells() {
+    for table in [false, true] {
+        for styled in [true, false] {
+            let wrap = |content: Value| {
+                let paragraph = json!({"type":"paragraph","content":content});
+                let body = if table {
+                    json!([{"type":"table","attrs":{"caption":""},"content":[
+                        {"type":"table_row","content":[{"type":"table_cell","content":[paragraph]}]}
+                    ]}])
+                } else {
+                    json!([paragraph])
+                };
+                doc("prose", body)
+            };
+            let tail = |text: &str| {
+                if styled {
+                    json!({"type":"text","text":text,"marks":[{"type":"strong"}]})
+                } else {
+                    json!({"type":"text","text":text})
+                }
+            };
+            let source = wrap(json!([
+                {"type":"text","text":"e"}, {"type":"hard_break"}, tail("\u{301}z")
+            ]));
+            let mut s = open_for_version(&source, KwdjProfileVersion::V1_1);
+            let path: &[usize] = if table { &[0, 0, 0, 0] } else { &[0] };
+            let block = role(&mut s, path);
+            let target = node(&mut s, &block)["children"][if styled { 2 } else { 0 }].clone();
+            select(&mut s, gap(block.clone(), 2), gap(block, 1));
+            let before = state(&mut s)["selection"].clone();
+            let original = canonical_snapshot(&mut s);
+            let removed = command(
+                &mut s,
+                "org.klenwriter.kwdj/command/delete-selection",
+                json!({"kind":"delete_selection","scope":"profile_body"}),
+            );
+            assert_eq!(removed["value"]["effect"], "changed", "{removed}");
+            let caret = text(target, if styled { 1 } else { 2 });
+            let collapsed = json!({"anchor":caret,"focus":caret});
+            assert_eq!(state(&mut s)["selection"], collapsed, "{source}");
+            let deleted = canonical_snapshot(&mut s);
+            undo(&mut s);
+            assert_eq!(canonical_snapshot(&mut s), original);
+            assert_eq!(state(&mut s)["selection"], before);
+            history(&mut s, "redo");
+            assert_eq!(canonical_snapshot(&mut s), deleted);
+            assert_eq!(state(&mut s)["selection"], collapsed);
+            let typed = command(
+                &mut s,
+                "org.klenwriter.kwdj/command/insert-text",
+                json!({"kind":"insert_text","text":"!"}),
+            );
+            assert_eq!(typed["value"]["effect"], "changed", "{typed}");
+            let expected = if styled {
+                json!([{"type":"text","text":"e"}, tail("\u{301}!z")])
+            } else {
+                json!([tail("e\u{301}!z")])
+            };
+            assert_eq!(snapshot(&mut s), wrap(expected));
+        }
+    }
+}
+
+#[test]
+fn osr411_flag_can_end_in_a_split_styled_suffix() {
+    for across in [false, true] {
+        let marked = |s: &str| json!({"type":"text","text":s,"marks":[{"type":"strong"}]});
+        let head = json!({"type":"text","text":"🇺"});
+        let content = if across {
+            json!([p("🇺"), {"type":"paragraph","content":[marked("x🇸z")]}])
+        } else {
+            json!([{"type":"paragraph","content":[head, marked("x🇸z")]}])
+        };
+        let mut s = open(&doc("prose", content));
+        let left = role(&mut s, &[0, 0]);
+        let right = role(&mut s, if across { &[1, 0] } else { &[0, 1] });
+        select(&mut s, text(left, 2), text(right, 1));
+        let selected = state(&mut s)["selection"].clone();
+        let original = canonical_snapshot(&mut s);
+        let removed = command(
+            &mut s,
+            "org.klenwriter.kwdj/command/delete-selection",
+            json!({"kind":"delete_selection"}),
+        );
+        assert_eq!(removed["value"]["effect"], "changed", "{removed}");
+        let caret = text(role(&mut s, &[0, 1]), 2);
+        assert_eq!(
+            state(&mut s)["selection"],
+            json!({"anchor":caret,"focus":caret})
+        );
+        let deleted = canonical_snapshot(&mut s);
+        undo(&mut s);
+        assert_eq!(canonical_snapshot(&mut s), original);
+        assert_eq!(state(&mut s)["selection"], selected);
+        history(&mut s, "redo");
+        assert_eq!(canonical_snapshot(&mut s), deleted);
+        assert_eq!(
+            state(&mut s)["selection"],
+            json!({"anchor":caret,"focus":caret})
+        );
+        let typed = command(
+            &mut s,
+            "org.klenwriter.kwdj/command/insert-text",
+            json!({"kind":"insert_text","text":"!"}),
+        );
+        assert_eq!(typed["value"]["effect"], "changed", "{typed}");
+        assert_eq!(
+            snapshot(&mut s)["content"][0]["content"],
+            json!([head, marked("🇸!z")])
+        );
+    }
+}
+
+#[test]
+fn osr411_deleting_a_barrier_joins_only_compatible_text() {
+    for same_marks in [true, false] {
+        let right_mark = if same_marks { "strong" } else { "emphasis" };
+        let source = doc(
+            "prose",
+            json!([{"type":"paragraph","content":[
+                {"type":"text","text":"a","marks":[{"type":"strong"}]},
+                {"type":"hard_break"},
+                {"type":"text","text":"f","marks":[{"type":right_mark}]}
+            ]}]),
+        );
+        let mut s = open(&source);
+        let block = role(&mut s, &[0]);
+        let left = role(&mut s, &[0, 0]);
+        select(&mut s, gap(block.clone(), 2), gap(block.clone(), 1));
+        let removed = command(
+            &mut s,
+            "org.klenwriter.kwdj/command/delete-selection",
+            json!({"kind":"delete_selection"}),
+        );
+        assert_eq!(removed["value"]["effect"], "changed", "{removed}");
+        let caret = if same_marks {
+            text(left, 1)
+        } else {
+            gap(block, 1)
+        };
+        assert_eq!(
+            state(&mut s)["selection"],
+            json!({"anchor":caret,"focus":caret})
+        );
+        let typed = command(
+            &mut s,
+            "org.klenwriter.kwdj/command/insert-text",
+            json!({"kind":"insert_text","text":"x"}),
+        );
+        assert_eq!(typed["value"]["effect"], "changed", "{typed}");
+        let expected = if same_marks {
+            json!([{"type":"text","text":"axf","marks":[{"type":"strong"}]}])
+        } else {
+            json!([{"type":"text","text":"a","marks":[{"type":"strong"}]},
+                   {"type":"text","text":"xf","marks":[{"type":"emphasis"}]}])
+        };
+        assert_eq!(snapshot(&mut s)["content"][0]["content"], expected);
+    }
+}
+
+#[test]
 fn table_rectangle_plain_text_preserves_the_mark_boundary() {
     let corpus: Value = serde_json::from_str(include_str!(
         "../../../contracts/kwdj/v1/fixtures/positive.json"
