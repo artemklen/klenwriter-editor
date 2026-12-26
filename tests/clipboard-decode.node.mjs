@@ -93,6 +93,27 @@ test('CDEC18 empty versus invalid scalar strings remain distinct without replaci
   assert.deepEqual(await decodeClipboard(input({plain:'\ud800'})),{status:'refused',diagnostics:['clipboard.invalid_input']});
   assert.deepEqual(await decodeClipboard(input({plain:null,html:''})),{status:'refused',diagnostics:['clipboard.empty_payload']});
 });
+test('OSR-408 a single explicit blank block differs from an empty clipboard at a prose caret', async () => {
+  for (const plain of [null, '']) {
+    assertCandidate(await decodeClipboard(input({context:'prose_block',html:'<p></p>\n',plain})), [p()]);
+    assertCandidate(await decodeClipboard(input({context:'prose_block',html:'<p><span></span></p>',plain})), [p()]);
+  }
+  for (const [html,plain] of [['',''], ['<!--empty-->',''], ['<p></p>','missing text']]) {
+    assert.deepEqual(await decodeClipboard(input({context:'prose_block',html,plain})),
+      {status:'refused',diagnostics:['clipboard.empty_payload']});
+  }
+});
+test('OSR-408 a closed blank edge keeps the whole range distinct from a cut', async () => {
+  const blank = '<p><span></span></p>', x = '<p>x</p>';
+  const decode = html => decodeClipboard(input({context:'prose_block',html,plain:null}));
+  assertCandidate(await decode(blank+x), [p(),p(t('x'))]);
+  assertCandidate(await decode(x+blank), [p(t('x')),p()]);
+  for (const edge of ['<p></p>','<p><span>x</span></p>','<p><br></p>']) {
+    const result = await decode(edge+x+edge);
+    assert.equal(result.fragment.open_start,true);
+    assert.equal(result.fragment.open_end,true);
+  }
+});
 test('OSR-381 standalone HTML spaces are text even when plain is absent or differs', async () => {
   for (const plain of [null, 'other text']) {
     for (const spaces of ['\u00a0', '\u202f', ' ', ' \u00a0\u202f ']) {

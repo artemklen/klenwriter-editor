@@ -220,8 +220,10 @@ export interface ClipboardCodec {
   readonly fragmentFormat: string;
   decode(input: Readonly<{capture: ClipboardCapture; nativeContext: Readonly<{formatId: string; json: string}>;
     sessionContext: DeepReadonly<SessionContextV2>}>): Promise<ClipboardDecodeOutcome>;
+  /** A codec may pair rich copy with matching plain text. Cut always uses the full native projection. */
   encode?(input: Readonly<{fragment: Readonly<{formatId: string; json: string}>; text: string;
-    sessionContext: DeepReadonly<SessionContextV2>}>): Readonly<{status: 'encoded'; html: string}> | Readonly<{status: 'refused'}>;
+    action?: 'copy' | 'cut'; sessionContext: DeepReadonly<SessionContextV2>}>):
+    Readonly<{status: 'encoded'; html: string; copyText?: string}> | Readonly<{status: 'refused'}>;
 }
 export type ClipboardDecodeOutcome = Readonly<{status: 'candidate'; command: CommandDto; diagnostics: readonly string[]}>
   | Readonly<{status: 'refused'; diagnostics: readonly string[]}>;

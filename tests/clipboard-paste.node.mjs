@@ -101,6 +101,24 @@ test('RCW01 rich copy and cut invoke one exact custom writer without event paylo
   }finally{f.owner.destroy();}
  }
 });
+test('OSR-408 copy text from a codec stays bounded and never overrides a cut', async () => {
+  for (const [copyText,code] of [[false,'dom.presentation_unsupported'],['я'.repeat(524289),'dom.selection_limit']]) {
+    const writes = [];
+    const f = fixture({
+      encode:() => ({status:'encoded',html:'<p>selected</p>',copyText}),
+      write:async payload => {writes.push(payload);},
+    });
+    try {
+      const refused = await f.owner.copy();
+      assert.equal(refused.status,'refused');
+      assert.equal(refused.failure.diagnostic.code,code);
+      assert.deepEqual(writes,[]);
+      assert.deepEqual(f.owner.resources(),zero);
+      assert.equal((await f.owner.cut()).status,'cut');
+      assert.deepEqual(writes,[{text:'selected',html:'<p>selected</p>'}]);
+    } finally {f.owner.destroy();}
+  }
+});
 test('RCW02 default rich ClipboardItem writer receives both exact blobs once without event writes',async()=>{
  const ack=deferred(),finished=deferred(),writes=[],eventWrites=[];
  const f=fixture({encode:()=>({status:'encoded',html:'<p>selected</p>'}),onResult:result=>finished.resolve(result)});

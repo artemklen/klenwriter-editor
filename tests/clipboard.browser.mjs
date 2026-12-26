@@ -117,6 +117,134 @@ for (const version of ['1.0.0', '1.1.0']) {
   });
 }
 
+const replyProfile = {captionRegistry:readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8')};
+const reply = 'Реплика';
+const replyParagraph = {type:'paragraph', content:[{type:'text', text:reply, marks:[{type:'strong'}]}]};
+
+for (const format of ['both', 'html', 'plain']) {
+  test(`OSR-408 ${format}: copying one reply across both boundaries, six pastes and one-step Undo/Redo`, async ({page}) => {
+    const original = doc([p('Начало'), replyParagraph, p('Конец'), p('')]);
+    const {id} = await call(page, 'mount', {...replyProfile, source:original});
+    await call(page, 'select', id,
+      {anchor:text([0,0],6), focus:text([2,0],0)},
+      {anchor:dom([0,0,0],6), focus:dom([2,0,0],0)});
+    expect(await call(page, 'copy', id)).toMatchObject({status:'copied', clipboard:'confirmed'});
+    const copied = await checkpoint(page, id, 'one reply, from the end of the preceding paragraph');
+    expect(copied.projection.value.text).toBe('\nРеплика\n');
+    const payload = copied.writes.at(-1).payload;
+    expect(payload).toEqual({text:reply, html:'<p><strong>Реплика</strong></p>'});
+    const data = {
+      ...(format !== 'html' && {'text/plain':payload.text}),
+      ...(format !== 'plain' && {'text/html':payload.html}),
+    };
+    const at = {kind:'child', path:[3], index:0};
+    await call(page, 'select', id, {anchor:at,focus:at}, {anchor:dom([3],0),focus:dom([3],0)});
+    const expected = count => {
+      const last = p(reply.repeat(count));
+      if (format !== 'plain') last.content[0].marks = [{type:'strong'}];
+      return doc([...original.content.slice(0,3),last]);
+    };
+    for (let i = 1; i <= 6; i++) {
+      expect(await call(page, 'paste', id, data)).toMatchObject({status:'inserted',diagnostics:[]});
+      const after = await checkpoint(page, id, 'paste ' + i);
+      expect(canonical(after)).toEqual(expected(i));
+      expect(after.state.history.undo_entries).toBe(String(i));
+    }
+    expect(response(await call(page, 'history', id, 'undo')).status).toBe('ok');
+    expect(canonical(await checkpoint(page,id,'Undo last reply'))).toEqual(expected(5));
+    expect(response(await call(page, 'history', id, 'redo')).status).toBe('ok');
+    expect(canonical(await checkpoint(page,id,'Redo last reply'))).toEqual(expected(6));
+  });
+}
+
+test('OSR-408 triple click and letters only preserve deliberate Enter between replies', async ({page}) => {
+  for (const triple of [false,true]) {
+    const source = doc([p('Начало'), p(reply), p('Конец'), p('')]);
+    const {id} = await call(page, 'mount', {...replyProfile,source});
+    if (triple) {
+      await page.locator('#' + id + ' p').nth(1).click({clickCount:3,position:{x:10,y:8}});
+      await expect.poll(() => page.evaluate(() => getSelection().toString().trim())).toBe(reply);
+      await expect.poll(async () => (await call(page,'inspect',id)).projection?.value?.text?.trim()).toBe(reply);
+    } else {
+      await call(page,'select',id,
+        {anchor:text([1,0],0),focus:text([1,0],7)},
+        {anchor:dom([1,0,0],0),focus:dom([1,0,0],7)});
+    }
+    expect(await call(page,'copy',id)).toMatchObject({status:'copied'});
+    const copied = await checkpoint(page,id,triple ? 'triple click' : 'letters only');
+    const payload = copied.writes.at(-1).payload;
+    expect(payload.text).toBe(reply);
+    const at = {kind:'child', path:[3], index:0};
+    await call(page, 'select', id, {anchor:at,focus:at}, {anchor:dom([3],0),focus:dom([3],0)});
+    for (let i = 0; i < 3; i++) {
+      if (i) await page.keyboard.press('Enter');
+      expect(await call(page,'paste',id,{'text/plain':payload.text,'text/html':payload.html})).toMatchObject({status:'inserted'});
+    }
+    expect(canonical(await checkpoint(page,id,'explicit paragraph breaks'))).toEqual(
+      doc([p('Начало'),p(reply),p('Конец'),p(reply),p(reply),p(reply)]));
+  }
+});
+
+test('OSR-408 explicit blank paragraphs survive copying complete blocks', async ({page}) => {
+  const source = doc([p('До'),p(''),p(reply),p(''),p('После')]);
+  const {id} = await call(page,'mount',{...replyProfile,source});
+  const gap = index => ({kind:'child',path:[],index});
+  await call(page,'select',id,{anchor:gap(1),focus:gap(4)},{anchor:dom([],1),focus:dom([],4)});
+  expect(await call(page,'copy',id)).toMatchObject({status:'copied'});
+  const payload = (await checkpoint(page,id,'three whole blocks')).writes.at(-1).payload;
+  expect(payload).toEqual({text:'\nРеплика\n',html:'<p><span></span></p><p>Реплика</p><p><span></span></p>'});
+  const {id:to} = await call(page,'mount',{...replyProfile,source:doc([p('')])});
+  const at = {kind:'child',path:[0],index:0};
+  await call(page,'select',to,{anchor:at,focus:at},{anchor:dom([0],0),focus:dom([0],0)});
+  expect(await call(page,'paste',to,{'text/html':payload.html})).toMatchObject({status:'inserted'});
+  expect(canonical(await checkpoint(page,to,'intentional blanks'))).toEqual(doc([p(''),p(reply),p('')]));
+  for (const offset of [5,2]) {
+    const target = doc([p('После')]);
+    const {id:filled} = await call(page,'mount',{...replyProfile,source:target});
+    const caret = text([0,0],offset), point = dom([0,0,0],offset);
+    await call(page,'select',filled,{anchor:caret,focus:caret},{anchor:point,focus:point});
+    const before = await checkpoint(page,filled,'nonempty destination');
+    expect(await call(page,'paste',filled,{'text/html':payload.html})).toMatchObject({status:'inserted'});
+    const expected = [p('После'.slice(0,offset)),p(''),p(reply),p('')];
+    if (offset < 5) expected.push(p('После'.slice(offset)));
+    expect(canonical(await checkpoint(page,filled,'explicit blanks remain separate'))).toEqual(doc(expected));
+    expect(response(await call(page,'history',filled,'undo')).status).toBe('ok');
+    const undone = await checkpoint(page,filled,'Undo all three blocks');
+    expect(canonical(undone)).toEqual(target);
+    expect(undone.state.selection).toEqual(before.state.selection);
+  }
+});
+
+test('OSR-408 one intentionally selected empty paragraph inserts a block and can be undone', async ({page}) => {
+  const source = doc([p('До'),p(''),p('После')]);
+  const {id} = await call(page,'mount',{...replyProfile,source});
+  const gap = index => ({kind:'child',path:[],index});
+  await call(page,'select',id,{anchor:gap(1),focus:gap(2)},{anchor:dom([],1),focus:dom([],2)});
+  expect(await call(page,'copy',id)).toMatchObject({status:'copied'});
+  const payload = (await checkpoint(page,id,'single empty block')).writes.at(-1).payload;
+  expect(payload).toEqual({text:'',html:'<p><span></span></p>'});
+  const end = text([2,0],5), point = dom([2,0,0],5);
+  await call(page,'select',id,{anchor:end,focus:end},{anchor:point,focus:point});
+  expect(await call(page,'paste',id,{'text/plain':payload.text,'text/html':payload.html})).toMatchObject({status:'inserted'});
+  expect(canonical(await checkpoint(page,id,'intentional blank'))).toEqual(doc([...source.content,p('')]));
+  expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+  expect(canonical(await checkpoint(page,id,'Undo intentional blank'))).toEqual(source);
+});
+
+test('OSR-408 cut keeps the separators that will be deleted', async ({page}) => {
+  const source = doc([p('Начало'), p(reply), p('Конец')]);
+  const {id} = await call(page,'mount',{...replyProfile,source});
+  await call(page,'select',id,
+    {anchor:text([2,0],0),focus:text([0,0],6)},
+    {anchor:dom([2,0,0],0),focus:dom([0,0,0],6)});
+  expect(await call(page,'copy',id,'cut')).toMatchObject({status:'cut'});
+  const cut = await checkpoint(page,id,'cut includes both separators');
+  expect(cut.writes.at(-1).payload).toEqual({text:'\nРеплика\n',html:'<p></p><p>Реплика</p><p></p>'});
+  expect(canonical(cut)).toEqual(doc([p('НачалоКонец')]));
+  expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+  expect(canonical(await checkpoint(page,id,'Undo cut'))).toEqual(source);
+});
+
 test('a selected scene break survives a confirmed rich copy and paste', async ({ page }) => {
   const original = doc([p('До сцены'), { type: 'scene_break' }, p('После сцены')]);
   const { id: from } = await call(page, 'mount', { source: original });

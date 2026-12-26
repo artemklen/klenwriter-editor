@@ -24,6 +24,29 @@ export function readClipboardFragment(json:unknown):unknown {
 }
 /** No DOM, CSS, fetch, internal-MIME payload, metadata or raw source HTML is emitted. */
 export function serializeClipboardHtml(json:string,binding:ClipboardProfileBinding,policy:ClipboardUrlPolicy):string|null {
+  return encodeClipboardFragment(json,binding,policy)?.html ?? null;
+}
+
+function emptyParagraph(node:unknown):boolean {
+  return object(node) && node.type === 'paragraph' && Array.isArray(node.content) && node.content.length === 0;
+}
+
+// Cross-paragraph text ranges include clipped siblings on either side. Only
+// remove an empty open edge when doing so leaves exactly one paragraph of text.
+function replyRange(blocks:readonly unknown[], text:string) {
+  if (blocks.length !== 2 && blocks.length !== 3) return null;
+  const start = emptyParagraph(blocks[0]) ? 1 : 0;
+  const end = emptyParagraph(blocks.at(-1)) ? 1 : 0;
+  if (blocks.length - start - end !== 1) return null;
+  const paragraph = blocks[start];
+  if (!object(paragraph) || paragraph.type !== 'paragraph' || !Array.isArray(paragraph.content)
+    || !paragraph.content.some(n => object(n) && n.type === 'text')) return null;
+  if ((start && !text.startsWith('\n')) || (end && !text.endsWith('\n'))) return null;
+  return {paragraph, text:text.slice(start,text.length - end)};
+}
+
+export function encodeClipboardFragment(json:string,binding:ClipboardProfileBinding,policy:ClipboardUrlPolicy,
+  copyText?:string):{html:string;copyText?:string}|null {
   try {
     const value=readClipboardFragment(json);
     if(!closed(value,['format_id','source_profile','mode','kind','content','open_start','open_end'])||value.format_id!==FORMAT||!sameBinding(value.source_profile,binding)
@@ -34,6 +57,9 @@ export function serializeClipboardHtml(json:string,binding:ClipboardProfileBindi
     // into closed blocks; fully selected/closed headings remain representable.
     if(value.open_start&&(!object(value.content[0])||value.content[0].type!=='paragraph')
       ||value.open_end&&(!object(value.content.at(-1))||(value.content.at(-1) as Record<string,unknown>).type!=='paragraph'))return null;
+    const reply = copyText !== undefined && value.open_start && value.open_end
+      ? replyRange(value.content,copyText) : null;
+    const wholeBlocks = copyText !== undefined && !value.open_start && !value.open_end;
     const chunks:string[]=[];let units=0,nodes=0;
     const append=(s:string):void=>{if(s.length>2097152-units)throw Error('clipboard.limit');units+=s.length;chunks.push(s);};
     const escaped=(s:string):void=>{let start=0;for(let i=0;i<s.length;i++){const c=s[i],entity=c==='&'?'&amp;':c==='<'?'&lt;':c==='>'?'&gt;':c==='"'?'&quot;':c==="'"?'&#39;':c==='\r'?'&#13;':null;
@@ -68,6 +94,14 @@ export function serializeClipboardHtml(json:string,binding:ClipboardProfileBindi
         if(parent!=='blocks'||!closed(v,['type','content'],['attrs']))throw Error('clipboard.invalid_input');let tag='p';
         if(type==='heading'){if(!closed(v.attrs,['level'])||!integer(v.attrs.level)||v.attrs.level>6)throw Error('clipboard.unsupported_semantics');tag='h'+v.attrs.level;}
         else if(v.attrs!==undefined&&!closed(v.attrs,[]))throw Error('clipboard.unsupported_semantics');
+        // Validate the envelope and attributes even on clipped empty edges.
+        if (reply && depth === 1 && v !== reply.paragraph) return;
+        // An empty span preserves a whole blank paragraph on the WebKit
+        // pasteboard. Bare empty paragraphs still denote clipped edges.
+        if (wholeBlocks && depth === 1 && emptyParagraph(v)) {
+          append('<p><span></span></p>');
+          return;
+        }
         wrap(tag,()=>children(v.content,'inline',depth+1));return;
       }
       if(type==='blockquote'){if(parent!=='blocks'||!closed(v,['type','content']))throw Error('clipboard.invalid_input');wrap('blockquote',()=>children(v.content,'blocks',depth+1,true));return;}
@@ -98,6 +132,8 @@ export function serializeClipboardHtml(json:string,binding:ClipboardProfileBindi
       // In particular, never flatten verse/code/media/reference or styled/token semantics.
       throw Error('clipboard.unsupported_semantics');
     }
-    children(value.content,value.kind==='inline'?'inline':'blocks',1);return chunks.join('');
+    children(value.content,value.kind==='inline'?'inline':'blocks',1);
+    if (reply) return {html:chunks.join(''),copyText:reply.text};
+    return {html:chunks.join('')};
   }catch{return null;}
 }
