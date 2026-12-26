@@ -155,8 +155,16 @@ export function attachClipboard(options: ClipboardOwnerConfiguration): Clipboard
         if (isDomRefusal(projection) || projection.status !== 'ok' || projection.value.kind !== 'selection_fragment'
           || projection.value.format_id !== options.codec.fragmentFormat || !same(projection.value.stamp, target.stamp)
           || !same(projection.value.selection, target.selection)) return outcome(action, 'refused', clipboard, failure('dom.command_unsupported'));
-        const encoded = options.codec.encode(Object.freeze({fragment: Object.freeze({formatId: projection.value.format_id, json: projection.value.fragment_json}), text: operation.text!, sessionContext: target.context}));
+        const encoded = options.codec.encode(Object.freeze({fragment: Object.freeze({formatId: projection.value.format_id, json: projection.value.fragment_json}), action, text: operation.text!, sessionContext: target.context}));
         if (encoded.status !== 'encoded' || typeof encoded.html !== 'string' || encoded.html.length > 2 * MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
+        const copyText = action === 'copy' ? encoded.copyText : undefined;
+        if (copyText !== undefined) {
+          if (typeof copyText !== 'string') return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
+          if (copyText.length > MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
+          operation.bytes = new TextEncoder().encode(copyText).byteLength;
+          if (operation.bytes > MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
+          operation.text = copyText;
+        }
         operation.html = encoded.html;
         operation.bytes += new TextEncoder().encode(encoded.html).byteLength;
         if (operation.bytes > 4 * MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));

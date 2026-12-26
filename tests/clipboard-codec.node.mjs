@@ -78,6 +78,33 @@ test('CCOD09 open heading edges refuse instead of becoming closed blocks while a
     assert.deepEqual(encoded(codec(),fragment([heading],edges)),{status:'refused'});
   assert.deepEqual(encoded(codec(),fragment([heading])),{status:'encoded',html:'<h2>X</h2>'});
 });
+test('OSR-408 rich copy drops only clipped edges around one paragraph', () => {
+  const c = codec();
+  const edges = {open_start:true,open_end:true};
+  const encode = (blocks, text, action = 'copy', flags = edges) => c.encode({
+    fragment:{formatId:c.fragmentFormat,json:JSON.stringify(fragment(blocks,flags))},
+    action, text, sessionContext,
+  });
+  const line = p({type:'hard_break'},t(' x '),{type:'hard_break'});
+  for (const [blocks, text] of [
+    [[p(),line], '\n\n x \n'],
+    [[line,p()], '\n x \n\n'],
+    [[p(),line,p()], '\n\n x \n\n'],
+  ]) {
+    assert.deepEqual(encode(blocks,text), {status:'encoded',html:'<p><br> x <br></p>',copyText:'\n x \n'});
+  }
+  const x = p(t('x'));
+  const full = {status:'encoded',html:'<p></p><p>x</p><p></p>'};
+  assert.deepEqual(encode([p(),x,p()],'\nx\n','cut'),full);
+  const empty = '<p><span></span></p>';
+  assert.deepEqual(encode([p(),x,p()],'\nx\n','copy',{}),{status:'encoded',html:empty+'<p>x</p>'+empty});
+  assert.deepEqual(encode([p(),x,p()],'x'),full);
+  assert.deepEqual(encode([p(),p()],'\n'),{status:'encoded',html:'<p></p><p></p>'});
+  assert.deepEqual(encode([p(),p(),p()],'\n\n'),{status:'encoded',html:'<p></p><p></p><p></p>'});
+  assert.deepEqual(encode([p(),x,p(),x,p()],'\nx\n\nx\n'),{status:'encoded',html:'<p></p><p>x</p><p></p><p>x</p><p></p>'});
+  assert.deepEqual(encode([{...p(),attrs:{align:'right'}},x],'\nx'),{status:'refused'});
+});
+
 test('a complete scene break has a closed HTML clipboard representation', async () => {
   const c = codec();
   const value = fragment([{type:'scene_break'}]);

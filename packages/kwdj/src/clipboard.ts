@@ -3,7 +3,7 @@
 import {createCommand} from '@klenwriter/editor-sdk';
 import type {ClipboardCodec,ClipboardDecodeOutcome} from '@klenwriter/editor-dom';
 import {decodeClipboard} from './clipboard-decode.js';
-import {serializeClipboardHtml} from './clipboard-html.js';
+import {encodeClipboardFragment} from './clipboard-html.js';
 import type {ClipboardProfileBinding,ClipboardUrlPolicy} from './clipboard-types.js';
 export {decodeClipboard,isSafeClipboardUrl,clipboardDecodeLimits} from './clipboard-decode.js';
 export type * from './clipboard-types.js';
@@ -61,9 +61,10 @@ export function kwdjClipboardCodec(urlPolicy:ClipboardUrlPolicy):ClipboardCodec 
         return Object.freeze({status:'candidate',command,diagnostics:result.diagnostics});
       }catch{return refuse();}
     },
-    encode({fragment,sessionContext}:Parameters<NonNullable<ClipboardCodec['encode']>>[0]){
+    encode({fragment,sessionContext,action,text}:Parameters<NonNullable<ClipboardCodec['encode']>>[0]){
       try{const binding=profile(sessionContext);if(!binding||fragment.formatId!==FRAGMENT)return Object.freeze({status:'refused' as const});
-        const html=serializeClipboardHtml(fragment.json,binding,policy);return html===null?Object.freeze({status:'refused' as const}):Object.freeze({status:'encoded' as const,html});
+        const result = encodeClipboardFragment(fragment.json,binding,policy,action === 'copy' ? text : undefined);
+        return result === null ? Object.freeze({status:'refused' as const}) : Object.freeze({status:'encoded' as const,...result});
       }catch{return Object.freeze({status:'refused' as const});}
     },
   });

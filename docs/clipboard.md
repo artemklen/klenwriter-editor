@@ -39,6 +39,26 @@ Paste preserves ordinary spaces (U+0020),
 non-breaking spaces (U+00A0) and narrow non-breaking spaces (U+202F) in
 such a fragment. The decoder still ignores indentation between HTML blocks.
 
+When copying one prose paragraph, a range can start at the end of the
+preceding paragraph or end at the start of the next one. The mounted KWDJ
+codec omits those empty, clipped edges from both representations. Six pastes
+at the same caret therefore give six consecutive copies. Press Enter between
+pastes for separate paragraphs. Hard breaks and formatting inside the copied
+paragraph survive rich paste.
+
+Select whole blocks to include intentional empty paragraphs. The HTML writer
+uses `<p><span></span></p>` for a whole empty paragraph. This keeps the
+paragraph on the WebKit pasteboard. At either edge it tells the decoder to
+keep the copied blocks separate from the surrounding text. A single empty
+paragraph needs HTML to carry its structure. Empty plain text alone cannot
+represent it.
+
+The DOM owner supplies the optional `action` to `ClipboardCodec.encode`.
+A codec can return `copyText` alongside `html` for copy, subject to the same
+1 MiB UTF-8 limit. Cut keeps the entire range being deleted. Native
+`selection_text` and `selection_fragment` reads and plain-only mounts
+continue to expose the complete selection.
+
 Plain prose preserves punctuation literally, maps single newlines to hard breaks
 and blank runs to paragraph boundaries. Plain poetry uses native verse context.
 The mounted KWDJ codec inserts one plain line inline within a verse line,

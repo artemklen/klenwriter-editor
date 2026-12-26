@@ -101,7 +101,7 @@ function plainBlocks(value:string,mode:Input['mode'],work:Work):Node[] {
     content.push(work.node('verse_line',{content:[work.node('text',{text:line})]}));});
   return content.length?[work.node('verse',{content})]:[];
 }
-interface Rich {readonly content:Node[];readonly codes:Set<Diagnostic>;readonly failed:boolean;readonly media:boolean;}
+interface Rich {readonly content:Node[];readonly codes:Set<Diagnostic>;readonly failed:boolean;readonly media:boolean;readonly closedEdges?:boolean;}
 function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:boolean):Rich {
   const codes=new Set<Diagnostic>();let failed=false,metadata=false,media=false;
   const ignoredMetadata=new Set<Html>();
@@ -131,6 +131,7 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
     for(const child of n.children)stack.push({node:child,depth:depth+1});
   }
   if(failed)return{content:[],codes,failed,media};
+  const wholeBlanks = new Set<Node>();
   function inline(children:readonly Html[],marks:readonly Mark[]=[],depth=1):Node[]{
     const out:Node[]=[];
     const pushText=(value:string):void=>{if(!value)return;const sorted=[...marks].sort((a,b)=>markOrder.indexOf(a.type)-markOrder.indexOf(b.type));
@@ -172,7 +173,14 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
   function integer(value:string|undefined):number|undefined {if(value===undefined)return undefined;if(!/^\s*\+?[0-9]+\s*$/.test(value)){reject();return undefined;}const n=Number(value);if(!Number.isSafeInteger(n)||n<1){reject();return undefined;}return n;}
   function convert(n:Extract<Html,{kind:'element'}>,depth:number):Node|null {
     work.visit(depth);const tag=n.tagName,a=attrs(n);
-    if(tag==='p'||/^h[1-6]$/.test(tag))return work.node(tag==='p'?'paragraph':'heading',{...(tag==='p'?{}:{attrs:{level:Number(tag[1])}}),content:inline(n.children,[],depth+1)});
+    if(tag==='p'){
+      const paragraph = work.node('paragraph',{content:inline(n.children,[],depth+1)});
+      const [child] = n.children;
+      if (n.children.length === 1 && child?.kind === 'element' && child.tagName === 'span'
+        && !child.attributes.length && !child.children.length) wholeBlanks.add(paragraph);
+      return paragraph;
+    }
+    if(/^h[1-6]$/.test(tag))return work.node('heading',{attrs:{level:Number(tag[1])},content:inline(n.children,[],depth+1)});
     if(tag==='hr')return work.node('scene_break');
     if(tag==='blockquote')return work.node('blockquote',{content:mixed(n,depth+1)});
     if(tag==='ul'||tag==='ol'){const content:Node[]=[];for(const c of n.children){if(!nonempty(c))continue;if(c.kind!=='element'||c.tagName!=='li'){reject();break;}content.push(work.node('list_item',{content:mixed(c,depth+1)}));}
@@ -200,14 +208,27 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
       return work.node('table',{...(caption===undefined?{}:{attrs:{caption}}),content:rows});}
     reject();return null;
   }
-  const content=flow(nodes);if(!failed&&metadata)codes.add('clipboard.editor_metadata_ignored');return{content,codes,failed,media};
+  const content=flow(nodes);if(!failed&&metadata)codes.add('clipboard.editor_metadata_ignored');
+  // The writer only uses the empty span for a range of whole blocks.
+  const closedEdges = content.length > 0 && (wholeBlanks.has(content[0]!) || wholeBlanks.has(content.at(-1)!));
+  return {content,codes,failed,media,closedEdges};
 }
-function candidate(input:Input,content:Node[],codes:Iterable<Diagnostic>):Result {
+function candidate(input:Input,content:Node[],codes:Iterable<Diagnostic>,closedEdges=false):Result {
   if(!content.length)return fail('clipboard.empty_payload',...codes);
   let kind:'inline'|'blocks'='blocks',open_start=false,open_end=false;
   if(input.insertion_context==='prose_block'){
-    if(content.length===1&&content[0]!.type==='paragraph'){kind='inline';content=[...content[0]!.content!];}
-    else {open_start=content[0]!.type==='paragraph';open_end=content.at(-1)!.type==='paragraph';}
+    if(content.length===1&&content[0]!.type==='paragraph'){
+      // A copied empty paragraph has structure but no characters. A conflicting
+      // plain representation must not silently turn into a blank replacement.
+      const inline = content[0]!.content!;
+      if (inline.length) {
+        kind = 'inline';
+        content = [...inline];
+      } else if (input.plain.text) {
+        return fail('clipboard.empty_payload',...codes);
+      }
+    }
+    else if (!closedEdges) {open_start=content[0]!.type==='paragraph';open_end=content.at(-1)!.type==='paragraph';}
   }
   if(!content.length)return fail('clipboard.empty_payload',...codes);
   for(const n of content)freezeNode(n);Object.freeze(content);
@@ -230,7 +251,7 @@ export async function decodeClipboard(value:unknown):Promise<Result>{
     if(parsed.status!=='parsed')return fail('clipboard.invalid_input',...(input.media==='present'?['clipboard.media_item_forbidden' as const]:[]));
     const rich=richBlocks(parsed.nodes,input.url_policy,new Work(),input.source_profile.profile_version==='1.1.0');
     if(input.media==='present'||rich.media)return fail(...[...rich.codes].filter(c=>c==='clipboard.media_item_forbidden'||c==='clipboard.remote_image_forbidden'),'clipboard.media_item_forbidden');
-    if(!rich.failed&&input.mode==='prose')return candidate(input,rich.content,rich.codes);
+    if(!rich.failed&&input.mode==='prose')return candidate(input,rich.content,rich.codes,rich.closedEdges);
     const causal=[...rich.codes].filter(c=>c==='clipboard.unsupported_semantics'||c==='clipboard.unsafe_url_rejected');
     if(!causal.length)causal.push('clipboard.unsupported_semantics');
     if(input.plain.status==='complete_local')return candidate(input,plainBlocks(input.plain.text!,input.mode,new Work()),['clipboard.rich_branch_rejected','clipboard.plain_fallback_used',...causal]);
