@@ -444,6 +444,20 @@ test.beforeEach(async ({ page }) => {
         return JSON.parse(await canonicalOf(editor));
       },
       refresh(id) { mounts.get(id).ui.refresh(); },
+      selectionResources(id) { return mounts.get(id).editor.resources().selection; },
+      reserveBookmarks(id) {
+        const record = mounts.get(id);
+        record.reserved = Array.from({length:64}, () => {
+          const capture = record.editor.selection.captureBookmark();
+          if (capture.status !== 'captured') throw Error('bookmark reservation failed');
+          return capture.bookmark;
+        });
+      },
+      releaseBookmarks(id) {
+        const record = mounts.get(id);
+        return record.reserved.splice(0).filter(bookmark =>
+          record.editor.selection.releaseBookmark(bookmark)).length;
+      },
       onViewport(id, callback) { mounts.get(id).onViewport = callback; },
       resources(id) { return mounts.get(id).ui.resources(); },
       async destroy(id) {
@@ -503,6 +517,227 @@ test('OSR-333 open and close from the keyboard and the button return focus to th
   expect(again.selection).toEqual(before.selection);
   expect(again.canonical).toBe(before.canonical);
   expect(again.history.undo_entries).toBe(before.history.undo_entries);
+});
+
+async function physicalSelection(editor) {
+  return editor.evaluate(element => {
+    const selection = document.getSelection();
+    const point = (node, offset) => ({
+      paragraph: [...element.children].findIndex(block => block.contains(node)),
+      offset, text: node?.nodeValue,
+    });
+    return {
+      anchor: point(selection.anchorNode, selection.anchorOffset),
+      focus: point(selection.focusNode, selection.focusOffset),
+      text: selection.toString(),
+    };
+  });
+}
+
+for (const chapterShell of [false, true]) {
+  for (const [shortcut, escape, query, anchor, focus] of [
+    [true, true, '', 5, 5],
+    [false, false, 'two', 5, 5],
+    [true, false, 't', 1, 4],
+    [false, true, '', 4, 1],
+  ]) {
+    test(`OSR-412 restores ${anchor}→${focus} after ${shortcut ? 'shortcut' : 'button'} and ${escape ? 'Escape' : 'close'} (chapter shell: ${chapterShell})`, async ({page}) => {
+      const source = prose(['one','two','three'].map(paragraph));
+      const {id} = await mount(page, source, {chapterShell});
+      const editor = page.locator('#'+id+'-editor');
+      const shell = page.locator('#'+id);
+      if (chapterShell) await shell.evaluate(element => { element.style.paddingTop = '150px'; });
+      const input = shell.locator('[data-editor-ui-find-input]');
+      await editor.click();
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+      if (anchor !== focus) {
+        await editor.evaluate((element, [anchor, focus]) => {
+          const node = document.createTreeWalker(element.lastElementChild, NodeFilter.SHOW_TEXT).nextNode();
+          document.getSelection().setBaseAndExtent(node, anchor, node, focus);
+        }, [anchor, focus]);
+      }
+      const before = await call(page, 'read', id);
+      const physical = await physicalSelection(editor);
+      expect(physical).toMatchObject({
+        anchor:{paragraph:2,text:'three',offset:anchor},
+        focus:{paragraph:2,text:'three',offset:focus},
+      });
+      expect(before.selection).toMatchObject({
+        anchor:{kind:'text',offset:anchor},focus:{kind:'text',offset:focus},
+      });
+      const idle = await call(page, 'selectionResources', id);
+      if (shortcut) await page.keyboard.press('Control+f');
+      else await shell.locator('[data-editor-ui-find-open]').click();
+      await expect(input).toBeFocused();
+      if (query) {
+        await input.fill(query);
+        await input.press('Enter');
+        await frames(page);
+        const find = (await call(page,'read',id)).find;
+        expect(find.count).toBe(query === 't' ? '2' : '1');
+        expect(find.index).toBe(query === 't' ? '2' : '1');
+      }
+      if (escape) await input.press('Escape');
+      else await shell.locator('[data-editor-ui-find-close]').click();
+      // Let delayed native selectionchange reach the model before checking it.
+      const closed = await call(page,'read',id);
+      await expect(editor).toBeFocused();
+      expect(closed.find.open).toBe(false);
+      expect(closed.selection).toEqual(before.selection);
+      expect(await physicalSelection(editor)).toEqual(physical);
+      expect(closed.canonical).toBe(before.canonical);
+      expect(closed.history).toEqual(before.history);
+      expect(await call(page,'selectionResources',id)).toEqual(idle);
+      await page.keyboard.press('z');
+      const edited = await call(page,'read',id);
+      expect(leaves(edited.canonical).map(row => row.text)).toEqual(['one','two',anchor === focus ? 'threez' : 'tze']);
+      expect(edited.history.undo_entries).toBe('1');
+      await page.keyboard.press('ControlOrMeta+z');
+      const restored = await call(page,'read',id);
+      expect(restored.canonical).toBe(before.canonical);
+      expect(restored.selection).toEqual(before.selection);
+      expect(await physicalSelection(editor)).toEqual(physical);
+    });
+  }
+}
+
+test('OSR-412 immediate Control+End, find, Escape and typing keep the last paragraph', async ({page}) => {
+  const original = prose(['one','two','three'].map(paragraph));
+  const {id} = await mount(page, original);
+  await page.locator('#'+id+'-editor').click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  await page.keyboard.press('Control+f');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('z');
+  expect(await call(page,'document',id)).toEqual(prose(['one','two','threez'].map(paragraph)));
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await call(page,'document',id)).toEqual(original);
+});
+
+test('OSR-412 a full host bookmark pool cannot reset the writing position', async ({page}) => {
+  const {id} = await mount(page, prose(['one','two','three'].map(paragraph)));
+  const editor = page.locator('#'+id+'-editor');
+  const open = page.locator('#'+id+' [data-editor-ui-find-open]');
+  const input = page.locator('#'+id+' [data-editor-ui-find-input]');
+  await editor.locator('p').last().click();
+  await page.keyboard.press('End');
+  const before = await call(page,'read',id);
+  expect(before.selection.focus.offset).toBe(5);
+  await page.keyboard.press('Control+f');
+  await call(page,'reserveBookmarks',id);
+  await input.press('Escape');
+  const closed = await call(page,'read',id);
+  expect(closed.selection).toEqual(before.selection);
+  expect(closed.find.open).toBe(false);
+  await expect(open).toBeFocused();
+  expect(closed.canonical).toBe(before.canonical);
+  expect(closed.history).toEqual(before.history);
+  expect(await call(page,'releaseBookmarks',id)).toBe(64);
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await frames(page);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('z');
+  expect(await call(page,'document',id)).toEqual(prose(['one','two','threez'].map(paragraph)));
+});
+
+test('OSR-412 a replacement chapter owns the caret when the default search stays open', async ({page}) => {
+  const {id} = await mount(page, prose([paragraph('old chapter')]));
+  const editor = page.locator('#'+id+'-editor');
+  const input = page.locator('#'+id+' [data-editor-ui-find-input]');
+  await editor.click();
+  await page.keyboard.press('End');
+  await frames(page);
+  await page.keyboard.press('Control+f');
+  await input.fill('chapter');
+  const replacement = prose([paragraph('new chapter')]);
+  await call(page,'replace',id,replacement);
+  await call(page,'selectRange',id,3,3);
+  const current = await call(page,'read',id);
+  expect(current.find.open).toBe(true);
+  await input.press('Escape');
+  await frames(page);
+  expect((await call(page,'read',id)).selection).toEqual(current.selection);
+  await page.keyboard.press('z');
+  expect(await call(page,'document',id)).toEqual(prose([paragraph('newz chapter')]));
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await call(page,'document',id)).toEqual(replacement);
+});
+
+test('OSR-412 closeOnInput follows the new editing point and a chapter change clears the old search', async ({page}) => {
+  const source = prose(['one','two','three'].map(paragraph));
+  const {id} = await mount(page, source, {chapterShell:true});
+  const shell = page.locator('#'+id);
+  await shell.evaluate(node => { node.style.paddingTop = '160px'; });
+  const editor = page.locator('#'+id+'-editor');
+  const input = shell.locator('[data-editor-ui-find-input]');
+  await editor.locator('p').last().click();
+  await page.keyboard.press('End');
+  await frames(page);
+  await page.keyboard.press('Control+f');
+  await input.fill('three');
+  await editor.locator('p').nth(1).click();
+  await page.keyboard.press('End');
+  const next = await call(page,'read',id);
+  expect(next.find.open).toBe(true);
+  expect((await physicalSelection(editor)).focus).toMatchObject({paragraph:1,offset:3});
+  await page.keyboard.press('z');
+  await frames(page);
+  await expect(input).toBeHidden();
+  await expect(editor).toBeFocused();
+  expect(await call(page,'document',id)).toEqual(prose(['one','twoz','three'].map(paragraph)));
+  await page.keyboard.press('ControlOrMeta+z');
+  const undone = await call(page,'read',id);
+  expect(undone.canonical).toBe(next.canonical);
+  expect(undone.selection).toEqual(next.selection);
+  await page.keyboard.press('Control+f');
+  await expect(input).toHaveValue('three');
+  await call(page,'replace',id,prose([paragraph('new')]));
+  await frames(page);
+  await expect(input).toBeHidden();
+  expect((await call(page,'read',id)).find.input).toBe('');
+  expect((await call(page,'selectionResources',id)).bookmarks).toBe(0);
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('z');
+  expect(await call(page,'document',id)).toEqual(prose([paragraph('newz')]));
+});
+
+test('OSR-412 Escape reveals the writing position after navigation in a large chapter', async ({page}) => {
+  const lines = Array.from({length:100}, (_, i) => paragraph((i === 90 ? 'needle' : 'start')+' word'.repeat(99)));
+  const {id} = await mount(page, prose(lines), {chapterShell:true,scroll:true});
+  const editor = page.locator('#'+id+'-editor');
+  const input = page.locator('#'+id+' [data-editor-ui-find-input]');
+  await editor.focus();
+  await editor.evaluate(element => {
+    const node = document.createTreeWalker(element.children[4], NodeFilter.SHOW_TEXT).nextNode();
+    document.getSelection().collapse(node, 4);
+  });
+  const before = await call(page,'read',id);
+  expect((await physicalSelection(editor)).focus).toMatchObject({paragraph:4,offset:4});
+  await page.keyboard.press('Control+f');
+  await input.fill('needle');
+  await frames(page);
+  expect(await editor.evaluate(el => el.scrollTop)).toBeGreaterThan(1000);
+  await input.press('Escape');
+  const closed = await call(page,'read',id);
+  expect(closed.selection).toEqual(before.selection);
+  expect((await physicalSelection(editor)).focus).toMatchObject({paragraph:4,offset:4});
+  const visible = await editor.evaluate(el => {
+    const rect = document.getSelection().getRangeAt(0).getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const top = el.closest('section').querySelector('header').getBoundingClientRect().bottom;
+    return rect.height > 0 && rect.top >= Math.max(top,box.top)-1
+      && rect.bottom <= Math.min(window.innerHeight-36,box.bottom)+1;
+  });
+  expect(visible).toBe(true);
+  await page.keyboard.press('z');
+  expect((await call(page,'document',id)).content[4]).toEqual(paragraph('starzt'+' word'.repeat(99)));
+  await page.keyboard.press('ControlOrMeta+z');
+  const restored = await call(page,'read',id);
+  expect(restored.canonical).toBe(before.canonical);
+  expect(restored.selection).toEqual(before.selection);
 });
 
 test('OSR-333 the author sees the match count and a clear nothing-found message', async ({ page }) => {

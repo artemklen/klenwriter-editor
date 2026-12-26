@@ -584,9 +584,52 @@ export class FindOwner {
     this.#clearPaint();
     this.#previousRanges = [];
     // The browser owns focus and the provisional selection during input.
-    if (restoreCaret) {
+    if (restoreCaret) this.#returnToText();
+  }
+
+  #returnToText(): void {
+    if (this.#document.activeElement === this.#editorElement) {
       this.#revealCaret();
-      this.#editorElement.focus({ preventScroll: true });
+      return;
+    }
+    // Focusing an editable can install a temporary range at its start. Restore
+    // the current model selection before selectionchange can import that range.
+    // Capture on close so edits, history and chapter changes stay authoritative.
+    const selection = this.#editor.selection;
+    const captured = selection.captureBookmark();
+    if (captured.status !== 'captured') {
+      this.#focusOpenButton();
+      return;
+    }
+    const { bookmark } = captured;
+    try {
+      if (!bookmark.selection) {
+        this.#editorElement.focus({ preventScroll: true });
+        this.#revealCaret();
+        return;
+      }
+      const result = selection.restoreBookmark(bookmark, { policy: 'exact', focus: true });
+      if (result.status === 'completed' && result.response.status === 'ok') {
+        this.#revealCaret();
+      } else if (result.status === 'queued') {
+        void result.completion.then(response => {
+          if (response.status === 'ok' && !this.#destroyed && !this.#open
+            && sameDocument(bookmark.stamp, this.#editor.capture())) this.#revealCaret();
+        });
+      } else {
+        this.#focusOpenButton();
+      }
+    } finally {
+      selection.releaseBookmark(bookmark);
+    }
+  }
+
+  #focusOpenButton(): void {
+    // On refusal keep a keyboard target without importing a guessed caret
+    // or taking focus back from an application callback.
+    const active = this.#document.activeElement;
+    if (!this.#destroyed && !this.#open && (active === this.#document.body || this.#root.contains(active))) {
+      this.#openButton.focus({ preventScroll: true });
     }
   }
 
@@ -1064,12 +1107,16 @@ export class FindOwner {
   }
 
   #revealCaret(): void {
+    if (this.#destroyed || this.#open || this.#document.activeElement !== this.#editorElement) return;
     const selection = this.#document.getSelection();
     if (!selection || selection.rangeCount < 1) return;
     const range = selection.getRangeAt(0);
-    if (!this.#editorElement.contains(range.startContainer)) return;
+    if (!this.#editorElement.contains(range.commonAncestorContainer)) return;
     const area = visibleArea(this.#behavior, this.#document.defaultView!.innerHeight);
-    if (!this.#destroyed) reveal(range, this.#editorElement, area);
+    // The viewport callback belongs to the host and may switch chapters or focus.
+    if (!this.#destroyed && !this.#open && this.#document.activeElement === this.#editorElement
+      && selection.rangeCount && selection.getRangeAt(0) === range
+      && this.#editorElement.contains(range.commonAncestorContainer)) reveal(range, this.#editorElement, area);
   }
 }
 
