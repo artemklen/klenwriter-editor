@@ -3860,6 +3860,212 @@ for (const fixture of longDocumentFixtures()) {
   }
 }
 
+test.describe('OSR-413 ordinary typing reveals only the active line', () => {
+  const paragraph = text => ({content:[{text,type:'text'}],type:'paragraph'});
+  async function setup(page, nested, last = 'last') {
+    await page.setViewportSize({width:1200,height:900});
+    const source = JSON.stringify({content:Array.from({length:40},(_,i) => paragraph(i === 39 ? last : 'line')),
+      profile:'prose',schema:'klenwriter.document',schema_version:1});
+    await page.locator('#mounts').evaluate((node, nested) => {
+      Object.assign(node.style,{font:'18px/26px monospace',width:'30.5ch',overflowAnchor:'none'});
+      if (nested) Object.assign(node.style,{height:'320px',overflowY:'auto',border:'4px solid'});
+      // Keep the document scrollable after a height change, also outside the inner port.
+      node.appendChild(document.createElement('div')).style.height = '1100px';
+    },nested);
+    const {id,ready} = await call(page,'mount',{source});
+    expect(ready).toBe('ready');
+    const editor = page.locator('#'+id);
+    await editor.focus();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+    await line(page);
+    const before = await call(page,'inspect',id);
+    caret(before,stateRow(before,'/39/0').id,last.length);
+    history(before,0,0);
+    return {id,before};
+  }
+  async function line(page) {
+    return page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const selection = document.getSelection();
+      const range = selection.getRangeAt(0);
+      // Immediately after Enter the empty paragraph has a placeholder BR.
+      const rect = [...range.getClientRects()].find(r => r.height > 0)
+        ?? range.startContainer.childNodes[range.startOffset]?.getBoundingClientRect();
+      const port = document.querySelector('#mounts');
+      const top = port.getBoundingClientRect().top + port.clientTop;
+      return {y:scrollY,inner:port.scrollTop,top:rect?.top,bottom:rect?.bottom,
+        from:Math.max(0,top),to:Math.min(innerHeight,top+port.clientHeight),
+        owned:selection.isCollapsed && document.activeElement.contains(selection.focusNode)
+          && document.activeElement.isContentEditable};
+    });
+  }
+  function visible(row) {
+    expect(row.owned).toBe(true);
+    expect(row.bottom,JSON.stringify(row)).toBeGreaterThan(row.top);
+    expect(row.bottom,JSON.stringify(row)).toBeLessThanOrEqual(row.to+0.5);
+    expect(row.top,JSON.stringify(row)).toBeGreaterThanOrEqual(row.from-0.5);
+  }
+  for (const [nested,top] of [[false,-120],[false,18],[true,18]]) {
+    test(`typing resumes below stacked sticky bars from y=${top} (nested: ${nested})`, async ({page}) => {
+      await page.locator('#mounts').evaluate(node => {
+        for (const offset of [0,56]) {
+          const header = document.createElement('header');
+          Object.assign(header.style,{position:'sticky',top:offset+'px',height:'56px',background:'white',zIndex:2});
+          node.append(header);
+        }
+      });
+      const {id} = await setup(page,nested);
+      await call(page,'select',id,'/12/0',2);
+      await line(page);
+      await page.evaluate(({nested,top}) => {
+        const port = nested ? document.querySelector('#mounts') : document.documentElement;
+        const edge = nested ? port.getBoundingClientRect().top+port.clientTop : 0;
+        port.scrollTop += document.getSelection().getRangeAt(0).getBoundingClientRect().top-edge-top;
+      },{nested,top});
+      const clipped = await line(page);
+      expect(Math.abs(clipped.top-clipped.from-top)).toBeLessThanOrEqual(0.5);
+      await page.keyboard.press('z');
+      const resumed = await line(page);
+      visible(resumed);
+      const edge = await page.locator('#mounts header').last().evaluate(bar => bar.getBoundingClientRect().bottom);
+      expect(edge-resumed.from).toBe(112);
+      expect(resumed.top).toBeGreaterThanOrEqual(edge-0.5);
+      const point = await call(page,'inspect',id);
+      caret(point,stateRow(point,'/12/0').id,3);
+      history(point,1,0);
+    });
+  }
+  for (const fixed of [false,true]) {
+    test(`nested port and page share the reveal below a ${fixed ? 'fixed' : 'sticky'} header`, async ({page}) => {
+      await page.locator('#mounts').evaluate(node => {
+        for (const side of ['before','after']) {
+          const spacer = document.createElement('div');
+          spacer.style.height = '1024px';
+          node[side](spacer);
+        }
+        const header = document.createElement('header');
+        Object.assign(header.style,{position:'sticky',top:'0',height:'56px',background:'white',zIndex:2});
+        node.append(header);
+      });
+      const {id} = await setup(page,true);
+      await call(page,'select',id,'/12/0',2);
+      await line(page);
+      await page.locator('#mounts').evaluate((port,fixed) => {
+        if (fixed) {
+          const bar = port.querySelector('header');
+          Object.assign(bar.style,{position:'fixed',left:'0',right:'0'});
+          document.body.append(bar);
+          Object.assign(port.style,{position:'fixed',top:'0',left:'0'});
+          window.scrollTo(0,0);
+        } else window.scrollBy(0,port.getBoundingClientRect().top + port.clientTop + 100);
+        const edge = port.getBoundingClientRect().top + port.clientTop;
+        port.scrollTop += document.getSelection().getRangeAt(0).getBoundingClientRect().top-edge-18;
+      },fixed);
+      const clipped = await line(page);
+      expect(clipped.top).toBeLessThan(fixed ? 56 : 0);
+      await page.keyboard.press('z');
+      const after = await line(page);
+      visible(after);
+      const edge = await page.locator('header').evaluate(bar => bar.getBoundingClientRect().bottom);
+      expect(after.top,JSON.stringify({clipped,after,edge})).toBeGreaterThanOrEqual(edge-0.5);
+      if (fixed) expect(after.y).toBe(0);
+      else expect(after.y).toBeLessThan(clipped.y);
+      const point = await call(page,'inspect',id);
+      caret(point,stateRow(point,'/12/0').id,3);
+      history(point,1,0);
+    });
+  }
+  for (const nested of [false,true]) {
+    const port = nested ? 'nested scrollport' : 'page';
+    for (const action of ['Enter','wrap','shrink']) {
+      test(`${port} after ${action}`, async ({page}) => {
+        const last = action === 'wrap' ? 'a'.repeat(30) : 'last';
+        const {id,before} = await setup(page,nested,last);
+        const initial = await line(page);
+        visible(initial);
+        if (action === 'Enter') {
+          await page.keyboard.press('Enter');
+          visible(await line(page));
+          const split = await call(page,'inspect',id);
+          caret(split,stateRow(split,'/40').id,0,'child');
+          history(split,1,0);
+        }
+        if (action === 'shrink') {
+          if (nested) await page.locator('#mounts').evaluate(node => { node.style.height = '180px'; });
+          else await page.setViewportSize({width:1200,height:665});
+          const clipped = await line(page);
+          expect(clipped.bottom).toBeGreaterThan(clipped.to);
+        }
+        await page.keyboard.press('z');
+        const written = await line(page);
+        visible(written);
+        if (action === 'wrap') expect(written.inner+written.y).toBeGreaterThan(initial.inner+initial.y);
+        const after = await call(page,'inspect',id);
+        const expected = JSON.parse(before.canonical);
+        if (action === 'Enter') expected.content.push(paragraph('z'));
+        else expected.content[39] = paragraph(last+'z');
+        expect(JSON.parse(after.canonical)).toEqual(expected);
+        const path = action === 'Enter' ? '/40/0' : '/39/0';
+        caret(after,stateRow(after,path).id,action === 'Enter' ? 1 : last.length+1);
+        history(after,action === 'Enter' ? 2 : 1,0);
+        await page.keyboard.press('ControlOrMeta+z');
+        if (action === 'Enter') await page.keyboard.press('ControlOrMeta+z');
+        const undo = await call(page,'inspect',id);
+        expect(undo.canonical).toBe(before.canonical);
+        expect(undo.state.selection).toEqual(before.state.selection);
+      });
+    }
+    test(`${port} leaves visible typing and manual reading alone`, async ({page}) => {
+      const {id} = await setup(page,nested);
+      await call(page,'select',id,'/37/0',2);
+      const start = await line(page);
+      visible(start);
+      await page.keyboard.press('z');
+      const after = await line(page);
+      visible(after);
+      expect(after).toMatchObject({inner:start.inner,y:start.y});
+      const beforeReading = await call(page,'inspect',id);
+      history(beforeReading,1,0);
+      const reading = await page.evaluate(nested => {
+        const node = document.querySelector('#mounts');
+        if (nested) node.scrollTop -= 400;
+        else window.scrollBy(0,-400);
+        return {inner:node.scrollTop,y:scrollY};
+      },nested);
+      await page.setViewportSize({width:1200,height:850});
+      const clipped = await line(page);
+      expect(clipped).toMatchObject(reading);
+      expect(clipped.bottom).toBeGreaterThan(clipped.to);
+      const still = await call(page,'inspect',id);
+      expect(still.state).toEqual(beforeReading.state);
+      expect(still.canonical).toBe(beforeReading.canonical);
+    });
+    test(`${port} respects the space reserved for a sticky header on resumed input`, async ({page}) => {
+      const {id} = await setup(page,nested);
+      await call(page,'select',id,'/12/0',2);
+      await line(page);
+      const reading = await page.evaluate(nested => {
+        const port = nested ? document.querySelector('#mounts') : document.documentElement;
+        port.style.scrollPaddingBlockStart = '86px';
+        const edge = nested ? port.getBoundingClientRect().top+port.clientTop : 0;
+        const rect = document.getSelection().getRangeAt(0).getBoundingClientRect();
+        port.scrollTop += rect.top-edge+100;
+        return port.scrollTop;
+      },nested);
+      const before = await line(page);
+      expect(nested ? before.inner : before.y).toBe(reading);
+      expect(before.bottom).toBeLessThan(before.from);
+      await page.keyboard.press('z');
+      const after = await line(page);
+      visible(after);
+      expect(after.top).toBeGreaterThanOrEqual(after.from+86-0.5);
+      const edited = await call(page,'inspect',id);
+      caret(edited,stateRow(edited,'/12/0').id,3);
+      history(edited,1,0);
+    });
+  }
+});
+
 test('OSR-411 deleting through the leaf end still yields the trailing child gap', async ({page}) => {
   const leaves = ['abcdef'];
   const fixture = {leaves,canonical:canonicalWithLeaves(longDocumentFixtures()[0],leaves)};

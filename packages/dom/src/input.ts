@@ -9,6 +9,7 @@ import { CompositionOwner } from './composition.js';
 import type { OrdinaryInputCapture } from './input-observations.js';
 import { InputResultOwner, type PreparedInput, type TypingResources } from './input-result.js';
 import { tableCell } from './table-navigation.js';
+import { revealInputCaret } from './selection-geometry.js';
 export interface InputResources { readonly continuations:number; readonly retainedInputBytes:number; readonly retainedRecoveryRegions:number; readonly typing?:TypingResources }
 export interface InputOwner {
   destroy(): void; listeners(): number;
@@ -240,6 +241,16 @@ export function attachInput(options: InputConfiguration): InputOwner {
     }
     if(!p.ownedPermit&&!typed.owns(result))options.afterObservation?.(p.observation,result);
   }
+  function revealInsertion(input: InputEvent, result: InputSubmissionV2 | DomRefusal) {
+    if (destroyed || !input.isTrusted || !input.inputType.startsWith('insert')
+        || result.status !== 'completed' || result.response.status !== 'ok') return;
+    const value = result.response.value;
+    if ((value.kind !== 'mutation' && value.kind !== 'input_mutation') || value.effect !== 'changed'
+        || !options.canEdit() || !options.selection.ownsFocus() || view.hasProvisional()
+        || !equal(value.state.stamp,options.capture()) || !equal(value.state.selection,view.readSelection())) return;
+    // Geometry is best effort. The insertion is already committed.
+    try { revealInputCaret(element); } catch { /* A detached or unsupported view has no reveal target. */ }
+  }
   function ordinaryBeforeInput(input:InputEvent,ownedPermit=false,inputType=input.inputType):InputSubmissionV2|DomRefusal|null {
     if(options.observationBusy?.()){if(input.cancelable)input.preventDefault();return failure('dom.busy');}
     options.selection.invalidate(false,input); options.selection.cancel();
@@ -275,6 +286,7 @@ export function attachInput(options: InputConfiguration): InputOwner {
       input.preventDefault(); const result = submit(inputType,input.data,undefined,ownedPermit,observation,input,preparedBefore);
       if (!ownedPermit && !typed.owns(result) && !isDomRefusal(result) && result.status === 'completed' && result.response.status === 'refused') refused('dom.command_unsupported');
       if(!ownedPermit&&!typed.owns(result))options.afterObservation?.(observation,result);
+      if (!ownedPermit) revealInsertion(input,result);
       return result;
     }
     else begin(input,selection,ownedPermit,observation,preparedBefore);
