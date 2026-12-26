@@ -1,6 +1,6 @@
 /* Static, opt-in editor surface foundation. No global resets or runtime injection. */
 .editor-surface {
-  --editor-focus-color: Highlight;
+  --editor-focus-color: #767676;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 4;
@@ -31,6 +31,12 @@
 .editor-surface [data-editor-table-cell-selected] {
   outline: 2px solid var(--editor-focus-color);
   outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .editor-surface:focus-visible,
+  .editor-surface [data-editor-table-cell-selected] {
+    outline-color: Highlight;
+  }
 }
 /* Integer steps work even when the browser only accepts attr() in content. */
 .editor-surface .editor-verse-line[data-verse-indent="1"] { padding-inline-start: 2ch; }
