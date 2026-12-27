@@ -79,11 +79,32 @@ A codec can return `copyText` alongside `html` for copy, subject to the same
 continue to expose the complete selection.
 
 Plain prose preserves punctuation literally, maps single newlines to hard breaks
-and blank runs to paragraph boundaries. Plain poetry uses native verse context.
-The mounted KWDJ codec inserts one plain line inline within a verse line,
-preserving the destination indent. Leading spaces stay in the text.
-For multiple lines it passes plain verse lines and stanza breaks to native
-admission. Incompatible line attributes at a splice still cause a refusal.
+and blank runs to paragraph boundaries.
+
+In a `poetry` document the mounted KWDJ codec follows the native selection.
+
+* Inside one ordinary `paragraph`, paste one nonempty `text/plain` line at
+  the caret or over selected text. Leading spaces stay literal. The profile
+  stays `poetry`. One Undo restores the paragraph and selection. Redo
+  reapplies the same edit. No host profile switch is needed.
+* The paragraph path refuses line breaks (including leading and trailing
+  breaks), HTML even alongside plain text, headings, and ranges that leave
+  the paragraph. Selecting from one paragraph across a verse into another
+  paragraph cannot silently remove that verse. The mounted owner retains
+  refused input within the capture limits for recovery.
+* Within a `verse_line`, one plain line preserves the destination indent.
+  Leading spaces stay in the text. For multiple lines the codec passes
+  plain verse lines and stanza breaks to native admission. Incompatible
+  line attributes at a splice still cause a refusal.
+
+The native `poetry` / `prose_block` context offers only `inline` for a
+single paragraph. Older builds that offer both fragment kinds cannot
+distinguish a range across paragraphs. The codec refuses that ambiguous
+target. Standalone `decodeClipboard` lacks a native selection read and
+continues to refuse this combination. Custom codecs also see the narrower
+offer in `clipboard_context`. Admission for direct fragment commands is
+unchanged. Use `query_command` to check a specific command.
+
 These paste paths do not add rich HTML serialization of poetry.
 Line ending conversion belongs to this explicit format decoder. Core text is not
 implicitly normalized to NFC or passed through typography/Markdown rules.

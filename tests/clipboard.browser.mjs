@@ -621,6 +621,101 @@ test('OSR-415 late rich Cut receipt cannot delete a newer selection with poetry 
   pure(await checkpoint(page,id,'after late ACK'),newer);
 });
 
+const stanza416 = { type:'verse', content:[
+  verseLine('Шумит',3), {type:'stanza_break',attrs:{blank_lines:2}}, verseLine('Лес',1),
+]};
+const chapter416 = value => ({ ...doc([p(value),stanza416,p('Конец')]), profile:'poetry' });
+
+for (const version of ['1.0.0','1.1.0']) {
+  test('OSR-416 plain paste in a poetry paragraph keeps profile, stanza, selection and one Undo/Redo ' + version, async ({page}) => {
+    const config = version === '1.1.0' ? replyProfile : {};
+    for (const [original, from, to, value] of [['ДоПосле',2,2,'X'],['ДоубратьПосле',8,2,'  X😀']]) {
+      const {id} = await call(page,'mount',{...config,source:chapter416(original)});
+      await call(page,'select',id,{anchor:text([0,0],from),focus:text([0,0],to)},
+        {anchor:dom([0,0,0],from),focus:dom([0,0,0],to)});
+      const before = await checkpoint(page,id,'before plain poetry paragraph');
+      const receipt = await call(page,'paste',id,{'text/plain':value});
+      expect(receipt).toMatchObject({status:'inserted',diagnostics:[],recovery:'none'});
+      const after = await checkpoint(page,id,'after plain poetry paragraph');
+      expect(canonical(after)).toEqual(chapter416('До'+value+'После'));
+      expect(after.state.history).toMatchObject({undo_entries:'1',redo_entries:'0'});
+      expect(after.state.selection.anchor).toEqual(after.state.selection.focus);
+      expect(after.state.selection.focus.offset).toBe(2+value.length);
+      expect(after.raw.focus).toMatchObject({path:[0,0,0],offset:2+value.length});
+      expect(published(after)).toHaveLength(1);
+      expect(await call(page,'takeRecovery',id)).toBeNull();
+      expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+      const undone = await checkpoint(page,id,'poetry paragraph undo');
+      expect(undone.canonical).toBe(before.canonical);
+      expect(undone.state.selection).toEqual(before.state.selection);
+      expect(undone.raw).toEqual(before.raw);
+      expect(undone.state.history).toMatchObject({undo_entries:'0',redo_entries:'1'});
+      expect(response(await call(page,'history',id,'redo')).status).toBe('ok');
+      const redone = await checkpoint(page,id,'poetry paragraph redo');
+      expect(redone.canonical).toBe(after.canonical);
+      expect(redone.state.selection).toEqual(after.state.selection);
+      expect(redone.raw).toEqual(after.raw);
+      expect(redone.state.history).toMatchObject({undo_entries:'1',redo_entries:'0'});
+    }
+  });
+}
+
+test('OSR-416 an empty poetry paragraph accepts literal text without creating a verse', async ({page}) => {
+  const {id} = await call(page,'mount',{source:chapter416('')});
+  const caret = {kind:'child',path:[0],index:0};
+  await call(page,'select',id,{anchor:caret,focus:caret},{anchor:dom([0],0),focus:dom([0],0)});
+  const before = await checkpoint(page,id,'before empty poetry paragraph');
+  const value = '  <br>😀';
+  expect(await call(page,'paste',id,{'text/plain':value})).toMatchObject({status:'inserted',recovery:'none'});
+  const filled = await checkpoint(page,id,'filled poetry paragraph');
+  expect(canonical(filled)).toEqual(chapter416(value));
+  expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+  const undone = await checkpoint(page,id,'empty paragraph undo');
+  expect(undone.canonical).toBe(before.canonical);
+  expect(undone.state.selection).toEqual(before.state.selection);
+  expect(response(await call(page,'history',id,'redo')).status).toBe('ok');
+  expect((await checkpoint(page,id,'empty paragraph redo')).canonical).toBe(filled.canonical);
+});
+
+test('OSR-416 incompatible input and ranges spanning a verse retain the original clipboard', async ({page}) => {
+  const cases = [
+    [[0,0],{'text/plain':'X\r\nY'}],
+    [[0,0],{'text/plain':'X\n\nY'}],
+    [[0,0],{'text/plain':'X','text/html':'<b>X</b>'}],
+    [[1,0,0],{'text/plain':'X'}],
+    [[2,0],{'text/plain':'X'}],
+  ];
+  for (const [end, payload] of cases) {
+    const {id} = await call(page,'mount',{source:chapter416('ДоПосле')});
+    await call(page,'select',id,{anchor:text([0,0],2),focus:text(end,2)},
+      {anchor:dom([0,0,0],2),focus:dom([...end,0],2)});
+    const before = await checkpoint(page,id,'before unsupported poetry paste');
+    expect(await call(page,'paste',id,payload)).toMatchObject({status:'refused',recovery:'retained'});
+    const next = await call(page,'paste',id,{'text/plain':'next'});
+    expect(next.failure.diagnostic.code).toBe('dom.clipboard_recovery_pending');
+    const after = await checkpoint(page,id,'refused poetry and blocked follow-up');
+    pure(after,before);
+    expect(after.raw).toEqual(before.raw);
+    const raw = (await call(page,'takeRecovery',id)).capture.representations;
+    expect(raw['text/plain'].text).toBe(payload['text/plain']);
+    expect(raw['text/html'].text).toBe(payload['text/html'] ?? null);
+    expect(await call(page,'takeRecovery',id)).toBeNull();
+  }
+});
+
+test('OSR-416 editing one indented verse line beside a paragraph preserves the stanza', async ({page}) => {
+  const {id} = await call(page,'mount',{source:chapter416('ДоПосле')});
+  const caret = text([1,0,0],1), point = dom([1,0,0,0],1);
+  await call(page,'select',id,{anchor:caret,focus:caret},{anchor:point,focus:point});
+  const before = await checkpoint(page,id,'before verse destination');
+  expect(await call(page,'paste',id,{'text/plain':'X'})).toMatchObject({status:'inserted',recovery:'none'});
+  const expected = canonical(before);
+  expected.content[1].content[0].content[0].text = 'ШXумит';
+  expect(canonical(await checkpoint(page,id,'unchanged indent and stanza'))).toEqual(expected);
+  expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+  expect((await checkpoint(page,id,'restored indent and stanza')).canonical).toBe(before.canonical);
+});
+
 for (const indent of [0, 4]) test(`OSR-345 plain verse paste keeps leading spaces as text at indent ${indent} across Undo and reopen`, async ({ page }) => {
   const poem = value => ({ ...doc([{ type: 'verse', content: [
     { type: 'verse_line', ...(indent ? { attrs: { indent } } : {}), content: [{ type: 'text', text: value }] },

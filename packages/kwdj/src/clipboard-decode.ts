@@ -260,14 +260,29 @@ function candidate(input:Input,content:Node[],codes:Iterable<Diagnostic>,closedE
   return Object.freeze({status:'candidate',fragment,diagnostics:diagnostics(codes)});
 }
 /** Rich conversion is lazy; parser/limit failures never authorize an independent-text fallback. */
-export async function decodeClipboard(value:unknown):Promise<Result>{
+export function decodeClipboard(value:unknown):Promise<Result>{
+  return decodeAtTarget(value,[]);
+}
+/** The mounted codec also has the fragment kinds from the native selection read. */
+export async function decodeAtTarget(value:unknown,kinds:readonly ('inline'|'blocks')[]):Promise<Result>{
   try {
     const input=snapshotInput(value);if(!inputValid(input))return fail('clipboard.invalid_input');
     if(input.media==='unknown')return fail('clipboard.invalid_input');
-    if(input.mode==='prose'&&input.insertion_context==='verse'||input.mode==='poetry'&&input.insertion_context==='prose_block')return fail('clipboard.invalid_context');
+    if(input.mode==='prose'&&input.insertion_context==='verse')return fail('clipboard.invalid_context');
+    const poetryParagraph = input.mode === 'poetry' && input.insertion_context === 'prose_block';
+    // Only the inline-only target proves both endpoints belong to one
+    // paragraph. Older native builds report both kinds even across a verse.
+    if (poetryParagraph && (kinds.length !== 1 || kinds[0] !== 'inline' || input.html.status !== 'unavailable')) {
+      return fail('clipboard.invalid_context');
+    }
     if([input.plain,input.html].some(r=>r.status!=='complete_local'&&r.status!=='unavailable'))return fail('clipboard.invalid_input');
     if(input.html.status==='unavailable'){
       if(input.media==='present')return fail('clipboard.media_item_forbidden');if(input.plain.status!=='complete_local')return fail('clipboard.empty_payload');
+      if (poetryParagraph) {
+        const line = input.plain.text!;
+        if (/[\0\n\r\v\f\u0085\u2028\u2029]/u.test(line)) return fail('clipboard.invalid_context');
+        return candidate(input,plainBlocks(line,'prose',new Work()),[]);
+      }
       return candidate(input,plainBlocks(input.plain.text!,input.mode,new Work()),[]);
     }
     const {parseClipboardHtml}=await import('./clipboard-parser.js');
