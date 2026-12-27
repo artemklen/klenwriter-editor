@@ -10,7 +10,7 @@ interface Options {
   source: () => string | null; beforeOpen: () => void; keyboard: () => void;
   invoke: <T>(callback: () => T) => T; feedback: (message: string) => void;
   failure: (value: UiFailure) => void; reason: (value: UiFailure) => string;
-  result: (value: UiResult) => void; schedule: () => void; moved: (source: string) => void;
+  result: (value: UiResult) => void; schedule: () => void; moved: (source: string, stamp: DeepReadonly<StampDto>) => void;
 }
 interface Candidate { destination: DragDestination; command: CommandDto | null; available: boolean; reason: string }
 interface CompletionTask { done: ((value: [Response, HostFocus]) => void) | null; failed: (() => void) | null; settled?: Promise<void> }
@@ -363,7 +363,10 @@ export class DragOwner {
       const task: CompletionTask = { done: ([response, focus]) => {
         if (this.#destroyed) return;
         if (response.status !== 'ok') o.failure({ status: 'sdk_failure', response });
-        else { o.moved(source); o.feedback(response.value.kind === 'mutation' && response.value.effect === 'unchanged' ? label('unchanged', this.#locale) : label('dragMoved', this.#locale)); }
+        else if (response.value.kind === 'mutation') {
+          o.moved(source, response.value.state.stamp);
+          o.feedback(response.value.effect === 'unchanged' ? label('unchanged', this.#locale) : label('dragMoved', this.#locale));
+        }
         if (focus.failure) o.failure(focus.failure); o.schedule();
       }, failed: () => { if (!this.#destroyed) o.failure(refused('ui.callback_failed')); } };
       this.#tasks.add(task);

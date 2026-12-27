@@ -35,8 +35,66 @@ UI владеет только своими потомками. `editorElement` 
 
 Context содержит неизменяемые native state/catalog и факты node/parent/index/
 ancestors. Factory создаёт данные, не изменяет редактор. UI запрашивает и
-исполняет один payload/current stamp. KWDJ host явно импортирует `kwdjCommand`
-из профильного пакета; другой профиль предоставляет свои factories.
+исполняет один payload/current stamp. У KWDJ есть готовый набор действий.
+Хост может также создавать свои команды через `kwdjCommand`.
+
+## Готовый профиль KWDJ
+
+С версии 1.6.0 `@klenwriter/editor-kwdj` предоставляет `createKwdjUiProfile`.
+Передайте ему тот же смонтированный редактор KWDJ, что и в `createEditorUi`.
+Профиль задаёт команды без создания DOM. Подписи и объяснения отказов
+переключаются через `ui.setLocale('ru' | 'en')`.
+
+```ts
+import { createKwdjUiProfile } from '@klenwriter/editor-kwdj';
+import { createEditorUi } from '@klenwriter/editor-ui';
+
+const ui = createEditorUi({
+  editor, editorElement, slots, locale: 'ru',
+  profile: () => createKwdjUiProfile(editor, {
+    toolbar: ['strong', 'emphasis', 'strike', 'heading2', 'author-note'],
+    insertions: ['paragraph', 'heading2', 'blockquote', 'bullet-list'],
+    moves: ['up', 'down', 'nest', 'unnest'],
+  }),
+});
+```
+
+Вызов `createKwdjUiProfile(editor)` включает весь набор. Списки в параметрах
+оставляют только указанные действия в порядке каталога. Пустой массив убирает
+все действия соответствующего вида. Видимость действий не меняет прав доступа.
+
+| Настройка | Доступные значения и поведение |
+| --- | --- |
+| `toolbar` для текста | `strong`, `emphasis`, `strike`, `code`, `subscript`, `superscript`, `text-color` (токен `accent`), `highlight` (токен `warning`) |
+| `toolbar` для блоков | `paragraph`, `heading1`…`heading6`, `blockquote`, `bullet-list`, `ordered-list`, `task-list`, `code-block`, `transform-to-verse`, `author-note`, `warning`, `content-warning` |
+| `toolbar` в ячейке | `insert-row-above`, `insert-row-below`, `delete-row`, `insert-column-left`, `insert-column-right`, `delete-column`, `set-table-cell-align` из `kwdjTableToolbar` |
+| `insertions` | Общие короткие ID для «Добавить блок» и меню по `/`. Например, `heading2` вставляет новый заголовок. На панели он преобразует выбранный блок. |
+| `slash` | При `false` остаётся обычное меню «Добавить блок». При `insertions: []` поиск по `/` также отключён. |
+| `moves` | `up`, `down`, `nest`, `unnest`. Пустой массив оставляет стандартную кнопку перемещения с пустым меню. |
+| `drag` | Перетаскивание включается отдельно через `true` при наличии всех четырёх направлений в `moves`. За маркер у абзаца пункта переносится весь пункт. |
+
+Для собственного профиля можно подключить только `moves: ctx => kwdjMoves(editor, ctx)`.
+В абзаце пункта клавиатурная команда переносит весь пункт со всеми дочерними
+блоками. «Внутрь» переносит его в конец совместимого подсписка, которым
+завершается предыдущий пункт. Маркированные и нумерованные списки допускают
+одинаковый тип пункта. Пункты задач сохраняют отметку и перемещаются между
+списками задач. «Наружу» ставит последний пункт такого подсписка сразу за
+родительским пунктом. Действие недоступно, если исчез бы последний пункт
+подсписка или изменился бы порядок текста. В плоском списке «Внутрь»
+объяснит, что у предыдущего пункта нет вложенного списка. Одна нативная
+команда `Move` переносит существующий узел без создания или удаления обёрток.
+Одна отмена возвращает предыдущее состояние.
+
+В собственном профиле `drag.textBlockParents` принимает до 32 идентификаторов
+типов контейнеров. Когда текстовый блок лежит прямо в таком контейнере,
+UI передаёт в измерение жеста ID контейнера. В KWDJ это типы `list_item`
+и `task_item` с префиксом `org.klenwriter.kwdj/`. Без этой настройки
+источником остаётся сам блок под маркером.
+
+Вне пунктов «Внутрь» предлагает перенос в конец предыдущего блока, «Наружу»
+предлагает позицию после родительского блока. Окончательную допустимость
+проверяет профиль документа. Диалоги, авторизация, медиатека и действия
+приложения остаются у хоста.
 
 `createEditorUi` возвращает `EditorUi` или typed failure. Дождитесь `ui.ready`.
 `ui.setLocale('ru' | 'en')` сохраняет keyed controls и focus. Используйте
@@ -182,8 +240,9 @@ Choice содержит уникальный `id`, paired `label:{ru,en}`,
 импортирует KWDJ/CMS и не проверяет семантику в TypeScript.
 
 Optional KWDJ package экспортирует `kwdjSlashCandidates` (9 immutable IDs/targets)
-и `kwdjSlashTextBlockTypes` (native paragraph/heading). Они генерируются из Rust;
-labels/keywords поставляет host. Factory строит `accept_slash` с точными
+и `kwdjSlashTextBlockTypes` (native paragraph/heading). Они генерируются из Rust.
+Подписи и ключевые слова поставляет готовый профиль или хост.
+Factory строит `accept_slash` с точными
 `range/literal/target`, либо `insert_block` для `null`. Каждый payload проходит
 actual native query перед execute. Недоступная known choice остаётся видимой
 с причиной; future providers не появляются автоматически.
