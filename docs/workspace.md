@@ -94,7 +94,7 @@ All `@klenwriter/` packages and their internal dependencies in this checkout use
 | [`@klenwriter/editor-dom`](../packages/dom/README.md) | `@klenwriter/editor-sdk` | — |
 | [`@klenwriter/editor`](../packages/vanilla/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-ui` | — |
 | [`@klenwriter/editor-angular`](../packages/angular/README.md) | `@klenwriter/editor-dom` | `@angular/core@22.3.0` |
-| [`@klenwriter/editor-kwdj`](../packages/kwdj/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-sdk`, `parse5@8.0.1` | — |
+| [`@klenwriter/editor-kwdj`](../packages/kwdj/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-sdk`, `parse5@8.1.1` | — |
 | [`@klenwriter/editor-ui`](../packages/ui/README.md) | `@klenwriter/editor-dom`, `@klenwriter/editor-sdk` | — |
 
 <!-- npm-map:end -->
@@ -102,6 +102,34 @@ All `@klenwriter/` packages and their internal dependencies in this checkout use
 The table comes from the seven package manifests and [package map](../package-map.json).
 Run `node scripts/workspace-map.mjs --write` after changing the versions or
 dependencies. `npm run check:workspace` checks the result.
+
+### Check the clipboard parser after an upgrade
+
+The published `@klenwriter/editor-kwdj@1.5.0` contains `parse5@8.0.1`.
+Reinstalling 1.5.0 keeps that parser. For the fix, choose a later Editor
+release whose KWDJ manifest includes the update described in
+[ADR-006](adr/006-clipboard-parser-boundary.md).
+
+Update the Editor packages together and refresh the application lockfile.
+For a host such as KlenWriter CMS, run these commands in the application
+directory after installing the updated packages.
+
+```sh
+npm ls --all --omit=dev @klenwriter/editor-kwdj parse5 entities
+npm explain parse5
+npm audit --omit=dev
+```
+
+Follow the branch under `@klenwriter/editor-kwdj`, including any deduplicated
+entries. This checkout pins `parse5@8.1.1` and builds with `entities@9.0.0`.
+Other dependencies may install their own copies. Check that
+[GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
+is absent from the Editor branch. Inspect any other reported paths separately.
+
+The browser uses the parser bundled in the KWDJ package. Verify
+`runtimePackages` in its `dist/clipboard-parser.manifest.json` too.
+A host override cannot replace those bundled bytes. Use the updated package
+without a local fork.
 
 ---
 

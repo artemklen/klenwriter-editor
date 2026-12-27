@@ -14,7 +14,7 @@ const sha512 = bytes => createHash('sha512').update(bytes).digest('base64');
 // exactly two pinned public parser packages from the existing npm cache.
 const selected = ['wasm', 'sdk', 'dom', 'kwdj'];
 const selectedNames = new Set(selected.map(role => `@klenwriter/editor-${role}`));
-const parserVersions = Object.freeze({ parse5: '8.0.1', entities: '8.1.0' });
+const parserVersions = Object.freeze({ parse5: '8.1.1', entities: '9.0.0' });
 const parserLicenses = Object.freeze({ parse5: 'MIT', entities: 'BSD-2-Clause' });
 
 function npmCli() {
@@ -35,11 +35,13 @@ test('packed SDK/wasm/KWDJ execute real Session with cargo and rustc absent from
     assert.equal(locked.resolved, `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`);
     assert.equal(locked.license, parserLicenses[name]);
     assert.equal(locked.dev ?? false, false);
-    assert.deepEqual(locked.dependencies ?? {}, name === 'parse5' ? { entities: '^8.0.0' } : {});
+    assert.deepEqual(locked.dependencies ?? {}, name === 'parse5' ? { entities: '^9.0.0' } : {});
     assert.match(locked.integrity, /^sha512-[A-Za-z0-9+/]+={0,2}$/);
     return { name, version, resolved: locked.resolved, integrity: locked.integrity,
       license: locked.license, dependencies: locked.dependencies ?? {} };
   });
+  const example = JSON.parse(readFileSync(resolve(root, 'examples/vanilla-quickstart/package.json'), 'utf8'));
+  assert.equal(example.overrides.entities, parserVersions.entities, 'Vanilla installs the reviewed entities version');
   const inventory = JSON.parse(readFileSync(resolve(root, 'artifacts/package-inventory.json'), 'utf8'));
   const packages = selected.map(role => {
     const name = `@klenwriter/editor-${role}`;
@@ -110,6 +112,14 @@ test('packed SDK/wasm/KWDJ execute real Session with cargo and rustc absent from
       assert.equal(actual.name, pkg.name); assert.equal(actual.version, pkg.version); assert.equal(actual.license, pkg.license);
       assert.deepEqual(actual.dependencies ?? {}, pkg.dependencies);
       pkg.installedPackage = { bytes: actualBytes.length, sha256: hash(actualBytes) };
+    }
+    const parserDist = join(directory, 'node_modules/@klenwriter/editor-kwdj/dist');
+    const notice = readFileSync(join(parserDist, 'clipboard-parser.NOTICE.txt'), 'utf8');
+    for (const {name, version, license} of parserPackages) {
+      const original = readFileSync(join(directory, 'node_modules', name, 'LICENSE'));
+      assert.deepEqual(readFileSync(join(parserDist, 'clipboard-parser.LICENSE.' + name + '.txt')), original);
+      assert.ok(notice.includes(name + ' ' + version + ' (' + license + ')'));
+      assert.ok(notice.includes(original.toString('utf8')));
     }
     const installed = [];
     for (const pkg of packages) {
