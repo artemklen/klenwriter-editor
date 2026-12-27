@@ -55,7 +55,7 @@ type Pending = {
   action: string | null; claimed: boolean; abort: AbortController | null;
   close: ((reason: UiCloseReason) => void) | null; closed: boolean;
 };
-type Availability = { available: boolean; reason: string; active: string | null; failure: UiFailure | null };
+type Availability = { available: boolean; reason: string; message?: UiText; diagnostic?: string; active: string | null; failure: UiFailure | null };
 type Control = {
   button: HTMLButtonElement; reason: HTMLElement; scope: 'toolbar' | 'block' | 'add' | 'move' | 'popup';
   action: UiAction | null; choice: UiMoveChoice | null; command: CommandDto | null;
@@ -65,6 +65,22 @@ type Popup = { kind: 'add' | 'move'; element: HTMLElement; controls: Control[]; 
 type Task = { done: ((value: unknown) => void) | null; dispose: (() => void) | null };
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const failure = (code: Extract<UiFailure, { status: 'ui_refused' }>['code'], action: string | null = null): UiFailure => Object.freeze({ status: 'ui_refused', code, action });
+// A profile can move an enclosing block, for example a list item containing the caret paragraph.
+// Follow the retained IDs to the first changed parent or position without inspecting command JSON.
+function movedPosition(before: UiBlockContext | null, after: UiBlockContext): number {
+  if (before?.node.id === after.node.id) {
+    let child = after.node.id;
+    for (const [level, parent] of after.ancestors.entries()) {
+      const old = before.ancestors[level];
+      const index = parent.children.indexOf(child);
+      if (index < 0) break;
+      if (old?.id !== parent.id || old.children.indexOf(child) !== index) return index + 1;
+      child = parent.id;
+    }
+  }
+  return after.index + 1;
+}
+
 const unavailableAvailability = (): Availability => ({ available: false, reason: '', active: null, failure: null });
 const unsupportedCellOperation = 'kwdj.table_cell_operation_unsupported';
 const unavailableReason = (code: string, locale: UiLocale): string =>
@@ -97,8 +113,9 @@ function profile(value: unknown): UiProfile | UiUnavailable {
     throw new UiError('ui.invalid_options');
   let drag: UiDragProfile | undefined;
   if (f.drag !== undefined) {
-    const d = fields(f.drag, ['move']); if (typeof d.move !== 'function') throw new UiError('ui.invalid_options');
-    drag = Object.freeze({ move: d.move as UiDragProfile['move'] });
+    const d = fields(f.drag, ['move'], ['textBlockParents']); if (typeof d.move !== 'function') throw new UiError('ui.invalid_options');
+    const parents = d.textBlockParents === undefined ? null : Object.freeze(list(d.textBlockParents).map(id));
+    drag = Object.freeze({ move: d.move as UiDragProfile['move'], ...(parents ? {textBlockParents: parents} : {}) });
   }
   return Object.freeze({ toolbar: actions(f.toolbar, 'all'), insertions: actions(f.insertions, 'commands') as readonly UiCommandAction[],
     blockActions: actions(f.blockActions, 'hosts') as readonly UiHostAction[], moves: f.moves as UiProfile['moves'],
@@ -185,9 +202,12 @@ class Ui implements EditorUi {
   readonly ready: Promise<{ readonly status: 'ready' } | UiFailure>;
   #options: Options | null; #locale: UiLocale; #document: Document; #window: Window;
   #destroyed = false; #initialized = false; #profile: UiProfile | null = null; #profileContext: DeepReadonly<SessionContextV2> | null = null;
-  #context: UiActionContext | null = null; #hover: string | null = null; #pointer: { x: number; y: number } | null = null;
+  #context: UiActionContext | null = null;
+  #hover: { id: string; stamp: DeepReadonly<StampDto> } | null = null;
+  #pointer: { x: number; y: number } | null = null;
   #toolbar: HTMLElement; #gutter: HTMLElement; #entry: HTMLElement; #addPopup: HTMLElement; #movePopup: HTMLElement;
   #statusOwner: 'loading' | 'availability' | 'feedback' = 'loading';
+  #statusMessage: UiText | null = null;
   #status: HTMLElement; #blockLabel: HTMLElement; #add: Control; #move: Control;
   #controls = new WeakMap<Element, Control>(); #toolbarControls = new Map<string, Control>(); #blockControls = new Map<string, Control>();
   #reasonHoverControl: Control | null = null; #reasonFocusControl: Control | null = null;
@@ -544,7 +564,7 @@ class Ui implements EditorUi {
     }
     button.focus({preventScroll: true});
   }
-  #snapshot(preferSelection = false): UiActionContext | UiFailure {
+  #snapshot(preferSelection = false, movedNode?: string): UiActionContext | UiFailure {
     const editor = this.#options!.editor, context = editor.context(), stamp = editor.capture();
     if (!context || !stamp) return failure('ui.unavailable');
     const reply = editor.read({ kind: 'state' });
@@ -554,10 +574,20 @@ class Ui implements EditorUi {
     const catalog = editor.read({ kind: 'catalog' });
     if (catalog.status === 'dom_refused') return catalog;
     if (catalog.status !== 'ok' || catalog.value.kind !== 'catalog') return { status: 'sdk_failure', response: catalog };
-    let target = preferSelection ? null : this.#hover;
-    if (!preferSelection && this.#pointer && !this.#pending) {
+    // A moved container can disappear in the next edit (e.g. unwrapping a task list).
+    // Only the completed move's own revision may keep its source pinned to the gutter.
+    const previous = this.#hover?.stamp ?? this.#context?.state.stamp;
+    if (previous && (previous.session !== stamp.session || previous.generation !== stamp.generation)) {
+      this.#hover = null;
+      this.#pointer = null;
+    } else if (this.#hover && this.#hover.stamp.revision !== stamp.revision) this.#hover = null;
+    let target = movedNode ?? (preferSelection ? null : this.#hover?.id);
+    if (!movedNode && !preferSelection && this.#pointer && !this.#pending) {
       const measured = editor.geometry.read({ kind: 'block_at_point', stamp: state.stamp, ...this.#pointer });
-      if (measured.status === 'measured' && measured.target.kind === 'block') target = this.#hover = measured.target.node;
+      if (measured.status === 'measured' && measured.target.kind === 'block') {
+        target = measured.target.node;
+        this.#hover = { id: target, stamp: state.stamp };
+      }
     }
     if (!target && state.selection) {
       const point = state.selection.focus; target = point.kind === 'child' ? point.parent : point.node;
@@ -595,7 +625,10 @@ class Ui implements EditorUi {
     const editor = this.#options!.editor, status = editor.hostRequests.status();
     if (status.status !== 'available') { this.#show(status); return null; }
     const context = this.#snapshot(preferSelection); if ('status' in context) { this.#show(context); return null; }
-    if (preferSelection) { this.#hover = context.block?.node.id ?? null; this.#pointer = null; }
+    if (preferSelection) {
+      this.#hover = context.block ? { id: context.block.node.id, stamp: context.state.stamp } : null;
+      this.#pointer = null;
+    }
     if (this.#pending) {
       const old = this.#pending;
       if (old.abort || old.claimed || !this.#sameCapture(old, context)) { this.#releasePending('invalidated'); this.#showStale(); return null; }
@@ -612,7 +645,7 @@ class Ui implements EditorUi {
     return this.#pending = { request: captured.request, context, scope, action: null, claimed: false, abort: null, close: null, closed: false };
   }
   #availability(commandDto: CommandDto | UiUnavailable, context: UiActionContext, toggle = false): Availability {
-    if ('status' in commandDto) return { available: false, reason: commandDto.message[this.#locale], active: null, failure: null };
+    if ('status' in commandDto) return { available: false, reason: commandDto.message[this.#locale], message: commandDto.message, active: null, failure: null };
     const editor = this.#options!.editor, status = editor.hostRequests.status();
     if (status.status !== 'available') return { available: false, reason: this.#reason(status), active: null, failure: status };
     const query = editor.query({ kind: 'query_command', stamp: context.state.stamp, command: commandDto });
@@ -623,6 +656,7 @@ class Ui implements EditorUi {
     }
     const active = query.value.presentation?.active ?? null;
     return { available: query.value.available && (!toggle || active === 'on' || active === 'off' || active === 'mixed'),
+      diagnostic: query.value.diagnostic?.code,
       reason: query.value.diagnostic ? unavailableReason(query.value.diagnostic.code, this.#locale)
         : query.value.available && (!toggle || ['on', 'off', 'mixed'].includes(active ?? '')) ? '' : label('unavailable', this.#locale), active, failure: null };
   }
@@ -723,7 +757,13 @@ class Ui implements EditorUi {
       this.#context = context; this.#labels();
       if (!this.#drag) this.#drag = new DragOwner({
         editor: this.#options.editor, element: this.#options.editorElement, gutter: this.#gutter, prefix: this.#prefix,
-        source: () => this.#context?.block?.node.id ?? null,
+        source: () => {
+          const block = this.#context?.block;
+          if (!block) return null;
+          const parents = this.#profile?.drag?.textBlockParents;
+          return block.node.primitive === 'text_block' && block.parent.primitive === 'container'
+            && parents?.includes(block.parent.type_id) ? block.parent.id : block.node.id;
+        },
         beforeOpen: () => {
           this.#slash?.retire(); this.#releasePending('invalidated'); this.#hidePopup();
           if (this.#raf !== null) this.#window.cancelAnimationFrame(this.#raf); this.#raf = null; this.#followupFrames = 0;
@@ -735,7 +775,9 @@ class Ui implements EditorUi {
         },
         invoke: callback => this.#callback(callback), feedback: message => this.#setStatus(message),
         result: result => this.#emit(result), failure: result => { this.#show(result); this.#emit(result); }, reason: result => this.#reason(result),
-        schedule: () => this.#scheduleRefresh(), moved: source => { this.#hover = source; this.#pointer = null; },
+        schedule: () => this.#scheduleRefresh(), moved: (id, stamp) => {
+          if (same(stamp, this.#options?.editor.capture())) { this.#hover = { id, stamp }; this.#pointer = null; }
+        },
       }, this.#locale);
       this.#drag.configure(this.#profile!.drag ?? null, this.#locale);
       if (this.#profile!.slash && !this.#slash) this.#slash = new SlashOwner({
@@ -915,9 +957,15 @@ class Ui implements EditorUi {
   #setStatus(message: string, owner: 'loading' | 'availability' | 'feedback' = 'feedback'): void {
     if (this.#destroyed) return;
     // Writer provenance is updated even when independent feedback has equal text.
-    this.#statusOwner = owner; this.#status.textContent = message;
+    this.#statusOwner = owner; this.#statusMessage = null; this.#status.textContent = message;
   }
-  #showControl(control: Control): void { this.#setStatus(control.availability.reason || label('unavailable', this.#locale), control.availability.failure?.status === 'dom_refused' ? 'availability' : 'feedback'); }
+  #showControl(control: Control): void {
+    const value = control.availability;
+    this.#setStatus(value.reason || label('unavailable', this.#locale), value.failure?.status === 'dom_refused' ? 'availability' : 'feedback');
+    this.#statusMessage = value.message ?? (value.diagnostic ? {
+      ru: unavailableReason(value.diagnostic, 'ru'), en: unavailableReason(value.diagnostic, 'en'),
+    } : null);
+  }
   #reason(result: UiFailure): string {
     const code = result.status === 'dom_refused' ? result.diagnostic.code : result.status === 'sdk_failure'
       ? result.response.status === 'ok' ? '' : result.response.diagnostic.code : result.code;
@@ -1014,16 +1062,24 @@ class Ui implements EditorUi {
   #complete(pending: Pending, actionId: string, owned: CommandDto, moving: boolean): void {
     if (pending.claimed || this.#pending !== pending) return;
     pending.claimed = true; pending.action = actionId; this.#pending = null;
-    const popup = this.#popup;
+    const popup = this.#popup, pointer = this.#pointer;
     const result = this.#options!.editor.hostRequests.complete(pending.request, owned, { focus: moving ? 'none' : 'native_result' });
     if (result.status !== 'submitted') { this.#show(result); this.#emit(result); this.#closeHost(pending, 'refused'); this.#hidePopup(); return; }
     const completion = result.submission.status === 'completed' ? Promise.resolve(result.submission.response) : result.submission.completion;
     this.#track(Promise.all([completion, result.focus]), ([response, focus]) => {
       if (response.status !== 'ok') this.#show({ status: 'sdk_failure', response });
       else if (moving && response.value.kind === 'mutation' && response.value.effect === 'unchanged') this.#setStatus(label('unchanged', this.#locale));
-      else if (moving) {
-        const context = this.#snapshot();
-        if (!('status' in context) && context.block) this.#setStatus(label('position', this.#locale).replace('{position}', String(context.block.index + 1)));
+      else if (moving && response.value.kind === 'mutation' && same(response.value.state.stamp, this.#options!.editor.capture())) {
+        // The block now under the old pointer coordinates may be a different sibling.
+        const context = this.#snapshot(false, pending.context.block?.node.id);
+        if (!('status' in context) && context.block) {
+          if (this.#pointer === pointer) {
+            this.#hover = { id: context.block.node.id, stamp: context.state.stamp };
+            this.#pointer = null;
+          }
+          const position = movedPosition(pending.context.block, context.block);
+          this.#setStatus(label('position', this.#locale).replace('{position}', String(position)));
+        }
       } else if (focus.failure) this.#show(focus.failure);
       this.#closeHost(pending, response.status === 'ok' ? 'accepted' : 'refused');
       if (this.#popup === popup && popup) {
@@ -1452,6 +1508,21 @@ class Ui implements EditorUi {
     if (this.#destroyed) return;
     if (locale !== 'ru' && locale !== 'en') { this.#show(failure('ui.invalid_options')); return; }
     this.#drag?.cancel(); this.#locale = locale; this.#labels(); this.#repaintCounts(); this.#scheduleRefresh();
+    // Keep the focused button and captured request. Translation never reruns a host factory.
+    if (this.#statusMessage) this.#status.textContent = this.#statusMessage[locale];
+    if (this.#popup && !this.#popup.controls.length && this.#popup.element.firstElementChild) {
+      this.#popup.element.firstElementChild.textContent = label('empty', locale);
+    }
+    for (const control of this.#popup?.controls ?? []) {
+      const text = (control.choice ?? control.action)?.label[locale];
+      if (text && control.button.textContent !== text) control.button.textContent = text;
+      const value = control.availability;
+      if (value.reason) {
+        value.reason = value.message?.[locale] ?? (value.failure ? this.#reason(value.failure)
+          : value.diagnostic ? unavailableReason(value.diagnostic, locale) : label('unavailable', locale));
+        this.#drawAvailability(control);
+      }
+    }
   }
   setInteractionMode(mode: InteractionMode): ReturnType<MountedEditor['setInteractionMode']> {
     if (!this.#options || this.#destroyed) return { status: 'dom_refused', diagnostic: { code: 'dom.disposed', phase: 'mode', stamp: null, node: null, typeId: null, publication: 'none' } };

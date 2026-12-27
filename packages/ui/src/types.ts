@@ -31,7 +31,11 @@ export interface UiSlashProfile {readonly textBlockTypes:readonly string[];reado
 export interface UiDragContext {readonly context:DeepReadonly<SessionContextV2>;
  readonly stamp:DeepReadonly<StampDto>;readonly source:DragNodeHeader}
 export type UiDragFactory=(captured:UiDragContext,destination:DragDestination)=>CommandDto|UiUnavailable;
-export interface UiDragProfile {readonly move:UiDragFactory}
+export interface UiDragProfile {
+ readonly move:UiDragFactory;
+ /** When a text block is a direct child of one of these container types, drag that container. */
+ readonly textBlockParents?:readonly string[];
+}
 export interface UiProfile {readonly toolbar:readonly UiAction[];
  readonly contextualToolbar?:(captured:UiActionContext)=>readonly UiCommandAction[];
  readonly insertions:readonly UiCommandAction[];

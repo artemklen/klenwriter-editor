@@ -29,6 +29,33 @@ command to a toolbar. Match the renderer and registry to the profile when
 opening a document. See [KWDJ commands](https://github.com/artemklen/klenwriter-editor/blob/main/docs/command-parity.md) and the
 [document contract](https://github.com/artemklen/klenwriter-editor/blob/main/contracts/kwdj/v1/README.md).
 
+## Optional UI profile
+
+With 1.6.0, install the matching `@klenwriter/editor-ui` and use the same mounted
+KWDJ editor for the profile and the UI. The factory supplies English and Russian
+labels. Omit the second argument to enable the full toolbar and Add catalog.
+
+```ts
+import { createKwdjUiProfile } from '@klenwriter/editor-kwdj';
+import { createEditorUi } from '@klenwriter/editor-ui';
+
+const ui = createEditorUi({
+  editor, editorElement, slots, locale: 'en',
+  profile: () => createKwdjUiProfile(editor, {
+    toolbar: ['strong', 'emphasis', 'heading2', 'heading3', 'author-note'],
+    insertions: ['paragraph', 'heading2', 'bullet-list'],
+  }),
+});
+```
+
+The insertion list applies to both Add and slash. Set `slash: false` to use
+plain Add, or `insertions: []` to disable both. Pointer drag requires `drag: true`
+and all four keyboard move directions. Dragging a list item's paragraph moves the whole item.
+For a custom profile, import `kwdjMoves` and set `moves: ctx => kwdjMoves(editor, ctx)`.
+Nest moves a whole list item into an existing compatible sublist at the end
+of the previous item. Unnest preserves reading order and leaves the sublist
+nonempty. Unavailable choices explain the reason in the current locale.
+
 ## License
 
 The current source uses [MIT + NO CLAUDE (MITNC-1.0)](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE).
