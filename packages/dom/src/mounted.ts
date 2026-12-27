@@ -240,9 +240,10 @@ class MountedOwner implements MountedEditor {
         if(Object.keys(clipboard).some(key=>!['writeText','write','onResult','onPasteResult','codec'].includes(key)))throw new TypeError();
         for(const key of ['writeText','write','onResult','onPasteResult'])if(clipboard[key]!==undefined&&typeof clipboard[key]!=='function')throw new TypeError();
         if(clipboard.codec!==undefined){const codec=fields(clipboard.codec);
-          if(Object.keys(codec).some(key=>!['contextFormat','fragmentFormat','decode','encode'].includes(key))
+          if(Object.keys(codec).some(key=>!['contextFormat','fragmentFormat','decode','encode','confirmPlainCopy'].includes(key))
             ||typeof codec.contextFormat!=='string'||codec.contextFormat.length>256||typeof codec.fragmentFormat!=='string'||codec.fragmentFormat.length>256
-            ||typeof codec.decode!=='function'||codec.encode!==undefined&&typeof codec.encode!=='function')throw new TypeError();
+            ||typeof codec.decode!=='function'||codec.encode!==undefined&&typeof codec.encode!=='function'
+            ||codec.confirmPlainCopy!==undefined&&(typeof codec.confirmPlainCopy!=='function'||!codec.encode))throw new TypeError();
           clipboard.codec=Object.freeze({...codec});
         }
         this.#clipboardConfiguration=Object.freeze({...clipboard}) as MountEditorOptions['clipboard'];

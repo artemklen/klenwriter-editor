@@ -540,6 +540,87 @@ test('CB16 controlled paste event is canceled only inside the owned editor',asyn
   const outside=await call(page,'dispatchPaste',id,{'text/plain':'outside untouched'},true);expect(outside.defaultPrevented).toBe(false);pure(await checkpoint(page,id,'outside event did not invoke editor'),after);expect((await checkpoint(page,id,'outside source has no reads')).sourceReads.at(-1).calls).toEqual([]);
 });
 
+const verseLine = (value, indent = 0, marks) => ({
+  type: 'verse_line', ...(indent ? {attrs:{indent}} : {}),
+  content: [{type:'text', text:value, ...(marks ? {marks} : {})}],
+});
+const poetry = content => ({...doc([{type:'verse',content}]), profile:'poetry'});
+async function selectVerse(page, id, last = 0, marked = false) {
+  const anchor = text([0,0,0],1), focus = text([0,last,0],5);
+  const point = index => [0,index,0,...(marked ? [0] : []),0];
+  await call(page,'select',id,{anchor,focus},{anchor:dom(point(0),1),focus:dom(point(last),5)});
+}
+
+for (const marked of [false,true]) {
+  test(`OSR-415 one verse line offers confirmed text only and never authorizes Cut (marked: ${marked})`, async ({page}) => {
+    const config = marked ? { captionRegistry:readFileSync('packages/kwdj/dist/registry-1.1.json','utf8') } : {};
+    const source = poetry([verseLine('ЛесШумит', marked ? 4 : 0, marked ? [{type:'strong'}] : undefined)]);
+    const {id} = await call(page,'mount',{...config, source, verseCopy:'allow'});
+    await selectVerse(page,id,0,marked);
+    const before = await checkpoint(page,id,'verse selection');
+    expect(await call(page,'copy',id)).toMatchObject({status:'copied',clipboard:'confirmed',submission:null});
+    expect(await call(page,'copy',id,'cut')).toMatchObject({status:'refused',clipboard:'not_attempted',submission:null});
+    const after = await checkpoint(page,id,'after copy and refused cut');
+    pure(after,before);
+    expect(after.confirmations).toEqual([{format:'text/plain',omits:['verse_line','indent','marks'],hasMarks:marked}]);
+    expect(after.writes.map(w => w.payload)).toEqual([{text:'есШу'}]);
+  });
+}
+
+test('OSR-415 strict, denied, stale and failed writes never cut or create history', async ({page}) => {
+  for (const verseCopy of [undefined,'deny','blur','allow']) {
+    const {id} = await call(page,'mount',{source:poetry([verseLine('ЛесШумит')]),verseCopy,writer:'reject'});
+    await selectVerse(page,id);
+    const before = await checkpoint(page,id,'before verse copy');
+    const result = await call(page,'copy',id);
+    expect(result).toMatchObject(verseCopy === 'allow' ? {status:'write_failed',clipboard:'unconfirmed'}
+      : {status:'refused',clipboard:'not_attempted'});
+    if (verseCopy === 'blur') expect(result.failure.diagnostic.code).toBe('dom.stale_selection');
+    const after = await checkpoint(page,id,'after unsuccessful verse copy');
+    expect(after.confirmations).toHaveLength(verseCopy ? 1 : 0);
+    expect(after.writes).toHaveLength(verseCopy === 'allow' ? 1 : 0);
+    pure(after,before);
+  }
+});
+
+test('OSR-415 multiple lines, stanza boundaries and poetry prose refuse before confirmation', async ({page}) => {
+  const line = verseLine('ЛесШумит');
+  for (const last of [1,2,null]) {
+    const source = last === null ? {...doc([p('ЛесШумит')]),profile:'poetry'}
+      : poetry([line,...(last === 2 ? [{type:'stanza_break',attrs:{blank_lines:1}}] : []),line]);
+    const {id} = await call(page,'mount',{source,verseCopy:'allow'});
+    if (last === null) await call(page,'select',id,{anchor:text([0,0],1),focus:text([0,0],5)},
+      {anchor:dom([0,0,0],1),focus:dom([0,0,0],5)});
+    else await selectVerse(page,id,last);
+    const before = await checkpoint(page,id,'unsupported verse boundary');
+    for (const action of ['copy','cut']) {
+      expect(await call(page,'copy',id,action)).toMatchObject({status:'refused',clipboard:'not_attempted'});
+    }
+    const after = await checkpoint(page,id,'no plain downgrade');
+    expect(after.confirmations).toEqual([]);
+    expect(after.writes).toEqual([]);
+    pure(after,before);
+  }
+});
+
+test('OSR-415 late rich Cut receipt cannot delete a newer selection with poetry export enabled', async ({page}) => {
+  const {id} = await call(page,'mount',{source:richSource,verseCopy:'allow',writer:'pending'});
+  await call(page,'select',id,richSelection,richDom);
+  expect((await call(page,'startCopy',id,'cut')).writers).toBe(1);
+  await call(page,'select',id,{anchor:text([0,0],0),focus:text([0,0],1)},
+    {anchor:dom([0,0,0],0),focus:dom([0,0,0],1)});
+  await page.keyboard.press('x');
+  const newer = await checkpoint(page,id,'newer text before ACK');
+  const updated = structuredClone(richSource);
+  updated.content[0].content[0].text = 'x';
+  expect(canonical(newer)).toEqual(updated);
+  expect(newer.writes[0].payload.html).toContain('<strong>bc</strong>');
+  expect(newer.confirmations).toEqual([]);
+  await call(page,'settleWriter',id,true);
+  expect(await call(page,'finish',id)).toMatchObject({status:'copied_but_not_cut',clipboard:'confirmed',submission:null});
+  pure(await checkpoint(page,id,'after late ACK'),newer);
+});
+
 for (const indent of [0, 4]) test(`OSR-345 plain verse paste keeps leading spaces as text at indent ${indent} across Undo and reopen`, async ({ page }) => {
   const poem = value => ({ ...doc([{ type: 'verse', content: [
     { type: 'verse_line', ...(indent ? { attrs: { indent } } : {}), content: [{ type: 'text', text: value }] },

@@ -72,7 +72,15 @@ function source(r,payload){let data=Object.freeze({...payload});const types=Obje
 export async function mount(config={}){
   check(!config.recoveryLabel || config.writer !== 'platform', 'Platform capture cannot be combined with recovery');
   const id=`clipboard-mount-${++serial}`,r={id,headless:!!config.headless,writes:[],writePending:[],writer:config.writer??'resolve',events:[],failures:[],pasteResults:[],copyResults:[],sources:[],hostTransfers:[],deferred:null,disposed:false,operation:null,throwResult:!!config.throwResult,platform:config.writer==='platform',capturedInputs:[],trustedEvents:[],observers:[]};
-  const codec=kwdjClipboardCodec(policy);r.codec=codec;
+  const codec = kwdjClipboardCodec(policy, config.verseCopy ? {
+    confirmVerseLineCopy(info) {
+      r.confirmations.push(info);
+      if (config.verseCopy === 'blur') r.element.blur();
+      return config.verseCopy !== 'deny';
+    },
+  } : undefined);
+  r.codec = codec;
+  r.confirmations = [];
   const configured=Object.freeze({...codec,async decode(input){if(r.platform){check(r.capturedInputs.length<16,'Installed capture observation bound');r.capturedInputs.push(clone(input.capture));}let result=await codec.decode(input);
     if(config.decode==='foreign-profile'&&result.status==='candidate'){const intent=JSON.parse(result.command.payload_json),f=JSON.parse(intent.fragment_json);f.source_profile.profile_id='org.example.notes';result={...result,command:createCommand(result.command.id,{kind:'insert_fragment',fragment_json:JSON.stringify(f)})};}
     if(config.decode==='deferred-once' && !r.didDefer) {
@@ -117,7 +125,7 @@ export async function select(id,selection,dom){const r=record(id);check(!r.headl
 export async function selectHeadless(id,selection){const r=record(id);const native={anchor:point(r,selection.anchor),focus:point(r,selection.focus)};const result=await settle(r.editor.submit({kind:'set_selection',stamp:r.editor.capture(),selection:native}));check(result.response?.status==='ok','Headless native selection refused');return clone(native);}
 export async function snapshot(id){const r=record(id),result=await settle(r.editor.submit({kind:'snapshot',stamp:r.editor.capture(),max_bytes:2097152}));check(result.response?.status==='ok'&&result.response.value.kind==='snapshot','Native snapshot refused');const value=result.response.value;const release=await settle(r.editor.submit({kind:'release_snapshot',handle:value.handle}));check(release.response?.status==='ok','Native snapshot release refused');return value.canonical_json;}
 export async function inspect(id){const r=record(id),value=rows(r);const selection=value.state.selection;const projection=selection?r.editor.read({kind:'selection_text',stamp:value.state.stamp,max_bytes:1048576}):null;
-  return{...value,canonical:await snapshot(id),projection:clone(projection),context:clone(r.editor.context()),resources:clone(r.editor.resources()),native:clone(r.editor.nativeResources()),raw:raw(r),events:clone(r.events),writes:clone(r.writes),failures:clone(r.failures),pasteResults:clone(r.pasteResults),sourceReads:r.sources.map(s=>({label:s.label,calls:s.calls.slice(),types:s.types})),dom:r.element?.innerHTML??null,...(r.platform?{capturedInputs:clone(r.capturedInputs),trustedEvents:clone(r.trustedEvents),copyResults:clone(r.copyResults),platformWrites:clone(r.platformWrites)}:{})};}
+  return{...value,confirmations:clone(r.confirmations),canonical:await snapshot(id),projection:clone(projection),context:clone(r.editor.context()),resources:clone(r.editor.resources()),native:clone(r.editor.nativeResources()),raw:raw(r),events:clone(r.events),writes:clone(r.writes),failures:clone(r.failures),pasteResults:clone(r.pasteResults),sourceReads:r.sources.map(s=>({label:s.label,calls:s.calls.slice(),types:s.types})),dom:r.element?.innerHTML??null,...(r.platform?{capturedInputs:clone(r.capturedInputs),trustedEvents:clone(r.trustedEvents),copyResults:clone(r.copyResults),platformWrites:clone(r.platformWrites)}:{})};}
 export async function paste(id,payload){const r=record(id),pending=r.editor.clipboard.paste(source(r,payload));r.sources.at(-1).retire();return clone(await pending);}
 export function startPaste(id,payload){const r=record(id);check(!r.operation,'One fixture operation');r.operation=r.editor.clipboard.paste(source(r,payload));r.sources.at(-1).retire();return asyncState(id);}
 export function dispatchPaste(id,payload,outside=false){const r=record(id),event=new Event('paste',{bubbles:true,cancelable:true}),index=r.pasteResults.length;

@@ -155,19 +155,38 @@ export function attachClipboard(options: ClipboardOwnerConfiguration): Clipboard
         if (isDomRefusal(projection) || projection.status !== 'ok' || projection.value.kind !== 'selection_fragment'
           || projection.value.format_id !== options.codec.fragmentFormat || !same(projection.value.stamp, target.stamp)
           || !same(projection.value.selection, target.selection)) return outcome(action, 'refused', clipboard, failure('dom.command_unsupported'));
-        const encoded = options.codec.encode(Object.freeze({fragment: Object.freeze({formatId: projection.value.format_id, json: projection.value.fragment_json}), action, text: operation.text!, sessionContext: target.context}));
-        if (encoded.status !== 'encoded' || typeof encoded.html !== 'string' || encoded.html.length > 2 * MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
-        const copyText = action === 'copy' ? encoded.copyText : undefined;
-        if (copyText !== undefined) {
-          if (typeof copyText !== 'string') return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
-          if (copyText.length > MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
-          operation.bytes = new TextEncoder().encode(copyText).byteLength;
-          if (operation.bytes > MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
-          operation.text = copyText;
+        const fragment = Object.freeze({formatId: projection.value.format_id, json: projection.value.fragment_json});
+        const input = Object.freeze({fragment, action, text: operation.text, sessionContext: target.context});
+        const encoded = options.codec.encode(input);
+        if (encoded.status === 'refused' && action === 'copy' && options.codec.confirmPlainCopy) {
+          const context = options.read({kind:'clipboard_context', stamp:target.stamp as StampDto});
+          if (isDomRefusal(context) || context.status !== 'ok' || context.value.kind !== 'clipboard_context'
+            || context.value.format_id !== options.codec.contextFormat || !same(context.value.stamp, target.stamp)
+            || !same(context.value.selection, target.selection)) return outcome(action, 'refused', clipboard, failure('dom.command_unsupported'));
+          const stale = current(operation);
+          if (stale) return outcome(action, 'refused', clipboard, stale);
+          const nativeContext = Object.freeze({formatId:context.value.format_id, json:context.value.context_json});
+          let approved = false;
+          try {
+            const decision = options.codec.confirmPlainCopy(Object.freeze({...input, action, nativeContext}));
+            if (typeof decision !== 'boolean') void Promise.resolve(decision).catch(() => {});
+            approved = decision === true;
+          } catch { /* A failed confirmation never authorizes the plain writer. */ }
+          if (!approved) return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
+        } else {
+          if (encoded.status !== 'encoded' || typeof encoded.html !== 'string' || encoded.html.length > 2 * MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
+          const copyText = action === 'copy' ? encoded.copyText : undefined;
+          if (copyText !== undefined) {
+            if (typeof copyText !== 'string') return outcome(action, 'refused', clipboard, failure('dom.presentation_unsupported'));
+            if (copyText.length > MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
+            operation.bytes = new TextEncoder().encode(copyText).byteLength;
+            if (operation.bytes > MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
+            operation.text = copyText;
+          }
+          operation.html = encoded.html;
+          operation.bytes += new TextEncoder().encode(encoded.html).byteLength;
+          if (operation.bytes > 4 * MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
         }
-        operation.html = encoded.html;
-        operation.bytes += new TextEncoder().encode(encoded.html).byteLength;
-        if (operation.bytes > 4 * MAX_TEXT_BYTES) return outcome(action, 'refused', clipboard, failure('dom.selection_limit'));
       }
       if (action === 'cut') {
         try { command = options.bindings.deleteSelection ? ownConfiguration(options.bindings.deleteSelection()) : null; } catch { command = null; }
@@ -185,7 +204,7 @@ export function attachClipboard(options: ClipboardOwnerConfiguration): Clipboard
       // Rich copy/cut has one confirmed writer; event payload data can trigger
       // a second native pasteboard write after the cancelled handler returns.
       // Preserve the legacy plain event payload; it is never an OS write receipt.
-      if (operation.html === null && event?.clipboardData) { try { event.clipboardData.setData('text/plain', operation.text!); } catch { /* Platform writer still decides completion. */ } }
+      if (!options.codec?.encode && event?.clipboardData) { try { event.clipboardData.setData('text/plain', operation.text!); } catch { /* Platform writer still decides completion. */ } }
       operation.phase = 'write'; clipboard = 'unconfirmed';
       let write: Promise<void>;
       try {

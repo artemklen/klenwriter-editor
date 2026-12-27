@@ -23,7 +23,8 @@ function fixture(extra={}){
     return{status:'ok',value:{kind:'clipboard_context',stamp,selection,format_id:'context/1',context_json:'{}'}};},
   query(request){queries.push(request);return extra.query?.(request)??{status:'ok',value:{kind:'availability',available:true,effect:'changed',presentation:null,diagnostic:null}};},
   submit(request,validate){extra.submitGate?.();const refusal=validate?.();if(refusal)return refusal;submissions.push(request);return extra.submit?.(request)??{status:'completed',response:ok()};},
-  codec:{contextFormat:'context/1',fragmentFormat:'fragment/1',decode(input){decodedInput=input;return extra.decode?.(input)??decode.promise;},...(extra.encode?{encode:extra.encode}:{})},
+  codec:{contextFormat:'context/1',fragmentFormat:'fragment/1',decode(input){decodedInput=input;return extra.decode?.(input)??decode.promise;},...(extra.encode?{encode:extra.encode}:{}),
+    ...(extra.confirmPlainCopy ? {confirmPlainCopy:extra.confirmPlainCopy} : {})},
   ...(extra.write?{write:extra.write}:{}),onResult:extra.onResult,onPasteResult:r=>notifications.push(r)});
  return{owner,decode,source,calls,queries,submissions,notifications,reads,timers,input:()=>decodedInput,
    elapse(units){clock+=units;},expire(){const active=[...timers.values()];timers.clear();active.forEach(fn=>fn());},
@@ -100,6 +101,31 @@ test('RCW01 rich copy and cut invoke one exact custom writer without event paylo
    assert.deepEqual(f.owner.resources(),zero);
   }finally{f.owner.destroy();}
  }
+});
+test('OSR-415 confirmed plain Copy uses only the host writer and waits for its receipt', async () => {
+  const ack = deferred(), finished = deferred(), payloads = [], eventWrites = [], receipts = [];
+  const f = fixture({
+    encode: () => ({status:'refused'}),
+    confirmPlainCopy: () => true,
+    write: payload => { payloads.push(payload); return ack.promise; },
+    onResult: result => { receipts.push(result); finished.resolve(result); },
+  });
+  try {
+    const event = copyOwnerEvent(f,'copy',eventWrites);
+    assert.equal(event.defaultPrevented,true);
+    assert.deepEqual(eventWrites,[]);
+    assert.deepEqual(payloads,[{text:'selected'}]);
+    await next();
+    assert.deepEqual(receipts,[]);
+    ack.resolve();
+    const receipt = await finished.promise;
+    assert.equal(receipt.status,'copied');
+    assert.equal(receipt.clipboard,'confirmed');
+    assert.deepEqual(eventWrites,[]);
+    assert.equal(payloads.length,1);
+    assert.equal(f.submissions.length,0);
+    assert.deepEqual(f.owner.resources(),zero);
+  } finally { f.owner.destroy(); }
 });
 test('OSR-408 copy text from a codec stays bounded and never overrides a cut', async () => {
   for (const [copyText,code] of [[false,'dom.presentation_unsupported'],['я'.repeat(524289),'dom.selection_limit']]) {
