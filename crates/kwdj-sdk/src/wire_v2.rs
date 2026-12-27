@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 //! Additive ABI2 profile commands. The legacy KwdjIntentDto stays closed.
+use editor_protocol::SelectionDto;
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(
@@ -104,9 +105,21 @@ pub enum KwdjClipboardIntentV2 {
     derive(ts_rs::TS)
 )]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", try_from = "String")]
 pub enum LiteraryAuthoringKindV2 {
     AuthorNote,
+}
+
+// The wire format uses strings, never externally tagged unit objects.
+impl TryFrom<String> for LiteraryAuthoringKindV2 {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "author_note" => Ok(Self::AuthorNote),
+            _ => Err("unsupported literary kind"),
+        }
+    }
 }
 
 #[cfg_attr(
@@ -148,10 +161,22 @@ pub enum KwdjLiteraryIntentV2 {
     derive(ts_rs::TS)
 )]
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", try_from = "String")]
 pub enum WarningKindV2 {
     General,
     Content,
+}
+
+impl TryFrom<String> for WarningKindV2 {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "general" => Ok(Self::General),
+            "content" => Ok(Self::Content),
+            _ => Err("unsupported warning kind"),
+        }
+    }
 }
 
 #[cfg_attr(
@@ -297,6 +322,87 @@ pub enum KwdjVerseIndentIntentV2 {
     IncreaseVerseIndent {},
     DecreaseVerseIndent {},
 }
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum VerseBlockTargetV2 {
+    Verse {},
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjVerseInsertIntentV2 {
+    InsertBlock { target: VerseBlockTargetV2 },
+}
+
+/// Closed targets added to accept_slash in SDK2. Table options belong to insert_block.
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjSlashTargetV2 {
+    Table {},
+    Verse {},
+    LiteraryBlock {
+        literary_kind: LiteraryAuthoringKindV2,
+    },
+    Warning {
+        warning_kind: WarningKindV2,
+    },
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjAcceptSlashIntentV2 {
+    AcceptSlash {
+        target: KwdjSlashTargetV2,
+        range: SelectionDto,
+        literal: String,
+    },
+}
+
+pub const KWDJ_SLASH_ADDITIONS_V2: &[(&str, KwdjSlashTargetV2)] = &[
+    (
+        "org.klenwriter.kwdj/slash/table",
+        KwdjSlashTargetV2::Table {},
+    ),
+    (
+        "org.klenwriter.kwdj/slash/verse",
+        KwdjSlashTargetV2::Verse {},
+    ),
+    (
+        "org.klenwriter.kwdj/slash/author-note",
+        KwdjSlashTargetV2::LiteraryBlock {
+            literary_kind: LiteraryAuthoringKindV2::AuthorNote,
+        },
+    ),
+    (
+        "org.klenwriter.kwdj/slash/warning",
+        KwdjSlashTargetV2::Warning {
+            warning_kind: WarningKindV2::General,
+        },
+    ),
+    (
+        "org.klenwriter.kwdj/slash/content-warning",
+        KwdjSlashTargetV2::Warning {
+            warning_kind: WarningKindV2::Content,
+        },
+    ),
+];
 
 #[cfg_attr(
     all(feature = "sdk-types", not(target_arch = "wasm32")),

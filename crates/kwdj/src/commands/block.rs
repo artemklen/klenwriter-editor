@@ -1944,6 +1944,41 @@ fn insert_block<V: CandidateRead>(
     insert_block_node(view, state, node, query, plan)
 }
 
+pub(super) fn insert_sdk_block<V: CandidateRead>(
+    context: Profile,
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    target: super::clipboard::SdkSlashTarget,
+    query: Option<(Selection<V::Id>, &str)>,
+    plan: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    use super::clipboard::SdkSlashTarget;
+    let node = match target {
+        SdkSlashTarget::Table => table_node(&Default::default(), None, plan)?,
+        SdkSlashTarget::Verse => {
+            if context != Profile::Poetry {
+                return Err(refusal(KwdjErrorCode::CommandPoetryUnavailable));
+            }
+            let verse = empty_node("verse", Primitive::Container, Attributes::new(), plan)?;
+            seed_body(verse, "verse_line", plan)?
+        }
+        SdkSlashTarget::AuthorNote => seed_body(author_note(plan)?, "paragraph", plan)?,
+        SdkSlashTarget::Warning(kind) => seed_body(warning(kind, plan)?, "paragraph", plan)?,
+    };
+    insert_block_node(view, state, node, query, plan)
+}
+
+fn seed_body<I>(
+    mut node: Node,
+    name: &str,
+    plan: &mut PlanBuilder<'_, I>,
+) -> Result<Node, KwdjError> {
+    let body = empty_node(name, Primitive::TextBlock, Attributes::new(), plan)?;
+    bytes(plan, size_of::<Node>())?;
+    node.children.push(body);
+    Ok(node)
+}
+
 fn insert_block_node<V: CandidateRead>(
     view: &V,
     state: CommandState<'_, V::Id>,
@@ -1957,22 +1992,23 @@ fn insert_block_node<V: CandidateRead>(
     } else {
         selection(state)?
     };
-    // A new table places the caret in the first data cell, ready for typing.
-    let table = kind(&node.type_id) == "table";
-    const FIRST_DATA_PARAGRAPH: &[usize] = &[0, 1, 0, 0];
+    // Enter the editable seed of these blocks. Keep the legacy nine choices'
+    // trailing caret and paragraph split policy intact.
+    let body: Option<&[usize]> = match kind(&node.type_id) {
+        "table" => Some(&[0, 1, 0, 0]),
+        "verse" | "literary_block" | "warning" => Some(&[0, 0]),
+        _ => None,
+    };
     if query.is_none()
         && inline::ordered_range(view, selected, plan.work())?.is_empty
         && let Some((parent, index)) = outside_gap(view, selected.focus, plan)?
     {
         let is_atom = node.primitive == Primitive::BlockAtom;
-        let caret_path = match kind(&node.type_id) {
-            "blockquote" | "literary_block" | "warning" | "spoiler" | "disclosure" => {
-                &[0usize, 0][..]
-            }
+        let caret_path = body.unwrap_or(match kind(&node.type_id) {
+            "blockquote" | "spoiler" | "disclosure" => &[0usize, 0][..],
             "bullet_list" | "ordered_list" | "task_list" => &[0usize, 0, 0][..],
-            "table" => FIRST_DATA_PARAGRAPH,
             _ => &[0usize][..],
-        };
+        });
         let operation = fragment(plan, parent.into(), index, node)?;
         let caret_node = created(operation, caret_path, plan)?;
         if is_atom {
@@ -2003,21 +2039,25 @@ fn insert_block_node<V: CandidateRead>(
         return Err(unsupported());
     }
     let at = index(view, header.parent, cut.block, plan)?;
-    // A table at a paragraph boundary reuses the surviving text block.
+    // At a paragraph boundary the editable seed reuses the surviving text block.
     // In the middle the normal split keeps the original prefix and suffix.
-    let insert_at = if table && cut.at_start { at } else { at + 1 };
+    let insert_at = if body.is_some() && cut.at_start {
+        at
+    } else {
+        at + 1
+    };
     let inserted = fragment(plan, header.parent.into(), insert_at, node)?;
-    if !table || (!cut.at_start && !cut.at_end) {
+    if body.is_none() || (!cut.at_start && !cut.at_end) {
         let trailing = copy_header(header, false, plan)?;
         let operation = fragment(plan, header.parent.into(), at + 2, trailing)?;
         let parent = created(operation, &[0], plan)?;
-        if !table {
+        if body.is_none() {
             caret_start(view, copy_ref(&parent, plan)?, &cut.tail, plan)?;
         }
         move_tail(plan, std::mem::take(&mut cut.tail), parent)?;
     }
     finish_inline_cut(&mut cut, plan)?;
-    if table {
+    if let Some(path) = body {
         if cut.at_start && cut.at_end {
             push(
                 plan,
@@ -2026,7 +2066,7 @@ fn insert_block_node<V: CandidateRead>(
                 },
             )?;
         }
-        let paragraph = created(inserted, FIRST_DATA_PARAGRAPH, plan)?;
+        let paragraph = created(inserted, path, plan)?;
         caret_start(view, paragraph, &[], plan)?;
     }
     plan.set_stored_marks(StoredMarksUpdate::Inherit)
@@ -2170,10 +2210,7 @@ fn insert_author_note<V: CandidateRead>(
     state: CommandState<'_, V::Id>,
     plan: &mut PlanBuilder<'_, V::Id>,
 ) -> Result<CommandPresentation, KwdjError> {
-    let mut note = author_note(plan)?;
-    let paragraph = empty_node("paragraph", Primitive::TextBlock, Attributes::new(), plan)?;
-    bytes(plan, size_of::<Node>())?;
-    note.children.push(paragraph);
+    let note = seed_body(author_note(plan)?, "paragraph", plan)?;
     insert_block_node(view, state, note, None, plan)
 }
 
@@ -2278,10 +2315,7 @@ fn insert_warning<V: CandidateRead>(
     warning_kind: WarningKind,
     plan: &mut PlanBuilder<'_, V::Id>,
 ) -> Result<CommandPresentation, KwdjError> {
-    let mut container = warning(warning_kind, plan)?;
-    let paragraph = empty_node("paragraph", Primitive::TextBlock, Attributes::new(), plan)?;
-    bytes(plan, size_of::<Node>())?;
-    container.children.push(paragraph);
+    let container = seed_body(warning(warning_kind, plan)?, "paragraph", plan)?;
     insert_block_node(view, state, container, None, plan)
 }
 
@@ -2633,6 +2667,15 @@ pub(super) fn insert_table<V: CandidateRead>(
     caption: Option<&str>,
     plan: &mut PlanBuilder<'_, V::Id>,
 ) -> Result<CommandPresentation, KwdjError> {
+    let table = table_node(headers, caption, plan)?;
+    insert_block_node(view, state, table, None, plan)
+}
+
+fn table_node<I>(
+    headers: &[String; 2],
+    caption: Option<&str>,
+    plan: &mut PlanBuilder<'_, I>,
+) -> Result<Node, KwdjError> {
     let mut attrs = Attributes::new();
     if let Some(caption) = caption {
         attrs.insert(
@@ -2657,7 +2700,7 @@ pub(super) fn insert_table<V: CandidateRead>(
         bytes(plan, size_of::<Node>())?;
         table.children.push(row);
     }
-    insert_block_node(view, state, table, None, plan)
+    Ok(table)
 }
 
 fn empty_table_cell<I>(header: bool, plan: &mut PlanBuilder<'_, I>) -> Result<Node, KwdjError> {

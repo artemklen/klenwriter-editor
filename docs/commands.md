@@ -66,7 +66,9 @@ Unrelated marks and inline barriers survive. Same-block split commands move the
 intact suffix before deleting an old separating range, avoiding an artificial
 intermediate EGC boundary rejection.
 
-KWDJ publishes16 typed command IDs and9 registered slash candidates. Enter handles
+The original KWDJ provider exposes 16 typed command IDs and nine slash
+choices. SDK2 adds [five insertion choices](command-parity.md#sdk2-insertion-menu)
+under the existing Add and slash command IDs. Enter handles
 paragraph/heading boundaries, code LF and basic nested/task/list split/exit/lift
 without flattening tails. Shift+Enter inserts a bare hard break (code uses LF).
 Paragraph/heading and lossless code/quote/list transforms preserve compatible
@@ -78,9 +80,8 @@ Structural intents take explicit node/parent/index, never infer multi-selection.
 Duplicate has fresh IDs, move retains IDs, and last-root removal creates a legal
 empty paragraph atomically. Slash acceptance requires an exact registered target,
 captured range/literal and fresh request tokens; prefix/suffix/layout survive one
-atomic delete+insert. Escape is a no-op command seam; keyboard handling belongs to
-its later host gate. Future domain/media/table/poetry algorithms return precise
-unavailable reasons. See the [baseline disposition](command-parity.md).
+atomic delete+insert. Escape dismisses the picker and keeps the typed query.
+The host supplies image and gallery pickers. See the [baseline disposition](command-parity.md).
 
 OSR-39 appends `org.klenwriter.kwdj/command/delete-backward` after the original15
 commands. Its closed payload is `{"kind":"delete_backward"}` on both SDK ABIs.

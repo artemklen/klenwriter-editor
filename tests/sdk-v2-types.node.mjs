@@ -20,6 +20,18 @@ import type { MountedHostRequests } from ${JSON.stringify(dom)};
 import { kwdjCommand, type KwdjVerseIndentIntentV2, type KwdjTableCaptionIntentV2, type KwdjTableInsertIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
 import { runKwdjLinkDialog, runKwdjMediaPicker } from ${JSON.stringify(kwdjDom)};
 const indent:KwdjVerseIndentIntentV2={kind:'increase_verse_indent'};
+declare const slash:import(${JSON.stringify(kwdj)}).KwdjAcceptSlashIntentV2;
+const verse:import(${JSON.stringify(kwdj)}).KwdjVerseInsertIntentV2={kind:'insert_block',target:{kind:'verse'}};
+kwdjCommand(verse);
+kwdjCommand(slash);
+// @ts-expect-error A new verse is distinct from the SDK1 poetry transform.
+const oldVerse:KwdjIntentDto=verse;
+// @ts-expect-error Slash tables use the empty template.
+kwdjCommand({...slash,target:{kind:'table',headers:['A','B']}});
+// @ts-expect-error Other literary kinds are read-only.
+kwdjCommand({...slash,target:{kind:'literary_block',literary_kind:'letter'}});
+// @ts-expect-error No arbitrary children are accepted on a new verse.
+kwdjCommand({...verse,target:{kind:'verse',content:[]}});
 kwdjCommand(indent);
 kwdjCommand({kind:'decrease_verse_indent'});
 // @ts-expect-error The direction fixes the step size.

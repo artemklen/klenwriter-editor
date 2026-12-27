@@ -53,7 +53,7 @@ const ui = createEditorUi({
   editor, editorElement, slots, locale: 'ru',
   profile: () => createKwdjUiProfile(editor, {
     toolbar: ['strong', 'emphasis', 'strike', 'heading2', 'author-note'],
-    insertions: ['paragraph', 'heading2', 'blockquote', 'bullet-list'],
+    insertions: ['paragraph', 'heading2', 'blockquote', 'bullet-list', 'table', 'verse', 'author-note'],
     moves: ['up', 'down', 'nest', 'unnest'],
   }),
 });
@@ -239,13 +239,31 @@ Choice содержит уникальный `id`, paired `label:{ru,en}`,
 Профиль без поля сохраняет toolbar/insertions/moves42. Generic UI не
 импортирует KWDJ/CMS и не проверяет семантику в TypeScript.
 
-Optional KWDJ package экспортирует `kwdjSlashCandidates` (9 immutable IDs/targets)
-и `kwdjSlashTextBlockTypes` (native paragraph/heading). Они генерируются из Rust.
-Подписи и ключевые слова поставляет готовый профиль или хост.
-Factory строит `accept_slash` с точными
-`range/literal/target`, либо `insert_block` для `null`. Каждый payload проходит
-actual native query перед execute. Недоступная known choice остаётся видимой
-с причиной; future providers не появляются автоматически.
+В SDK2 стандартный `createKwdjUiProfile` берёт 14 пунктов из
+`kwdjSlashCandidatesV2`. Хост с собственными подписями может взять тот же
+каталог или оставить `kwdjSlashCandidates` с исходными девятью пунктами.
+Оба списка и `kwdjSlashTextBlockTypes` (абзац и заголовок) генерируются из Rust.
+Короткие ID ниже можно передать в `insertions`. Полный ID пункта в меню
+начинается с `org.klenwriter.kwdj/slash/`.
+
+| ID | Подпись RU / EN | Куда встаёт каретка |
+| --- | --- | --- |
+| `table` | Таблица / Table | Первая ячейка данных в таблице 2×2 с пустыми заголовками |
+| `verse` | Стих / Verse | Первая пустая строка нового стиха в документе `poetry` |
+| `author-note` | Примечание автора / Author note | Абзац в `literary_block` вида `author_note` |
+| `warning` | Предупреждение / Warning | Абзац в предупреждении вида `general` |
+| `content-warning` | О содержании / Content warning | Абзац в предупреждении вида `content` |
+
+Поиск учитывает подпись, ключевые слова и ID. Например, в английском
+интерфейсе `/callout` находит примечание автора, в русском подойдёт `/заметка`.
+Для команды `accept_slash` нужны точные `range`, `literal` и `target`.
+«Добавить блок» при `null` вызывает `insert_block`. Редактор проверяет
+доступность перед выполнением. В прозе у стиха будет причина отказа
+`kwdj.command_poetry_unavailable`. Отказ сохраняет введённый запрос.
+При успехе одна отмена возвращает запрос и выделение.
+
+Выбор изображения и галереи ведёт хост. Если при подтверждении хост
+вернёт `UiUnavailable`, меню покажет его сообщение и не отправит команду.
 
 Начальный trigger — одиночный ordinary `insertText` `/` в начале блока либо
 после ASCII space/tab. Slash/query уже входят в snapshots/recovery. Midword/URL,
@@ -260,10 +278,12 @@ No-results/disabled Enter не создаёт paragraph. Native modifiers/Find �
 перехватываются. Устаревший frame отказывает собственным Enter/Escape/Up/Down:
 клавиша не становится обычной вставкой paragraph и не получает новую authority.
 Committed query сохраняется; дальнейший RAF не возобновляет закрытый anchor.
-Shared Add открывает тот же catalog без выдуманного range,
-сохраняя pre-focus request42. Accept сохраняет native topology
-prefix + target + copied-header trailing block. Один Undo возвращает точный
-pre-accept literal, а не всю последовательность ordinary typing.
+«Добавить блок» открывает тот же каталог с позицией, захваченной перед
+сменой фокуса. У исходных девяти пунктов после вставки остаётся блок
+с копией атрибутов исходного блока. Для пяти новых пунктов сохраняются
+непустые части текста по обе стороны. Если запрос занимал весь абзац
+или заголовок, на его месте остаётся только выбранный блок.
+Один Undo возвращает точный текст запроса и прежнее выделение.
 
 `editor.read({kind:'text_window',stamp,before_utf16,after_utf16})` — ABI2 pure read.
 До256 UTF-16 output,32768 cumulative decoded scalars,1024 node visits,

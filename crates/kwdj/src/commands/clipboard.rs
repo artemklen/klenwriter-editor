@@ -311,8 +311,23 @@ pub struct SdkIntent<I> {
     pub(super) command: SdkCommand<I>,
 }
 
+/// Additional SDK2 choices. The original BlockTarget is shared with transforms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SdkSlashTarget {
+    Table,
+    Verse,
+    AuthorNote,
+    Warning(crate::model::WarningKind),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SdkCommand<I> {
+    InsertVerse,
+    AcceptSlash {
+        target: SdkSlashTarget,
+        range: Selection<I>,
+        literal: String,
+    },
     VerseIndent(super::VerseIndent),
     Native(KwdjIntent<I>, Vec<TableCaption>),
     InsertLabeledContainer(super::LabeledContainerKind, crate::typing::Locale),
@@ -327,6 +342,24 @@ pub(super) enum SdkCommand<I> {
 }
 
 impl<I> SdkIntent<I> {
+    /// Insert one empty line in a new verse, without transforming existing text.
+    pub fn insert_verse() -> Self {
+        Self {
+            command: SdkCommand::InsertVerse,
+        }
+    }
+
+    /// Resolve and consume this exact query in the insertion transaction.
+    pub fn accept_slash(target: SdkSlashTarget, range: Selection<I>, literal: String) -> Self {
+        Self {
+            command: SdkCommand::AcceptSlash {
+                target,
+                range,
+                literal,
+            },
+        }
+    }
+
     /// Increase the indent of the selected verse lines by one step, up to eight.
     pub fn increase_verse_indent() -> Self {
         Self {

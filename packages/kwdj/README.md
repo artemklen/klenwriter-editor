@@ -43,12 +43,16 @@ const ui = createEditorUi({
   editor, editorElement, slots, locale: 'en',
   profile: () => createKwdjUiProfile(editor, {
     toolbar: ['strong', 'emphasis', 'heading2', 'heading3', 'author-note'],
-    insertions: ['paragraph', 'heading2', 'bullet-list'],
+    insertions: ['paragraph', 'heading2', 'bullet-list', 'table', 'verse', 'author-note'],
   }),
 });
 ```
 
-The insertion list applies to both Add and slash. Set `slash: false` to use
+The insertion list applies to both Add and slash. The full SDK2 catalog
+(`kwdjSlashCandidatesV2`) adds `table`, `verse`, `author-note`, `warning`
+and `content-warning` to the original nine choices in `kwdjSlashCandidates`.
+Verse requires a poetry document. Image and gallery selection belongs to the host.
+Set `slash: false` to use
 plain Add, or `insertions: []` to disable both. Pointer drag requires `drag: true`
 and all four keyboard move directions. Dragging a list item's paragraph moves the whole item.
 For a custom profile, import `kwdjMoves` and set `moves: ctx => kwdjMoves(editor, ctx)`.

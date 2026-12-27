@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use crate::{
     KwdjAdapter,
-    convert::{diagnostic, profile_error},
+    convert::{diagnostic, profile_error, selection_in},
     wire_v2::{
-        KwdjClipboardIntentV2, KwdjDeleteSelectionScopeV2, KwdjForwardDeleteIntentV2,
-        KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2, KwdjLocalizedContainerIntentV2,
-        KwdjMediaAlignV2, KwdjMediaIntentV2, KwdjMediaPlacementV2, KwdjScopedSelectionIntentV2,
-        KwdjTableCaptionIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2,
-        KwdjTableColumnIntentV2, KwdjTableInsertIntentV2, KwdjTableRowIntentV2, KwdjUiLocaleV2,
-        KwdjVerseIndentIntentV2, KwdjWarningIntentV2, LabeledContainerBlockTargetV2,
-        LabeledContainerKindV2, LiteraryBlockTargetV2, LocalizedContainerTargetV2,
-        TableBlockTargetV2, TableCellAlignV2, WarningBlockTargetV2, WarningKindV2,
+        KwdjAcceptSlashIntentV2, KwdjClipboardIntentV2, KwdjDeleteSelectionScopeV2,
+        KwdjForwardDeleteIntentV2, KwdjLabeledContainerIntentV2, KwdjLiteraryIntentV2,
+        KwdjLocalizedContainerIntentV2, KwdjMediaAlignV2, KwdjMediaIntentV2, KwdjMediaPlacementV2,
+        KwdjScopedSelectionIntentV2, KwdjSlashTargetV2, KwdjTableCaptionIntentV2,
+        KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2,
+        KwdjTableInsertIntentV2, KwdjTableRowIntentV2, KwdjUiLocaleV2, KwdjVerseIndentIntentV2,
+        KwdjVerseInsertIntentV2, KwdjWarningIntentV2, LabeledContainerBlockTargetV2,
+        LabeledContainerKindV2, LiteraryAuthoringKindV2, LiteraryBlockTargetV2,
+        LocalizedContainerTargetV2, TableBlockTargetV2, TableCellAlignV2, WarningBlockTargetV2,
+        WarningKindV2,
     },
 };
 use editor_bridge::{BridgeAdapter, ClipboardContextData, SelectionFragmentData};
@@ -173,8 +175,38 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
             };
             return Ok(clipboard::SdkIntent::insert_labeled_container(kind, locale));
         }
-        // SDK2 owns creation only. The legacy table transform and slash targets
-        // still go through their original decoder and capability checks.
+        // Match additions before the legacy decoder, which also recognizes
+        // the table wire shape but refuses it for slash.
+        if command.id == KWDJ_COMMANDS[13].id
+            && let Ok(KwdjAcceptSlashIntentV2::AcceptSlash {
+                target,
+                range,
+                literal,
+            }) = editor_bridge::decode(&command.payload_json)
+        {
+            use clipboard::SdkSlashTarget;
+            let target = match target {
+                KwdjSlashTargetV2::Table {} => SdkSlashTarget::Table,
+                KwdjSlashTargetV2::Verse {} => SdkSlashTarget::Verse,
+                KwdjSlashTargetV2::LiteraryBlock {
+                    literary_kind: LiteraryAuthoringKindV2::AuthorNote,
+                } => SdkSlashTarget::AuthorNote,
+                KwdjSlashTargetV2::Warning { warning_kind } => {
+                    SdkSlashTarget::Warning(warning_kind.into())
+                }
+            };
+            return Ok(clipboard::SdkIntent::accept_slash(
+                target,
+                selection_in(&range, key)?,
+                literal,
+            ));
+        }
+        if command.id == KWDJ_COMMANDS[9].id
+            && let Ok(KwdjVerseInsertIntentV2::InsertBlock { .. }) =
+                editor_bridge::decode(&command.payload_json)
+        {
+            return Ok(clipboard::SdkIntent::insert_verse());
+        }
         if command.id == KWDJ_COMMANDS[9].id
             && let Ok(KwdjTableInsertIntentV2::InsertBlock {
                 target: TableBlockTargetV2::Table { headers, caption },
@@ -447,7 +479,8 @@ impl ClipboardAdapterV2 {
                 editor_bridge::decode(&command.payload_json)?;
             Ok(KwdjIntent::DeleteForward)
         } else {
-            match self.0.decode_command(key, command) {
+            // decode_command already checked the insertion envelope for both catalogs.
+            match super::decode_legacy_intent(key, command) {
                 Err(legacy) if command.id == KWDJ_COMMANDS[16].id => {
                     let KwdjScopedSelectionIntentV2::DeleteSelection { scope } =
                         editor_bridge::decode(&command.payload_json).map_err(|_| legacy)?;

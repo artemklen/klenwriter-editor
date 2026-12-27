@@ -3,13 +3,19 @@ import type { MountedEditor } from '@klenwriter/editor-dom';
 /** Profile-specific command construction; all semantic checks remain in Rust. */
 export { artifactStage } from '@klenwriter/editor-sdk';
 import { createCommand } from '@klenwriter/editor-sdk';
-import type { CommandDto, DeepReadonly, KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLocalizedContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2, RawInputRestoreV2 } from '@klenwriter/editor-sdk';
+import type { CommandDto, DeepReadonly, KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLocalizedContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjVerseInsertIntentV2, KwdjAcceptSlashIntentV2, KwdjWarningIntentV2, RawInputRestoreV2 } from '@klenwriter/editor-sdk';
 
-export type { KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLocalizedContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjWarningIntentV2, TableCellAlignV2, BlockTargetDto, ListKindDto, MarkDto } from '@klenwriter/editor-sdk';
+export type { KwdjForwardDeleteIntentV2, KwdjIntentDto, KwdjLabeledContainerIntentV2, KwdjLocalizedContainerIntentV2, KwdjLiteraryIntentV2, KwdjMediaIntentV2, KwdjScopedSelectionIntentV2, KwdjTableCaptionIntentV2, KwdjTableInsertIntentV2, KwdjTableCellAlignIntentV2, KwdjTableCellIntentV2, KwdjTableColumnIntentV2, KwdjTableRowIntentV2, KwdjVerseIndentIntentV2, KwdjVerseInsertIntentV2, KwdjAcceptSlashIntentV2, KwdjWarningIntentV2, TableCellAlignV2, BlockTargetDto, ListKindDto, MarkDto } from '@klenwriter/editor-sdk';
 
-type KwdjCommandIntent = KwdjIntentDto | KwdjLiteraryIntentV2 | KwdjWarningIntentV2
+type KwdjWireIntent = KwdjIntentDto | KwdjLiteraryIntentV2 | KwdjWarningIntentV2
   | KwdjLabeledContainerIntentV2 | KwdjLocalizedContainerIntentV2 | KwdjMediaIntentV2 | KwdjForwardDeleteIntentV2 | KwdjScopedSelectionIntentV2
-  | KwdjVerseIndentIntentV2 | KwdjTableCaptionIntentV2 | KwdjTableInsertIntentV2 | KwdjTableRowIntentV2 | KwdjTableColumnIntentV2 | KwdjTableCellAlignIntentV2 | KwdjTableCellIntentV2;
+  | KwdjVerseIndentIntentV2 | KwdjVerseInsertIntentV2 | KwdjAcceptSlashIntentV2 | KwdjTableCaptionIntentV2 | KwdjTableInsertIntentV2 | KwdjTableRowIntentV2 | KwdjTableColumnIntentV2 | KwdjTableCellAlignIntentV2 | KwdjTableCellIntentV2;
+// A catalog iteration supplies a union of targets. Only the target varies
+// between the legacy and SDK2 forms of each of these two commands.
+type InsertionIntent<K extends 'insert_block' | 'accept_slash'> = Omit<Extract<KwdjWireIntent, {kind: K}>, 'target'>
+  & { target: Extract<KwdjWireIntent, {kind: K}>['target'] };
+type KwdjCommandIntent = Exclude<KwdjWireIntent, {kind:'insert_block' | 'accept_slash'}>
+  | InsertionIntent<'insert_block'> | InsertionIntent<'accept_slash'>;
 const commandNames: Record<KwdjCommandIntent['kind'], string> = {
   enter: 'enter', shift_enter: 'shift-enter', toggle_mark: 'toggle-mark',
   set_link: 'set-link', unset_link: 'unset-link', insert_text: 'insert-text',

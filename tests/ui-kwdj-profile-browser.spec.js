@@ -8,13 +8,20 @@ const snapshot = page => page.evaluate(() => window.host.snapshot());
 const history = (page, direction) => page.evaluate(direction => window.host.history(direction), direction);
 const errors = new WeakMap();
 
-async function mount(page, content, path, options, select = false) {
+async function mount(
+  page,
+  content,
+  path,
+  options,
+  select = false,
+  { mode = 'prose', hostPolicy = false, modern = false } = {},
+) {
   errors.set(page, []);
   page.on('pageerror', e => errors.get(page).push(e.message));
   await page.goto('/ui');
   await page.waitForFunction(() => !!window.ui42);
   await page.evaluate(
-    async ({ content, path, options, select }) => {
+    async ({ content, path, options, select, mode, hostPolicy, registry }) => {
       const [wasm, dom, kwdj, ui, render, packet] = await Promise.all([
         import('@klenwriter/editor-wasm'),
         import('@klenwriter/editor-dom'),
@@ -31,20 +38,21 @@ async function mount(page, content, path, options, select = false) {
       element.setAttribute('aria-label', 'Document');
       section.append(toolbar, element, gutter, entry);
       document.querySelector('#ui-mounts').append(section);
-      const source = { schema: 'klenwriter.document', schema_version: 1, profile: 'prose', content };
+      const source = { schema: 'klenwriter.document', schema_version: 1, profile: mode, content };
+      const renderers = registry ? render.createKwdjRenderers({ profileVersion: '1.1.0' }) : render.kwdjBasicRenderers;
       const editor = dom.mountEditor({
         element,
-        renderers: render.kwdjBasicRenderers,
+        renderers,
         editor: {
           loader: async () => sdk,
           input: new TextEncoder().encode(JSON.stringify(source)),
           options: {
             abi: 'editor-sdk/2',
             build_id: sdk.manifest.build_id,
-            profile: packet.kwdjProfile,
+            profile: registry ? renderers.definition.binding.profile : packet.kwdjProfile,
             admission: 'validate',
             access: 'editable',
-            registry_json: packet.kwdjRegistryJson,
+            registry_json: registry ?? packet.kwdjRegistryJson,
             profile_options_json: JSON.stringify({ identities: { media: [], references: [] }, limits: null }),
           },
         },
@@ -67,17 +75,30 @@ async function mount(page, content, path, options, select = false) {
         selection: { anchor: select ? { ...focus, offset: 0 } : focus, focus },
       });
       const events = [];
+      const policy = { refused: false };
       const controls = ui.createEditorUi({
         editor,
         editorElement: element,
         slots: { toolbar, gutter, entry },
         locale: 'en',
-        profile: () => kwdj.createKwdjUiProfile(editor, options),
+        profile: () => {
+          const profile = kwdj.createKwdjUiProfile(editor, options);
+          if (!hostPolicy) return profile;
+          const choices = profile.slash.choices.map(choice => ({
+            ...choice,
+            command: (...args) =>
+              policy.refused
+                ? { status: 'unavailable', code: 'host.refused', message: { ru: 'Запрещено', en: 'Denied by host' } }
+                : choice.command(...args),
+          }));
+          return { ...profile, slash: { ...profile.slash, choices } };
+        },
         onResult: r => events.push([r.status, r.action]),
       });
       const status = await controls.ready;
       if (status?.status !== 'ready') throw Error('profile ' + JSON.stringify(status ?? controls));
       window.host = {
+        policy,
         events,
         controls,
         editor,
@@ -122,7 +143,15 @@ async function mount(page, content, path, options, select = false) {
       };
       await window.host.focus();
     },
-    { content, path, options, select },
+    {
+      content,
+      path,
+      options,
+      select,
+      mode,
+      hostPolicy,
+      registry: modern ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : null,
+    },
   );
   return snapshot(page);
 }
@@ -314,6 +343,201 @@ test('OSR-357 a reduced profile limits both Add and slash, Move and toolbar', as
   await expect(page.getByRole('option')).toHaveText(['Heading 2']);
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await snapshot(page)).content).toEqual(inserted);
+});
+
+const settled = page =>
+  expect.poll(() => page.evaluate(() => window.host.controls.resources().animationFrames)).toBe(0);
+const emptyParagraph = { type: 'paragraph', content: [] };
+const row = type => ({
+  type: 'table_row',
+  content: Array.from({ length: 2 }, () => ({ type, content: [{ type: 'paragraph', content: [] }] })),
+});
+for (const [id, en, ru, term, block] of [
+  ['table', 'Table', 'Таблица', 'cells', { type: 'table', content: [row('table_header'), row('table_cell')] }],
+  ['verse', 'Verse', 'Стих', 'poetry', { type: 'verse', content: [{ type: 'verse_line', content: [] }] }],
+  [
+    'author-note',
+    'Author note',
+    'Примечание автора',
+    'callout',
+    { type: 'literary_block', attrs: { kind: 'author_note' }, content: [emptyParagraph] },
+  ],
+  [
+    'warning',
+    'Warning',
+    'Предупреждение',
+    'alert',
+    { type: 'warning', attrs: { kind: 'general' }, content: [emptyParagraph] },
+  ],
+  [
+    'content-warning',
+    'Content warning',
+    'О содержании',
+    'sensitive',
+    { type: 'warning', attrs: { kind: 'content' }, content: [emptyParagraph] },
+  ],
+]) {
+  for (const modern of [false, true])
+    test(
+      'OSR-356 Add and slash insert ' +
+        id +
+        ' in KWDJ ' +
+        (modern ? '1.1' : '1.0') +
+        ' with one Undo and a usable caret',
+      async ({ page }) => {
+        const mode = id === 'verse' ? 'poetry' : 'prose';
+        const before = await mount(page, [p('Oak ')], [0, 0], { toolbar: [] }, false, { mode, modern });
+        await action(page, 'add').click();
+        await expect(page.getByRole('option')).toHaveCount(14);
+        await page.evaluate(() => window.host.controls.setLocale('ru'));
+        const option = page.getByRole('option', { name: ru, exact: true });
+        await expect(option).toHaveAttribute('aria-disabled', 'false');
+        await option.click();
+        const inserted = [p('Oak '), block];
+        await expect.poll(async () => (await snapshot(page)).content).toEqual(inserted);
+        await history(page, 'undo');
+        expect((await snapshot(page)).content).toEqual(before.content);
+        await page.evaluate(() => window.host.controls.setLocale('en'));
+        await page.evaluate(() => window.host.focus());
+        await page.keyboard.type('/' + term);
+        await settled(page);
+        await expect(page.getByRole('option')).toHaveText([en]);
+        const query = await snapshot(page);
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await snapshot(page)).content).toEqual(inserted);
+        await history(page, 'undo');
+        const restored = await snapshot(page);
+        expect(restored.content).toEqual(query.content);
+        expect(restored.selection).toEqual(query.selection);
+        await history(page, 'redo');
+        await page.evaluate(() => window.host.focus());
+        await page.keyboard.type('Q');
+        const typed = structuredClone(inserted);
+        const body = id === 'table' ? typed[1].content[1].content[0].content[0] : typed[1].content[0];
+        body.content = p('Q').content;
+        await expect.poll(async () => (await snapshot(page)).content).toEqual(typed);
+      },
+    );
+}
+
+for (const picker of ['Add', 'slash']) {
+  test('OSR-356 ' + picker + ' keeps the keyboard choice visible when the viewport shrinks', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1350 });
+    await mount(page, [p('Oak ')], [0, 0], { toolbar: [] });
+    if (picker === 'Add') await action(page, 'add').click();
+    else await page.keyboard.press('/');
+    const last = page.getByRole('option').last();
+    await expect(last).toHaveText('Content warning');
+    await page.keyboard.press('ArrowUp');
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const before = await snapshot(page);
+    await page.setViewportSize({ width: 900, height: 410 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 1800 });
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+    expect(await snapshot(page)).toEqual(before);
+  });
+  test('OSR-356 ' + picker + ' keeps the last row reachable on a short screen', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 410 });
+    await mount(page, [p('Oak ')], [0, 0], { toolbar: [] });
+    if (picker === 'Add') await action(page, 'add').click();
+    else await page.keyboard.press('/');
+    const popup = page.locator('.kw-ui-slash:visible');
+    await expect(popup.getByRole('option')).toHaveCount(14);
+    const last = popup.getByRole('option').last();
+    const visible = () =>
+      last.evaluate(row => {
+        const option = row.getBoundingClientRect();
+        const list = row.closest('.kw-ui-slash').getBoundingClientRect();
+        return option.top >= list.top && option.bottom <= list.bottom;
+      });
+    expect(await visible()).toBe(false);
+    // Some engines target the scrolling container for a scrollbar press.
+    await popup.dispatchEvent('pointerdown', { pointerId: 18, button: 0, bubbles: true });
+    await popup.dispatchEvent('pointerup', { pointerId: 18, button: 0, bubbles: true });
+    await expect(popup).toBeVisible({ timeout: 1000 });
+    const scrollEvents = await popup.evaluate(async menu => {
+      let count = 0;
+      const scrolled = () => count++;
+      menu.addEventListener('scroll', scrolled);
+      menu.scrollTop = menu.scrollHeight;
+      for (let i = 0; i < 6; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      menu.removeEventListener('scroll', scrolled);
+      return count;
+    });
+    expect(scrollEvents).toBe(1);
+    expect(await visible()).toBe(true);
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 1200 });
+    await page.keyboard.press('ArrowDown');
+    expect(await visible()).toBe(false);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    expect(await visible()).toBe(true);
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await last.click();
+    await expect
+      .poll(async () => (await snapshot(page)).content)
+      .toEqual([p('Oak '), { type: 'warning', attrs: { kind: 'content' }, content: [emptyParagraph] }]);
+  });
+}
+
+test('OSR-356 verse is unavailable in prose without consuming the literal', async ({ page }) => {
+  await mount(page, [p('Oak ')], [0, 0], { toolbar: [] });
+  await page.keyboard.type('/verse');
+  await settled(page);
+  const option = page.getByRole('option');
+  await expect(option).toHaveAttribute('aria-disabled', 'true');
+  await expect(option).toContainText('kwdj.command_poetry_unavailable');
+  const before = await snapshot(page);
+  await page.keyboard.press('Enter');
+  expect(await snapshot(page)).toEqual(before);
+  expect(await page.evaluate(() => window.host.events)).toEqual([]);
+});
+
+test('OSR-356 a nested table refuses without a partial cut in a cell', async ({ page }) => {
+  const table = { type: 'table', content: [row('table_header'), row('table_cell')] };
+  table.content[1].content[0].content = [p('Cell ')];
+  await mount(page, [table], [0, 1, 0, 0, 0], { toolbar: [] }, false, { modern: true });
+  await page.keyboard.type('/cells');
+  await settled(page);
+  const option = page.getByRole('option');
+  await expect(option).toHaveAttribute('aria-disabled', 'true');
+  await expect(option).toContainText('kwdj.nested_table');
+  const before = await snapshot(page);
+  await page.keyboard.press('Enter');
+  expect(await snapshot(page)).toEqual(before);
+  expect(await page.evaluate(() => window.host.events)).toEqual([]);
+});
+
+test('OSR-356 plain Add permits the verse allowlist without slash handling', async ({ page }) => {
+  await mount(page, [p('Oak ')], [0, 0], { toolbar: [], insertions: ['verse'], slash: false }, false, {
+    mode: 'poetry',
+  });
+  await action(page, 'add').click();
+  await expect(page.getByRole('option')).toHaveText(['Verse']);
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(async () => (await snapshot(page)).content)
+    .toEqual([p('Oak '), { type: 'verse', content: [{ type: 'verse_line', content: [] }] }]);
+});
+
+test('OSR-356 host refusal at activation preserves the query without a submitted event', async ({ page }) => {
+  await mount(page, [p('Oak ')], [0, 0], { toolbar: [] }, false, { hostPolicy: true });
+  await page.keyboard.type('/table');
+  await settled(page);
+  await expect(page.getByRole('option')).toHaveAttribute('aria-disabled', 'false');
+  const before = await snapshot(page);
+  await page.evaluate(() => {
+    window.host.policy.refused = true;
+  });
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('Denied by host');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  expect(await page.evaluate(() => window.host.controls.resources().hostRequests)).toBe(0);
+  expect(await snapshot(page)).toEqual(before);
+  expect(await page.evaluate(() => window.host.events)).toEqual([]);
 });
 
 for (const kind of ['bullet', 'ordered', 'task']) {

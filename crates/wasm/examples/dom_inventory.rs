@@ -125,6 +125,10 @@ fn main() {
     let insertions: Vec<_> = editor_kwdj::commands::KWDJ_SLASH_CANDIDATES.iter().map(|candidate| {
         serde_json::json!({"id": candidate.id, "target": editor_kwdj_sdk::target_out(&candidate.target)})
     }).collect();
+    let additions: Vec<_> = editor_kwdj_sdk::wire_v2::KWDJ_SLASH_ADDITIONS_V2
+        .iter()
+        .map(|(id, target)| serde_json::json!({"id": id, "target": target}))
+        .collect();
     let text_types: Vec<_> = editor_kwdj::commands::KWDJ_SLASH_TEXT_BLOCK_TYPES
         .iter()
         .map(|id| {
@@ -149,7 +153,7 @@ fn main() {
     );
     serde_json::to_writer_pretty(
         std::io::stdout(),
-        &serde_json::json!({"format": "klenwriter-editor-dom-inventory/1", "kwdj": kwdj, "kwdjRegistry": kwdj_descriptor, "kwdjTyping": kwdj_typing, "kwdjTypingRegistry": typing_descriptor, "kwdj11": kwdj11, "kwdjTyping11": kwdj_typing11, "kwdj11Registry": kwdj11_descriptor, "kwdjTyping11Registry": typing11_descriptor, "notesD0": notes, "kwdjInsertions": {"candidates": insertions, "textBlockTypes": text_types}}),
+        &serde_json::json!({"format": "klenwriter-editor-dom-inventory/1", "kwdj": kwdj, "kwdjRegistry": kwdj_descriptor, "kwdjTyping": kwdj_typing, "kwdjTypingRegistry": typing_descriptor, "kwdj11": kwdj11, "kwdjTyping11": kwdj_typing11, "kwdj11Registry": kwdj11_descriptor, "kwdjTyping11Registry": typing11_descriptor, "notesD0": notes, "kwdjInsertions": {"candidates": insertions, "additions": additions, "textBlockTypes": text_types}}),
     )
     .unwrap();
     println!();

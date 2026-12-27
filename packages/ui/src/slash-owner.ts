@@ -141,7 +141,7 @@ export class SlashOwner {
       const option=this.#list.activeOption??this.#list.element;option.tabIndex=0;option.focus({preventScroll:true});
     }
   }
-  #draw(frame:Frame):void {
+  #draw(frame:Frame,navigation=false):void {
     const o=this.#options;if(!o||this.#frame!==frame||frame.claimed||this.#building)return;
     this.#building=true;
     try{
@@ -159,8 +159,14 @@ export class SlashOwner {
       if(this.#lastActive)this.#lastActive.tabIndex=-1;
       this.#list.update(rows,frame.active,label('picker',this.#locale),label('empty',this.#locale),this.#locale);
       this.#list.container.hidden=false;o.add.setAttribute('aria-expanded','true');o.add.setAttribute('aria-controls',this.#list.element.id);
+      // A scroll inside the picker also schedules a refresh. Don't scroll back
+      // to the keyboard selection while the user is browsing other choices.
+      const reveal=navigation||this.#lastActive!==this.#list.activeOption;
       this.#lastActive=this.#list.activeOption;
-      if(frame.kind==='add'){if(this.#lastActive)this.#lastActive.tabIndex=0;this.#list.scrollActive();return;}
+      if(frame.kind==='add'){
+        if(this.#lastActive)this.#lastActive.tabIndex=0;
+        this.#position(frame);this.#list.scrollActive(reveal);return;
+      }
       if(!this.#presentation){
         const result=o.editor.popupPresentation.open({element:o.element,listbox:this.#list.element,activeOption:this.#list.activeOption});
         if(result.status!=='opened'){o.failure(result);this.retire();return;}
@@ -169,30 +175,49 @@ export class SlashOwner {
         const result=this.#presentation.update({activeOption:this.#list.activeOption});
         if(result.status!=='updated'){o.failure(result);this.retire();return;}
       }
-      this.#position(frame);this.#list.scrollActive();
+      this.#position(frame);this.#list.scrollActive(reveal);
     }catch{if(!this.#destroyed){o.failure(refused('ui.callback_failed'));this.retire();}}
     finally{this.#building=false;}
+  }
+  #resetPosition():void {
+    const list=this.#list.container;
+    list.classList.remove('kw-ui-floating');
+    for(const key of ['left','top','max-height'])list.style.removeProperty(key);
   }
   #position(frame:Frame):void {
     if(this.#gesture)return;
     const list=this.#list.container,o=this.#options!;
-    list.classList.remove('kw-ui-floating');list.style.removeProperty('left');list.style.removeProperty('top');
+    // Keep the previous scrollport until new dimensions are known. Toggling
+    // max-height during a scroll would clamp scrollTop and schedule another frame.
     const geometry=o.editor.geometry.read({kind:'selection',stamp:frame.context.state.stamp});
-    if(geometry.status!=='measured'||!geometry.visible)return;
-    const point=geometry.focus??geometry.rects.at(-1);if(!point)return;
+    const add=frame.kind==='add';
+    if(geometry.status!=='measured'||(!add&&!geometry.visible))return this.#resetPosition();
+    const point=add?o.add.getBoundingClientRect():geometry.focus??geometry.rects.at(-1);
+    if(!point)return this.#resetPosition();
+    const v=geometry.viewport,below=v.y+v.height-point.y-point.height-16,above=point.y-v.y-16;
+    if(add){
+      // The Add button can sit at the bottom of a short viewport. Leave it
+      // reachable and put the scrolling list on the side with usable space.
+      // After a resize the trigger itself can be outside the viewport.
+      // Keep the focused list inside without scrolling the page to the trigger.
+      const room=Math.min(v.height-16,Math.max(below,above));
+      if(!Number.isFinite(room)||room<48)return this.#resetPosition();
+      list.style.maxHeight=`${Math.floor(room)}px`;
+    }
     // Floating CSS changes the available height and width. Place the final box,
     // rather than validating a differently sized absolute-positioned popup.
     list.classList.add('kw-ui-floating');
-    const box=list.getBoundingClientRect(),v=geometry.viewport;
+    const box=list.getBoundingClientRect();
     const maxX=v.x+v.width-box.width-8,maxY=v.y+v.height-box.height-8;
     if(![point.x,point.y,point.height,box.width,box.height,maxX,maxY].every(Number.isFinite)
-      ||box.width<=0||box.height<=0||maxX<v.x+8||maxY<v.y+8){list.classList.remove('kw-ui-floating');return;}
+      ||box.width<=0||box.height<=0||maxX<v.x+8||maxY<v.y+8){this.#resetPosition();return;}
+    const y=add&&box.height>below&&above>below?point.y-box.height-8:point.y+point.height+8;
     list.style.left=`${Math.round(Math.max(v.x+8,Math.min(point.x,maxX))*2)/2}px`;
-    list.style.top=`${Math.round(Math.max(v.y+8,Math.min(point.y+point.height+8,maxY))*2)/2}px`;
+    list.style.top=`${Math.round(Math.max(v.y+8,Math.min(y,maxY))*2)/2}px`;
     const placed=list.getBoundingClientRect();
     if(![placed.left,placed.top,placed.right,placed.bottom].every(Number.isFinite)
       ||placed.left<v.x+7.5||placed.right>v.x+v.width-7.5||placed.top<v.y+7.5||placed.bottom>v.y+v.height-7.5){
-      list.classList.remove('kw-ui-floating');list.style.removeProperty('left');list.style.removeProperty('top');
+      this.#resetPosition();
       return;
     }
     let ancestor=list.parentElement,visited=0;
@@ -202,7 +227,7 @@ export class SlashOwner {
       if(++visited>128||style.transform!=='none'||style.perspective!=='none'||style.clipPath!=='none'
         ||clipsX&&(placed.left<rect.left+ancestor.clientLeft-.5||placed.right>rect.left+ancestor.clientLeft+ancestor.clientWidth+.5)
         ||clipsY&&(placed.top<rect.top+ancestor.clientTop-.5||placed.bottom>rect.top+ancestor.clientTop+ancestor.clientHeight+.5)){
-        list.classList.remove('kw-ui-floating');list.style.removeProperty('left');list.style.removeProperty('top');return;
+        this.#resetPosition();return;
       }
       ancestor=ancestor.parentElement;
     }
@@ -238,7 +263,7 @@ export class SlashOwner {
       event.preventDefault();event.stopPropagation();
       const choices=frame.choices,at=choices.findIndex(choice=>choice.id===frame.active);
       if(choices.length){const index=event.key==='Home'?0:event.key==='End'?choices.length-1:(Math.max(0,at)+(event.key==='ArrowUp'?-1:1)+choices.length)%choices.length;
-        frame.active=choices[index]!.id;this.#draw(frame);if(frame.kind==='add')this.#list.activeOption?.focus({preventScroll:true});}
+        frame.active=choices[index]!.id;this.#draw(frame,true);if(frame.kind==='add')this.#list.activeOption?.focus({preventScroll:true});}
       return;
     }
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.#cancel(true);return;}
@@ -335,7 +360,7 @@ export class SlashOwner {
   closeAdd():boolean {if(this.#frame?.kind!=='add'||this.#frame.claimed)return false;this.#cancel(true);return true;}
   foreignGesture(target:EventTarget|null):void {
     const o=this.#options;if(!o||!this.#frame)return;
-    if(target===o.add||this.#list.optionFor(target))return;this.retire();
+    if(target===o.add||target===this.#list.container||this.#list.optionFor(target))return;this.retire();
   }
   #releaseGesture(gesture:Gesture|null=this.#gesture):void {
     if(this.#gesture===gesture)this.#gesture=null;
@@ -349,8 +374,7 @@ export class SlashOwner {
     if(gesture&&gesture.request!==frame?.request)o?.editor.hostRequests.release(gesture.request);
     if(frame?.request)o?.editor.hostRequests.release(frame.request);
     this.#presentation?.dispose();this.#presentation=null;
-    this.#list.container.hidden=true;this.#list.container.classList.remove('kw-ui-floating');
-    this.#list.container.style.removeProperty('left');this.#list.container.style.removeProperty('top');
+    this.#list.container.hidden=true;this.#resetPosition();
     if(o){o.add.setAttribute('aria-expanded','false');o.add.removeAttribute('aria-controls');}
     this.#lastActive=null;
   }

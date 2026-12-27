@@ -391,7 +391,7 @@ fn uses_linear_selection<I>(intent: &KwdjIntent<I>) -> bool {
 mod binding {
     use super::{
         KwdjIntent,
-        clipboard::{SdkCommand, SdkIntent},
+        clipboard::{SdkCommand, SdkIntent, SdkSlashTarget},
     };
     use crate::table_captions::TableCaption;
 
@@ -402,6 +402,7 @@ mod binding {
     }
 
     pub enum Parts<'a, I> {
+        InsertBlock(SdkSlashTarget, Option<(&'a super::Selection<I>, &'a str)>),
         VerseIndent(VerseIndent),
         Native(&'a KwdjIntent<I>, &'a [TableCaption]),
         InsertLabeledContainer(super::LabeledContainerKind, crate::typing::Locale),
@@ -429,6 +430,12 @@ mod binding {
         type Request<I> = SdkIntent<I>;
         fn parts<I>(request: &SdkIntent<I>) -> Parts<'_, I> {
             match &request.command {
+                SdkCommand::InsertVerse => Parts::InsertBlock(SdkSlashTarget::Verse, None),
+                SdkCommand::AcceptSlash {
+                    target,
+                    range,
+                    literal,
+                } => Parts::InsertBlock(*target, Some((range, literal))),
                 SdkCommand::Native(intent, captions) => Parts::Native(intent, captions),
                 SdkCommand::VerseIndent(direction) => Parts::VerseIndent(*direction),
                 SdkCommand::InsertLabeledContainer(kind, locale) => {
@@ -467,7 +474,10 @@ where
             Parts::Native(intent, _) => intent,
             Parts::VerseIndent(VerseIndent::Increase) => return INCREASE_VERSE_INDENT_COMMAND_ID,
             Parts::VerseIndent(VerseIndent::Decrease) => return DECREASE_VERSE_INDENT_COMMAND_ID,
-            Parts::InsertLabeledContainer(..) | Parts::InsertTable { .. } => {
+            Parts::InsertBlock(_, Some(_)) => return KWDJ_COMMANDS[13].id,
+            Parts::InsertBlock(_, None)
+            | Parts::InsertLabeledContainer(..)
+            | Parts::InsertTable { .. } => {
                 return KWDJ_COMMANDS[9].id;
             }
             Parts::SetTableCaption { .. } => return SET_TABLE_CAPTION_COMMAND_ID,
@@ -534,6 +544,15 @@ where
     ) -> Result<CommandPresentation, Self::Error> {
         let (intent, captions) = match Self::parts(intent) {
             Parts::Native(intent, captions) => (intent, captions),
+            Parts::InsertBlock(target, query) => {
+                if !self.clipboard_v2() || table_selection(view, state.selection.copied()).is_some()
+                {
+                    return Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into());
+                }
+                let query = query.map(|(range, literal)| (*range, literal));
+                return block::insert_sdk_block(*context, view, state, target, query, plan)
+                    .map_err(Into::into);
+            }
             Parts::VerseIndent(direction) => {
                 return block::shift_verse_indent(view, state, direction, plan).map_err(Into::into);
             }

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createKwdjUiProfile, kwdjMoves, kwdjSlashCandidates } from '@klenwriter/editor-kwdj';
+import { createKwdjUiProfile, kwdjMoves, kwdjSlashCandidates, kwdjSlashCandidatesV2 } from '@klenwriter/editor-kwdj';
 
 test('OSR-357 paired Add and slash metadata, current ranges and explicit opt-outs',()=>{
   const profile=createKwdjUiProfile({});
@@ -15,12 +15,21 @@ test('OSR-357 paired Add and slash metadata, current ranges and explicit opt-out
   const query={range:{anchor:point(3),focus:point(5)},literal:'/h'};
   const copy=JSON.parse(readFileSync('contracts/slash/v1/strings.json','utf8')).choices;
   assert.equal(profile.drag,undefined);
-  assert.deepEqual(profile.slash.choices.map(c=>c.id),kwdjSlashCandidates.map(c=>c.id));
+  assert.deepEqual(profile.slash.choices.map(c=>c.id),kwdjSlashCandidatesV2.map(c=>c.id));
+  assert.deepEqual(kwdjSlashCandidatesV2.slice(0,copy.length),kwdjSlashCandidates);
+  copy.push(
+    {id:'table',label:{ru:'Таблица',en:'Table'},keywords:{ru:['ячейки'],en:['cells']}},
+    {id:'verse',label:{ru:'Стих',en:'Verse'},keywords:{ru:['поэзия','строфа'],en:['poetry','stanza']}},
+    {id:'author-note',label:{ru:'Примечание автора',en:'Author note'},keywords:{ru:['заметка','выноска'],en:['callout','note']}},
+    {id:'warning',label:{ru:'Предупреждение',en:'Warning'},keywords:{ru:['внимание'],en:['alert']}},
+    {id:'content-warning',label:{ru:'О содержании',en:'Content warning'},keywords:{ru:['предупреждение'],en:['sensitive']}},
+  );
+  assert.deepEqual(profile.insertions.map(c=>c.id),copy.map(c=>c.id));
   for(const {id,label,keywords} of copy) {
     const add=profile.insertions.find(c=>c.id===id);
     const key='org.klenwriter.kwdj/slash/'+id;
     const slash=profile.slash.choices.find(c=>c.id===key);
-    const {target}=kwdjSlashCandidates.find(c=>c.id===key);
+    const {target}=kwdjSlashCandidatesV2.find(c=>c.id===key);
     assert.deepEqual(add.label,label);
     assert.deepEqual(slash.label,label);
     assert.deepEqual(slash.keywords,keywords);
@@ -127,6 +136,11 @@ const own:ActualUi.UiProfile = {...full,moves:ctx => kwdjMoves(editor,ctx)};
 createKwdjUiProfile(editor,{toolbar:['heding2']});
 // @ts-expect-error The slash catalog does not own media pickers.
 createKwdjUiProfile(editor,{insertions:['image']});
+// @ts-expect-error Galleries also require the host.
+createKwdjUiProfile(editor,{insertions:['gallery']});
+createKwdjUiProfile(editor,{insertions:['table','verse','author-note','warning','content-warning']});
+// @ts-expect-error Block creation is separate from transformation.
+createKwdjUiProfile(editor,{toolbar:['verse']});
 // @ts-expect-error Only the four Move directions are allowed.
 createKwdjUiProfile(editor,{moves:['indent']});
 editor.geometry.read({kind:'selection',stamp:editor.capture()!});
