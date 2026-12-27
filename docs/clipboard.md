@@ -138,6 +138,57 @@ headings remain supported. A complete prose scene break uses a bare `<hr>` and
 round-trips as a closed `scene_break` block. Semantics which cannot
 roundtrip through that serializer refuse rather than being flattened.
 
+## Copy text from a verse line
+
+The default KWDJ codec refuses to flatten poetry. For Copy within one
+`verse_line`, the host can explicitly offer plain text. For example, let
+the author enable a labelled setting before selecting text in the editor.
+
+```html
+<label>
+  <input type="checkbox" id="plain-verse">
+  Allow copying one verse line as plain text, dropping line structure,
+  indentation and formatting
+</label>
+```
+
+```ts
+import { kwdjClipboardCodec } from '@klenwriter/editor-kwdj/clipboard';
+
+const allow = document.querySelector<HTMLInputElement>('#plain-verse');
+const codec = kwdjClipboardCodec(
+  { allow_origin_relative: false, allowed_schemes: ['https'] },
+  { confirmVerseLineCopy: () => allow?.checked === true },
+);
+// Pass { codec } as the clipboard option when mounting the editor.
+```
+
+The callback receives a frozen description for each eligible Copy.
+`format` is `text/plain`, `omits` is `['verse_line', 'indent', 'marks']`
+and `hasMarks` describes the selected text. The description contains no
+manuscript text or identifiers. Only synchronous `true` permits the write.
+Returning a promise, throwing or changing the active selection during
+confirmation prevents the write. Keep focus in the editor.
+
+The mounted owner checks both native projections and the native verse
+context. Only an inline range of text in one verse line qualifies. For
+example, offsets 1 through 5 (exclusive) of `ЛесШумит` yield `есШу`.
+Literal spaces survive. The line's indent attribute adds no characters.
+Simple marks (strong, emphasis, strike, code, subscript and superscript)
+are discarded after confirmation. Links, references, atoms, hard breaks,
+multiple lines, whole blocks and stanza boundaries remain unsupported.
+An initial U+FEFF is refused because a plain clipboard may strip it.
+Ordinary paragraphs in a poetry document do not qualify.
+
+Rich `encode` still refuses this selection. The optional codec hook
+`confirmPlainCopy` can authorize only the original native text after a
+rich refusal. The owner calls `write({text})` if supplied, otherwise
+`writeText(text)` or the platform default. A host writer must support this
+plain-only payload and resolve only after the actual write. No HTML, private
+IDs or editor MIME type are supplied. Use `onResult` for the final receipt
+and report refusals or writer failures to the author. This setting never
+authorizes Cut. Copy and refused Cut leave the document and history intact.
+
 ## Ownership and platform completion
 
 Before insertion, the owner rechecks full native stamp, session context, private

@@ -22,7 +22,8 @@ function fixture(extra = {}) {
   const owner = attachClipboard({ element, view: { readSelection: () => current.selection },
     bindings: { deleteSelection: () => dto }, capture: () => current.stamp, context: () => context,
     readState: () => current, intent: () => intent,
-    read: request => ({ status: 'ok', value: { kind: 'selection_text', stamp: request.stamp, selection: current.selection,
+    codec: extra.codec,
+    read: request => extra.read?.(request, current) ?? ({ status: 'ok', value: { kind: 'selection_text', stamp: request.stamp, selection: current.selection,
       projection_id: 'org.klenwriter.kwdj/selection-text/1', text: extra.text ?? 'b\nc', empty: extra.empty ?? false, selected_atoms: extra.atoms ?? [] } }),
     query: request => extra.query?.(request) ?? ({ status: 'ok', value: { kind: 'availability', available: true, effect: 'changed', presentation: { active: 'none' }, diagnostic: null } }),
     submit: request => { requests.push(structuredClone(request)); return extra.submit?.(request) ?? { status: 'completed', response: mutation() }; },
@@ -38,6 +39,40 @@ function fixture(extra = {}) {
   };
 }
 const zero = { pending: 0, continuations: 0, retainedTextBytes: 0 };
+
+test('OSR-415 only a current, explicitly approved plain Copy can reach the writer', async () => {
+  for (const scenario of ['ok','cut','stale stamp','foreign selection','wrong context','retarget','throw','async']) {
+    const confirmations = [];
+    const codec = {
+      contextFormat:'context', fragmentFormat:'fragment',
+      encode: () => ({status:'refused'}),
+      confirmPlainCopy(input) {
+        confirmations.push(input.action);
+        if (scenario === 'retarget') f.newRevision();
+        if (scenario === 'throw') throw Error('callback failure');
+        if (scenario === 'async') return Promise.reject(Error('no asynchronous confirmation'));
+        return true;
+      },
+    };
+    const f = fixture({codec, text:'selected', write:async()=>{}, read({kind}, {stamp,selection}) {
+      if (kind === 'selection_fragment') return {status:'ok',value:{kind,stamp,selection,format_id:'fragment',fragment_json:'{}'}};
+      if (kind === 'clipboard_context') return {status:'ok',value:{
+        kind, stamp:scenario === 'stale stamp' ? {...stamp,revision:'99'} : stamp,
+        selection:scenario === 'foreign selection' ? null : selection,
+        format_id:scenario === 'wrong context' ? 'other' : 'context',context_json:'{}',
+      }};
+    }});
+    try {
+      const result = await f.owner[scenario === 'cut' ? 'cut' : 'copy']();
+      assert.deepEqual(confirmations, ['ok','retarget','throw','async'].includes(scenario) ? ['copy'] : []);
+      assert.equal(result.status, scenario === 'ok' ? 'copied' : 'refused');
+      if (['throw','async'].includes(scenario)) assert.equal(result.failure.diagnostic.code,'dom.presentation_unsupported');
+      assert.deepEqual(f.payloads, scenario === 'ok' ? ['selected'] : []);
+      assert.deepEqual(f.requests, []);
+      assert.equal(f.owner.resources().pending,0);
+    } finally { f.owner.destroy(); }
+  }
+});
 
 test('clipboard controlled CP01/03: confirmed writer then one isolated native ticket; notifications after cleanup', async () => {
   for (const action of ['copy', 'cut']) {

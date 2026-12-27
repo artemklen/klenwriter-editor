@@ -3,6 +3,7 @@
 import {clipboardDecodeLimits,isSafeClipboardUrl,needsSpaceEnvelope} from './clipboard-decode.js';
 import type {ClipboardProfileBinding,ClipboardUrlPolicy} from './clipboard-types.js';
 const FORMAT='org.klenwriter.kwdj/clipboard-fragment/1';
+const markTags:Readonly<Record<string,string>>={strong:'strong',emphasis:'em',strike:'s',code:'code',subscript:'sub',superscript:'sup'};
 const object=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const closed=(v:unknown,required:readonly string[],optional:readonly string[]=[]):v is Record<string,unknown>=>object(v)
   &&required.every(k=>Object.hasOwn(v,k))&&Object.keys(v).every(k=>required.includes(k)||optional.includes(k));
@@ -21,6 +22,33 @@ export function readClipboardFragment(json:unknown):unknown {
     else if(c==='"'){quoted=true;values++;}else if(c==='{'||c==='['){depth++;values++;}else if(c==='}'||c===']')depth--;else if(c===',')values++;
     if(depth>96||depth<0||values>131072)throw Error('clipboard.invalid_input');}
   return JSON.parse(json);
+}
+/** Check that dropping display-only marks leaves exactly the native text.
+ * An inline fragment has no line header, so its verse context is checked separately. */
+export function verseLineProjection(json: string, binding: ClipboardProfileBinding, text: string): {hasMarks:boolean} | null {
+  const value = readClipboardFragment(json);
+  if (!closed(value,['format_id','source_profile','mode','kind','content','open_start','open_end'])
+    || value.format_id !== FORMAT || !sameBinding(value.source_profile,binding)
+    || value.mode !== 'poetry' || value.kind !== 'inline' || value.open_start !== false || value.open_end !== false
+    || !Array.isArray(value.content) || !value.content.length || value.content.length > 8192
+    || !scalar(text,1048576) || !text || text.startsWith('\ufeff') || /[\r\n\u2028\u2029]/u.test(text)) return null;
+  let offset = 0, hasMarks = false;
+  for (const leaf of value.content) {
+    if (!closed(leaf,['type','text'],['marks']) || leaf.type !== 'text' || !scalar(leaf.text) || !leaf.text
+      || !text.startsWith(leaf.text,offset)) return null;
+    offset += leaf.text.length;
+    if (leaf.marks === undefined) continue;
+    if (!Array.isArray(leaf.marks) || leaf.marks.length > 6) return null;
+    const seen = new Set<string>();
+    for (const mark of leaf.marks) {
+      if (!closed(mark,['type']) || typeof mark.type !== 'string' || !Object.hasOwn(markTags,mark.type)
+        || seen.has(mark.type)) return null;
+      seen.add(mark.type);
+    }
+    if (seen.has('subscript') && seen.has('superscript') || seen.has('code') && seen.size > 1) return null;
+    hasMarks ||= seen.size > 0;
+  }
+  return offset === text.length ? {hasMarks} : null;
 }
 /** No DOM, CSS, fetch, internal-MIME payload, metadata or raw source HTML is emitted. */
 export function serializeClipboardHtml(json:string,binding:ClipboardProfileBinding,policy:ClipboardUrlPolicy):string|null {
@@ -67,7 +95,6 @@ export function encodeClipboardFragment(json:string,binding:ClipboardProfileBind
     type Parent='inline'|'blocks'|'list'|'table'|'row';
     const children=(v:unknown,parent:Parent,depth:number,nonempty=false):void=>{if(!Array.isArray(v)||v.length>8192||nonempty&&v.length===0)throw Error('clipboard.invalid_input');for(const n of v)node(n,parent,depth);};
     const wrap=(tag:string,body:()=>void):void=>{append('<'+tag+'>');body();append('</'+tag+'>');};
-    const markTags:Readonly<Record<string,string>>={strong:'strong',emphasis:'em',strike:'s',code:'code',subscript:'sub',superscript:'sup'};
     function marked(text:string,marks:unknown):void {
       if(marks===undefined){escaped(text);return;}if(!Array.isArray(marks)||marks.length>7)throw Error('clipboard.invalid_input');
       const seen=new Set<string>(),closes:string[]=[];

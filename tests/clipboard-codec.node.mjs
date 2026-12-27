@@ -234,6 +234,44 @@ test('mounted clipboard admits a captioned table only in its matching renderer p
   }
 });
 
+test('OSR-415 opt-in needs exact inline verse context and a matching text-only projection', () => {
+  const seen = [];
+  const options = {confirmVerseLineCopy: info => { seen.push(info); return true; }};
+  const c = kwdjClipboardCodec(policy,options);
+  options.confirmVerseLineCopy = () => false;
+  const verse = (extra={}) => ({formatId:c.contextFormat,json:JSON.stringify({
+    mode:'poetry',insertion_context:'verse',allowed_fragment_kinds:['inline','blocks'],...extra,
+  })});
+  const line = (extra={}) => ({formatId:c.fragmentFormat,json:JSON.stringify(fragment([
+    t('  Лес'),{...t('Шумит'),marks:[{type:'emphasis'}]},
+  ],{mode:'poetry',kind:'inline',...extra}))});
+  const input = {action:'copy',nativeContext:verse(),fragment:line(),text:'  ЛесШумит',sessionContext};
+  assert.equal(codec().confirmPlainCopy,undefined);
+  assert.deepEqual(c.encode(input),{status:'refused'});
+  assert.equal(c.confirmPlainCopy(input),true);
+  assert.deepEqual(seen,[{format:'text/plain',omits:['verse_line','indent','marks'],hasMarks:true}]);
+  assert.ok(Object.isFrozen(seen[0]) && Object.isFrozen(seen[0].omits));
+  for (const extra of [
+    {action:'cut'}, {text:'ЛесШумит'}, {sessionContext:{}}, {fragment:{...line(),formatId:'foreign'}},
+    {nativeContext:context()}, {nativeContext:verse({insertion_context:'prose_block'})},
+    {nativeContext:verse({allowed_fragment_kinds:['blocks']})}, {nativeContext:verse({extra:true})},
+    {nativeContext:{...verse(),formatId:'foreign'}}, {fragment:{...line(),json:'{'}},
+    ...[{open_start:true},{open_end:true},{kind:'blocks'},{mode:'prose'},{source_profile:{}},
+      {format_id:'foreign'},{privateId:42},{content:[{...t(input.text),id:'private'}]},
+      {content:[{...t(input.text),marks:[{type:'reference_link',attrs:{reference_entity_id:'private'}}]}]},
+      {content:[t(input.text),{type:'hard_break'}]},{content:[t(input.text),{type:'note_reference'}]},
+    ].map(value=>({fragment:line(value)})),
+    ...['','a\nb','a\rb','a\u2028b','a\u0000b','\ud800','\ufeffstart'].map(text=>({text,fragment:line({content:[t(text)]})})),
+  ]) assert.equal(c.confirmPlainCopy({...input,...extra}),false);
+  assert.equal(seen.length,1);
+  for (const confirmVerseLineCopy of [()=>false,()=>1,()=>{throw Error('denied');},async()=>true,async()=>{throw Error('late');}]) {
+    assert.equal(kwdjClipboardCodec(policy,{confirmVerseLineCopy}).confirmPlainCopy(input),false);
+  }
+  for (const invalid of [null,{confirmVerseLineCopy:true},{allowCut:true}]) {
+    assert.throws(()=>kwdjClipboardCodec(policy,invalid),TypeError);
+  }
+});
+
 test('OSR-345 mounted poetry paste admits only plain text and unindented lines from the decoder', () => {
   const request = value => ({kind:'command', command:{id:'org.klenwriter.kwdj/command/insert-fragment',
     payload_json:JSON.stringify({kind:'insert_fragment',fragment_json:JSON.stringify(value)})}});

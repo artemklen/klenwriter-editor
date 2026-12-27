@@ -20,6 +20,14 @@ export interface ClipboardUrlPolicy {
   readonly allowed_schemes: readonly ('http' | 'https')[];
   readonly allowed_origins?: readonly string[];
 }
+export interface KwdjClipboardOptions {
+  /** Per-copy synchronous consent. No document text, marks or identifiers are exposed. */
+  readonly confirmVerseLineCopy?: (info: Readonly<{
+    format: 'text/plain';
+    omits: readonly ['verse_line', 'indent', 'marks'];
+    hasMarks: boolean;
+  }>) => boolean;
+}
 export interface ClipboardDecodeInput {
   readonly source_profile: ClipboardProfileBinding;
   readonly mode: 'prose' | 'poetry';

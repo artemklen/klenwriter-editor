@@ -224,6 +224,11 @@ export interface ClipboardCodec {
   encode?(input: Readonly<{fragment: Readonly<{formatId: string; json: string}>; text: string;
     action?: 'copy' | 'cut'; sessionContext: DeepReadonly<SessionContextV2>}>):
     Readonly<{status: 'encoded'; html: string; copyText?: string}> | Readonly<{status: 'refused'}>;
+  /** After an explicit rich refusal, only synchronous true permits Copy of the
+   * unchanged native plain projection. Never used for Cut or as a write receipt. */
+  confirmPlainCopy?(input: Readonly<{action: 'copy'; text: string; sessionContext: DeepReadonly<SessionContextV2>;
+    fragment: Readonly<{formatId: string; json: string}>;
+    nativeContext: Readonly<{formatId: string; json: string}>}>): boolean;
 }
 export type ClipboardDecodeOutcome = Readonly<{status: 'candidate'; command: CommandDto; diagnostics: readonly string[]}>
   | Readonly<{status: 'refused'; diagnostics: readonly string[]}>;
@@ -242,7 +247,7 @@ export interface ClipboardPasteOutcome {
 export interface ClipboardConfiguration {
   /** Trusted host platform adapter; default is this document's navigator.clipboard.writeText. */
   readonly writeText?: (text: string) => Promise<void>;
-  /** Confirmed rich platform write, used when a codec supplies HTML. */
+  /** Preferred host writer. Accepts text alone or text plus HTML and resolves after the platform write. */
   readonly write?: (payload: ClipboardPayload) => Promise<void>;
   readonly codec?: ClipboardCodec;
   readonly onPasteResult?: (outcome: ClipboardPasteOutcome) => void;
