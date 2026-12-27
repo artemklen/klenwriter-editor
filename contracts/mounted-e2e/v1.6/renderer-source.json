@@ -127,13 +127,13 @@
     },
     {
       "path": "packages/kwdj/dist/clipboard-decode.js",
-      "bytes": 27885,
-      "sha256": "ff1de5c43fdfa50b0871bf2c811a0ef5f1e3a61b86576e2e6a00b91fa8d8ea4e"
+      "bytes": 29350,
+      "sha256": "5bbf0a9938ee8cb8394e0964157033429309cbe0565e2b7f7b78af01b6405429"
     },
     {
       "path": "packages/kwdj/dist/clipboard-html.js",
-      "bytes": 14433,
-      "sha256": "5fe1c5b1a379ce16f5a346f453cf0c4d92ff857aaf2663db92531531ae2704b9"
+      "bytes": 15709,
+      "sha256": "4e9132180b4cf88b9a20308863b88d84e729095581db1367aa06eb92dae6dbc0"
     },
     {
       "path": "packages/kwdj/dist/clipboard-parser.js",
@@ -1025,13 +1025,13 @@
     },
     {
       "path": "packages/kwdj/src/clipboard-decode.ts",
-      "bytes": 22579,
-      "sha256": "16927c5e9c3056d04b64650faf5691fe5e131d0da2a841af7eeaf5077d6ca2fd"
+      "bytes": 23989,
+      "sha256": "30587047e49a33578759584a3004099046bd9a27d2e4abddc5c0ae460dd6222d"
     },
     {
       "path": "packages/kwdj/src/clipboard-html.ts",
-      "bytes": 11257,
-      "sha256": "d18a63ebbf53c00fb2ee838274efc9ac417bb2b4c387aabf104de7aaac52af9c"
+      "bytes": 12353,
+      "sha256": "0840399fcd705ee94e82b5984e0ba3a3cc5eeca85e6b82058fff9d837f13e532"
     },
     {
       "path": "packages/kwdj/tsconfig.json",

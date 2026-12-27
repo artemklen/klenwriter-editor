@@ -78,6 +78,54 @@ test('CCOD09 open heading edges refuse instead of becoming closed blocks while a
     assert.deepEqual(encoded(codec(),fragment([heading],edges)),{status:'refused'});
   assert.deepEqual(encoded(codec(),fragment([heading])),{status:'encoded',html:'<h2>X</h2>'});
 });
+test('OSR-414 the writer protects browser-sensitive whitespace without exporting CSS', async () => {
+  const c = codec();
+  for (const [text,html] of [
+    [' ', '<pre><span> </span></pre>'],
+    ['\t', '<pre><span>\t</span></pre>'],
+    ['\t\u2009 ', '<pre><span>\t\u2009 </span></pre>'],
+    ['\ufeff', '&#65279;'],
+    ['\ufeffabc', '&#65279;abc'],
+    ['\u2009', '\u2009'],
+    ['\u00a0', '\u00a0'],
+  ]) {
+    const value = fragment([t(text)],{kind:'inline'});
+    assert.deepEqual(encoded(c,value),{status:'encoded',html});
+    const pasted = await c.decode({capture:capture(null,html),nativeContext:context(),sessionContext});
+    assert.equal(pasted.status,'candidate');
+    assert.deepEqual(JSON.parse(JSON.parse(pasted.command.payload_json).fragment_json),value);
+  }
+  const bold = {...t('\t'),marks:[{type:'strong'}]};
+  assert.deepEqual(encoded(c,fragment([bold],{kind:'inline'})),{status:'encoded',html:'<pre><span><strong>\t</strong></span></pre>'});
+  assert.deepEqual(encoded(c,fragment([p(bold)])),{status:'encoded',html:'<p><strong>\t</strong></p>'});
+});
+
+test('OSR-414 extra HTML for whitespace must fit the representation limit before writing', () => {
+  const c = codec();
+  for (const [prefix,extra] of [[' ', '<pre><span></span></pre>'.length], ['\ufeff','&#65279;'.length-1]]) {
+    const exact = prefix + (prefix === ' ' ? ' ' : 'a').repeat(524288-extra-1);
+    const encode = text => encoded(c,fragment([t(text)],{kind:'inline'}));
+    assert.equal(encode(exact).html.length,524288);
+    assert.deepEqual(encode(exact+exact.at(-1)),{status:'refused'});
+  }
+});
+
+test('OSR-414 a protected space selection counts marks and both wrapper nodes before cut', async () => {
+  const c = codec();
+  const spaces = Array.from({length:4096},(_,i) => ({...t(' '),marks:[{type:i%2 ? 'strong' : 'emphasis'}]}));
+  const cut = content => c.encode({
+    action:'cut',text:' '.repeat(content.length),sessionContext,
+    fragment:{formatId:c.fragmentFormat,json:JSON.stringify(fragment(content,{kind:'inline'}))},
+  });
+  const exact = spaces.slice(1);
+  const result = cut(exact);
+  assert.equal(result.status,'encoded');
+  const restored = await c.decode({capture:capture(null,result.html),nativeContext:context(),sessionContext});
+  assert.equal(restored.status,'candidate');
+  assert.deepEqual(JSON.parse(JSON.parse(restored.command.payload_json).fragment_json).content,exact);
+  assert.equal(cut(spaces).status,'refused');
+});
+
 test('OSR-408 rich copy drops only clipped edges around one paragraph', () => {
   const c = codec();
   const edges = {open_start:true,open_end:true};
