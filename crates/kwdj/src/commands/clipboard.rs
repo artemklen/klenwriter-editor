@@ -249,7 +249,16 @@ pub fn context<V: CandidateRead>(
     Ok(ClipboardContext {
         mode,
         insertion_context: InsertionContext::ProseBlock,
-        allowed_fragment_kinds: vec![FragmentKind::Inline, FragmentKind::Blocks],
+        // Offer inline-only paste in a single poetry paragraph. Matching
+        // endpoint types alone cannot rule out a verse between paragraphs.
+        allowed_fragment_kinds: if mode == Profile::Poetry
+            && left == right
+            && local(a.type_id) == "paragraph"
+        {
+            vec![FragmentKind::Inline]
+        } else {
+            vec![FragmentKind::Inline, FragmentKind::Blocks]
+        },
     })
 }
 

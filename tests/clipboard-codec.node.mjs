@@ -78,6 +78,29 @@ test('CCOD09 open heading edges refuse instead of becoming closed blocks while a
     assert.deepEqual(encoded(codec(),fragment([heading],edges)),{status:'refused'});
   assert.deepEqual(encoded(codec(),fragment([heading])),{status:'encoded',html:'<h2>X</h2>'});
 });
+test('OSR-416 one native poetry paragraph admits exactly one literal plain line', async () => {
+  const c = codec();
+  const decode = (plain,html = null,kinds = ['inline']) => c.decode({
+    capture:capture(plain,html),sessionContext,
+    nativeContext:{formatId:c.contextFormat,json:JSON.stringify({
+      mode:'poetry',insertion_context:'prose_block',allowed_fragment_kinds:kinds,
+    })},
+  });
+  for (const value of ['X','  <br>*[x]*\t😀\u2009',' ']) {
+    const result = await decode(value);
+    assert.equal(result.status,'candidate');
+    assert.deepEqual(result.diagnostics,[]);
+    assert.deepEqual(JSON.parse(JSON.parse(result.command.payload_json).fragment_json),
+      fragment([t(value)],{mode:'poetry',kind:'inline'}));
+  }
+  for (const args of [
+    ['X',null,['blocks']], ['X',null,['inline','blocks']], ['X',null,['blocks','inline']],
+    ['X','<b>X</b>'], [null,'<p>X</p>'], ['X',''], [''], ['x\0y'], ['\ud800'],
+    ['\n\nX'], ['X\r'], ['X\nY'], ['X\r\nY'], ['X\u2029Y'], ['X\u2028Y'], ['X\u0085Y'],
+    ['X'.repeat(524289)],
+  ]) assert.equal((await decode(...args)).status,'refused');
+});
+
 test('OSR-414 the writer protects browser-sensitive whitespace without exporting CSS', async () => {
   const c = codec();
   for (const [text,html] of [

@@ -2,7 +2,7 @@
 /** Optional concrete clipboard codec. Native read/query/dispatch/freshness remain with the mounted owner. */
 import {createCommand} from '@klenwriter/editor-sdk';
 import type {ClipboardCodec,ClipboardDecodeOutcome} from '@klenwriter/editor-dom';
-import {decodeClipboard} from './clipboard-decode.js';
+import {decodeAtTarget} from './clipboard-decode.js';
 import {encodeClipboardFragment,verseLineProjection} from './clipboard-html.js';
 import type {ClipboardProfileBinding,ClipboardUrlPolicy,KwdjClipboardOptions} from './clipboard-types.js';
 export {decodeClipboard,isSafeClipboardUrl,clipboardDecodeLimits} from './clipboard-decode.js';
@@ -69,9 +69,10 @@ export function kwdjClipboardCodec(urlPolicy:ClipboardUrlPolicy, options:KwdjCli
         if(capture.format!=='clipboard-capture/1'||capture.metadata.status!=='complete')return refuse();
         if(capture.metadata.internalFragment!=='not_observed')return refuse('clipboard.unsupported_semantics');
         if(capture.status==='refused')return refuse(capture.reason==='no_selected_format'?'clipboard.empty_payload':'clipboard.invalid_input');
-        const result=await decodeClipboard({source_profile:binding,mode:context.mode,insertion_context:context.insertion_context,media:capture.metadata.media,
+        const result=await decodeAtTarget({source_profile:binding,mode:context.mode,insertion_context:context.insertion_context,media:capture.metadata.media,
           plain:{status:capture.representations['text/plain'].status,text:capture.representations['text/plain'].text},
-          html:{status:capture.representations['text/html'].status,text:capture.representations['text/html'].text},url_policy:policy});
+          html:{status:capture.representations['text/html'].status,text:capture.representations['text/html'].text},url_policy:policy},
+          context.allowed_fragment_kinds);
         if(result.status==='refused')return result;
         // Plain text within one verse line has no authored line header.
         // Insert it inline so the destination's existing indent survives.

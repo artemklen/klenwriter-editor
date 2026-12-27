@@ -1072,6 +1072,51 @@ fn closed_blocks_keep_outside_paragraphs_and_explicit_empty_payload() {
 }
 
 #[test]
+fn poetry_context_offers_inline_only_for_one_paragraph() {
+    let verse = json!({"type":"verse","content":[{"type":"verse_line","content":[{"type":"text","text":"X"}]}]});
+    let heading =
+        json!({"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Title"}]});
+    let source = doc(
+        "poetry",
+        json!([p("one"),verse,p("two"),{"type":"paragraph","content":[]},heading]),
+    );
+    let mut s = open(&source);
+    let a = role(&mut s, &[0, 0]);
+    let b = role(&mut s, &[2, 0]);
+    let empty = role(&mut s, &[3]);
+    let title = role(&mut s, &[4, 0]);
+    for (start, end, kinds) in [
+        (text(a.clone(), 3), text(a.clone(), 1), json!(["inline"])),
+        (gap(empty.clone(), 0), gap(empty, 0), json!(["inline"])),
+        (
+            text(a.clone(), 1),
+            text(b.clone(), 1),
+            json!(["inline", "blocks"]),
+        ),
+        (text(b, 1), text(a, 1), json!(["inline", "blocks"])),
+        (
+            text(title.clone(), 1),
+            text(title, 1),
+            json!(["inline", "blocks"]),
+        ),
+    ] {
+        select(&mut s, start, end);
+        let before = state(&mut s);
+        let r = call(
+            &mut s,
+            json!({"kind":"clipboard_context","stamp":before["stamp"]}),
+        );
+        assert_eq!(r["status"], "ok", "{r}");
+        let c: Value = serde_json::from_str(r["value"]["context_json"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            c,
+            json!({"mode":"poetry","insertion_context":"prose_block","allowed_fragment_kinds":kinds})
+        );
+        assert_eq!(state(&mut s), before);
+    }
+}
+
+#[test]
 fn native_poetry_context_inserts_canonical_verse_lines_without_guessing() {
     let line = |t: &str| json!({"type":"verse_line","content":[{"type":"text","text":t}]});
     let source = doc("poetry", json!([{"type":"verse","content":[line("ab")]}]));
