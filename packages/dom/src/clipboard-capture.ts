@@ -7,6 +7,7 @@ export type ClipboardRepresentationStatus = 'complete_local' | 'oversize_not_ret
   | 'read_failed' | 'unavailable';
 export interface ClipboardRepresentationCapture {
   readonly status: ClipboardRepresentationStatus;
+  /** What the platform listed, independently of the actual read result. */
   readonly availability: 'declared' | 'not_declared' | 'unknown';
   readonly readAttempted: boolean;
   /** Exact exposed UTF-16 string, never encoded, normalized, trimmed or replaced with a prefix/hash. */
@@ -66,7 +67,7 @@ const mime = (value: unknown): string => {
  * Metadata work counts types + items + declared file entries, before any indexed metadata reads;
  * file entries themselves and all getAsFile/getAsString methods are never accessed.
  */
-export function captureClipboard(source: unknown): ClipboardCapture {
+export function captureClipboard(source: unknown, origin?: 'trusted-paste'): ClipboardCapture {
   const types: string[] = [], items: { kind: 'string' | 'file'; type: string }[] = [];
   const counts: { types: number | null; items: number | null; files: number | null } = { types: null, items: null, files: null };
   const declared = new Set<string>();
@@ -119,33 +120,44 @@ export function captureClipboard(source: unknown): ClipboardCapture {
   for (const format of selected) representations[format] = unavailable(declared.has(format) ? 'declared' : 'not_declared');
   // A known unsupported internal format prevents ALL source string reads, not a silent plain fallback.
   if (internal) { reason = 'unsupported_internal'; return finish(); }
-  if (!selected.some(format => declared.has(format))) { reason = 'no_selected_format'; return finish(); }
+  // Linux WebKit can expose plain text from X11 in a trusted paste event
+  // while reporting three empty lists. Do not guess after partial metadata
+  // or probe any additional format when the platform lists something.
+  const probePlain = origin === 'trusted-paste' && counts.types === 0 && counts.items === 0 && counts.files === 0;
+  const formats = probePlain ? ['text/plain'] as const : selected.filter(format => declared.has(format));
+  if (!formats.length) { reason = 'no_selected_format'; return finish(); }
   let read: unknown;
   try { read = (source as { getData?: unknown }).getData; } catch { /* Report below, preserving metadata. */ }
   if (typeof read !== 'function') {
     reason = 'representation_read_failed';
-    for (const format of selected) if (declared.has(format)) representations[format] = Object.freeze({ ...unavailable('declared'), status: 'read_failed' });
+    for (const format of formats) representations[format] = Object.freeze({ ...representations[format], status: 'read_failed' });
     return finish();
   }
   let exhausted = false;
-  for (const format of selected) {
-    if (!declared.has(format)) continue;
+  for (const format of formats) {
+    const { availability } = representations[format];
     if (exhausted) {
-      representations[format] = Object.freeze({ ...unavailable('declared'), status: 'unread_due_limit' }); continue;
+      representations[format] = Object.freeze({ ...unavailable(availability), status: 'unread_due_limit' }); continue;
     }
     try {
       const text: unknown = Reflect.apply(read, source, [format]);
       if (typeof text !== 'string') throw new TypeError();
       // No encoding/hash/regex/trim/parse/body-copy occurs before these code-unit checks.
       const units = text.length;
+      if (probePlain && units === 0) {
+        // An absent format can also return ''. Do not offer a saved original
+        // or let a decoder replace the current selection with an empty value.
+        representations[format] = Object.freeze({ ...unavailable(availability), readAttempted: true, utf16Units: 0 });
+        reason = 'no_selected_format'; return finish();
+      }
       if (units > clipboardCaptureLimits.representationUtf16 || units > clipboardCaptureLimits.aggregateUtf16 - retained) {
-        representations[format] = Object.freeze({ status: 'oversize_not_retained', availability: 'declared', readAttempted: true, text: null, utf16Units: units });
+        representations[format] = Object.freeze({ status: 'oversize_not_retained', availability, readAttempted: true, text: null, utf16Units: units });
         exhausted = true; reason = 'representation_limit'; continue;
       }
-      representations[format] = Object.freeze({ status: 'complete_local', availability: 'declared', readAttempted: true, text, utf16Units: units });
+      representations[format] = Object.freeze({ status: 'complete_local', availability, readAttempted: true, text, utf16Units: units });
       retained += units;
     } catch {
-      representations[format] = Object.freeze({ status: 'read_failed', availability: 'declared', readAttempted: true, text: null, utf16Units: null });
+      representations[format] = Object.freeze({ status: 'read_failed', availability, readAttempted: true, text: null, utf16Units: null });
       reason ??= 'representation_read_failed';
     }
   }

@@ -97,7 +97,7 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
       operation.finish();
     }
   }
-  function paste(source: unknown): Promise<ClipboardPasteOutcome> {
+  function paste(source: unknown, origin?: 'trusted-paste'): Promise<ClipboardPasteOutcome> {
     if (destroyed) return Promise.resolve(result('refused', failure('dom.disposed')));
     if (retained) return Promise.resolve(notify(result('refused', failure('dom.clipboard_recovery_pending'))));
     if (live || options.copyBusy()) return Promise.resolve(notify(result('refused', failure('dom.busy'))));
@@ -108,7 +108,7 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
       settled: new Promise<void>(resolve => { finish = resolve; }), finish: () => finish()};
     live = operation;
     // Sole DataTransfer access. This completes synchronously before any await/import/callback.
-    operation.capture = captureClipboard(source);
+    operation.capture = captureClipboard(source, origin);
     const refuse = (code: DomCode, reason: string) => {
       retain(operation, reason); operation.target = null; live = null; operation.finish();
       return Promise.resolve(notify(Object.freeze({...result('refused', failure(code), operation), recovery: 'retained' as const})));
@@ -139,7 +139,11 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
     if (live) return Object.freeze({status: 'pending', completion: live.settled.then(takeRecovery)});
     return Object.freeze({status: 'transferred', recovery: takeRecovery()});
   }
-  return {paste, cancel, takeRecovery, releaseRecovery: () => takeRecovery() !== null, transfer,
+  return {
+    paste: (source: unknown) => paste(source),
+    pasteEvent: (event: ClipboardEvent) => paste(event.clipboardData,
+      options.codec && event.isTrusted === true ? 'trusted-paste' : undefined),
+    cancel, takeRecovery, releaseRecovery: () => takeRecovery() !== null, transfer,
     busy: () => live !== null,
     destroy() { destroyed = true; cancel('dom.disposed'); },
     resources: () => Object.freeze({pending: live ? 1 : 0, continuations: live ? 1 : 0,

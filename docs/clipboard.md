@@ -34,6 +34,42 @@ Declared files/media prevent text fallback. The reserved internal MIME
 `application/vnd.klenwriter.editor.fragment+json` receives explicit refusal;
 it does not change profiles or authorize a structured payload.
 
+### Plain text with empty format lists
+
+Some external X11 clipboard owners expose text to Linux WebKit even though
+the paste event lists no formats. A mounted editor with a clipboard codec
+can read this text on a trusted browser paste. After successfully reading
+all metadata and finding zero types, zero items and zero files, the owner
+calls `getData('text/plain')` once during that event. It never requests
+HTML in this case. The rule depends on the event data, without browser
+detection. It leaves programmatic `mounted.clipboard.paste(source)` and
+synthetic events on the declared-format path.
+
+The receipt keeps `availability: 'not_declared'` and the original empty
+lists. A nonempty string within the normal capture limits gets
+`readAttempted: true` and `status: 'complete_local'`. The codec, native
+admission and history checks still apply. Missing or incomplete metadata,
+any listed format, an item or a file prevents this extra read. The check
+can only describe what the browser exposes.
+
+An empty return gives `no_selected_format` with zero units, a failed read
+gives `representation_read_failed`, and an oversized return gives
+`representation_limit`. None can replace a selection. Check the
+[recovery receipt](#recovering-a-refused-paste-in-a-host) before retrying.
+If no original was retained, keep the source open. After resolving the
+receipt, the author can copy again from a plain text field they control.
+The host should leave clipboard reads to the editor.
+
+The optional Linux control compares a textarea and the mounted editor using
+real X11 selections. It covers Chromium and Playwright WebKit on Linux.
+Safari requires its own verification. After the workspace build, with
+`xvfb-run`, `xauth`, `xclip` and the Playwright browsers installed, run
+the test on a disposable display.
+
+```sh
+env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a npx playwright test --config playwright.clipboard-x11.config.js
+```
+
 ### Bold and italic in external HTML
 
 The KWDJ decoder reads two literal properties from the `style` attribute of

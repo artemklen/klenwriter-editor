@@ -31,6 +31,23 @@ function fixture(extra={}){
    mutate(kind){if(kind==='intent')intent++;else if(kind==='context')context={...context,capability_digest:'c'.repeat(64)};else if(kind==='live')liveSelection={...selection,focus:{...selection.focus,offset:3}};else stamp={...stamp,[kind]:String(BigInt(stamp[kind])+1n)};},doc};
 }
 const zero={pending:0,continuations:0,retainedTextBytes:0,retainedUtf16Units:0,retainedRecoveries:0,retiredParsers:0};
+test('OSR-429 programmatic calls and synthetic events never opt into probing undeclared plain text',async()=>{
+  const f=fixture();
+  const source={...f.source,types:[],isTrusted:true};
+  const first=await f.owner.paste(source,'trusted-paste');
+  assert.equal(first.status,'refused');
+  assert.equal(f.owner.takeRecovery().reason,'no_selected_format');
+  const event=new Event('paste',{cancelable:true});
+  Object.defineProperty(event,'clipboardData',{value:source});
+  f.doc.activeElement.dispatchEvent(event);
+  assert.equal(event.defaultPrevented,true);
+  assert.equal(f.owner.takeRecovery().reason,'no_selected_format');
+  assert.deepEqual(f.calls,[]);
+  assert.equal(f.input(),undefined);
+  assert.equal(f.submissions.length,0);
+  f.owner.destroy();
+});
+
 test('PASTE01 synchronous complete capture precedes decoder yield and exactly one isolated original target ticket',async()=>{
  const f=fixture();const promise=f.owner.paste(f.source);assert.deepEqual(f.calls,['text/plain','text/html']);assert.equal(f.submissions.length,0);assert.equal(f.input().capture.representations['text/plain'].text,'e\u0301\r\n\ud800');
  f.source.getData=()=>{throw Error('no late read');};f.decode.resolve(candidate());const r=await promise;assert.equal(r.status,'inserted');assert.equal(r.recovery,'none');assert.equal(f.queries.length,1);assert.equal(f.submissions.length,1);assert.deepEqual(f.submissions[0].history_hint,{kind:'isolated'});assert.equal(r.submission.response.status,'ok');assert.deepEqual(f.owner.resources(),zero);f.owner.destroy();
