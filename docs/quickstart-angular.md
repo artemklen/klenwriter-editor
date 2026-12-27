@@ -73,6 +73,14 @@ and destroys it on teardown. The global DOM and UI styles are listed in `angular
 
 ## Let the Angular directive own the toolbar
 
+For a frozen renderer profile, wrap the plain configuration object once in
+`createKlenwriterEditorOptions({ ... })` from `@klenwriter/editor-angular`
+when preparing the document. Pass `profile: kwdjBasicRenderers.definition.binding.profile`
+directly in `editor.options`. The helper takes `KlenwriterEditorInput` and copies
+the profile and its extension descriptors into a mutable `KlenwriterEditorOptions`
+configuration. Keep the result stable across renders. Existing bindings,
+dependency injection and view queries retain the same types.
+
 The 1.6.0 source example uses optional `[kwEditorUi]` and `[kwEditorLocale]`
 inputs. The pinned 1.5.0 example above still attaches its own UI. For a
 canvas without controls, omit both inputs and the UI import.

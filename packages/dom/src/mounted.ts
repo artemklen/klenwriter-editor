@@ -16,7 +16,7 @@ import type { InputOwner, InputResources } from './input.js';
 import { InputObservationOwner } from './input-observations.js';
 import { PopupPresentationOwner } from './popup-presentation.js';
 import { unprojectableTableSelection } from './table-navigation.js';
-import type { ClipboardOutcome, CompositionRecovery, MountedClipboardController, DestroyReceipt, DomDiagnostic, DomLayoutPolicy, DomPatchPolicy, DomRefusal, DomTextRepresentation, InteractionMode, MountedEditor, MountedLifecycle, MountedMutation, MountedMutationV2, MountedReady, MountedResourceCounts, MountEditorOptions, RecoveryPacket, RecoveryRegion, RendererCatalog, RendererCommandView, SelectionReadFailure, TypedInputRecovery } from './types.js';
+import type { ClipboardOutcome, CompositionRecovery, MountedClipboardController, DestroyReceipt, DomDiagnostic, DomLayoutPolicy, DomPatchPolicy, DomRefusal, DomTextRepresentation, InteractionMode, MountedEditor, MountedLifecycle, MountedMutation, MountedMutationV2, MountedReady, MountedResourceCounts, MountEditorInput, MountEditorOptions, RecoveryPacket, RecoveryRegion, RendererCatalog, RendererCommandView, SelectionReadFailure, TypedInputRecovery } from './types.js';
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isFailure = (value: unknown): value is DomRefusal => !!value && (value as DomRefusal).status === 'dom_refused';
 const emptyDestroyed = (): Submission => Object.freeze({ status: 'completed', response: { status: 'ok' as const, value: { kind: 'destroyed' as const } } });
@@ -211,7 +211,7 @@ class MountedOwner implements MountedEditor {
       ?? (this.#composing || this.#view?.hasProvisional() || this.#input?.isProtected()?this.#failure('dom.composition_conflict','clipboard'):null)
       ?? (this.#busy()?this.#failure('dom.busy','clipboard'):null);
   }
-  constructor(configuration: MountEditorOptions | null, allowedNodeTypes?: readonly string[]) {
+  constructor(configuration: MountEditorInput | null, allowedNodeTypes?: readonly string[]) {
     this.ready = new Promise(resolve => { this.#resolve = resolve; });
     if (configuration === null) {
       this.#invalidOptions();
@@ -837,7 +837,11 @@ class MountedOwner implements MountedEditor {
 export function refuseInvalidMount(): MountedEditor {
   return new MountedOwner(null);
 }
+/** The renderer profile may be frozen. The optional node allowlist applies both on open and on replace. */
+export function mountEditor(options: MountEditorInput, allowedNodeTypes?: readonly string[]): MountedEditor;
+// Keep the mutable options shape for existing Parameters<typeof mountEditor> wrappers.
+export function mountEditor(options: MountEditorOptions, allowedNodeTypes?: readonly string[]): MountedEditor;
 /** Optional authored node allowlist checked in a read-only session on mount and document replacement. */
-export function mountEditor(options: MountEditorOptions, allowedNodeTypes?: readonly string[]): MountedEditor {
+export function mountEditor(options: MountEditorInput, allowedNodeTypes?: readonly string[]): MountedEditor {
   return new MountedOwner(options, allowedNodeTypes);
 }

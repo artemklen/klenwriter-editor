@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { createCommand, createEditor, loadSdk, loadSdkV2 } from '../packages/sdk/dist/index.js';
 import { kwdjCommand } from '../packages/kwdj/dist/index.js';
+import { createKwdjTypingRenderers } from '@klenwriter/editor-kwdj/dom';
 import { canonicalizeRaw } from '../scripts/canonical-reference/reference.mjs';
 import { spoilerDisclosureFixture } from './support/codec-fixtures.mjs';
 
@@ -122,6 +123,40 @@ test('packaged SDK: real catalog, text command, revisioned reads, snapshot and e
     assert.deepEqual(events.map(e => e.after.revision), ['1', '2', '3']);
     assert.equal(context.callbackErrors.length, 0);
   } finally { context.close(); }
+});
+
+test('OSR-421 a frozen typing profile opens unchanged and native identity checks still reject incompatible profiles', async () => {
+  const { kwdjTypingRegistryJson } = JSON.parse(readFileSync(new URL('../artifacts/extensions/packet.json', import.meta.url)));
+  const sdk = await loadSdkV2({ wasm: readFileSync(new URL('../packages/wasm/dist/editor_wasm_bg.wasm', import.meta.url)) });
+  const { profile, buildId } = createKwdjTypingRenderers().definition.binding;
+  assert(Object.isFrozen(profile) && Object.isFrozen(profile.extensions));
+  const original = structuredClone(profile);
+  const input = new TextEncoder().encode(JSON.stringify(document('Editor')));
+  for (const [offered, code] of [
+    [profile, null],
+    [{ ...profile, profile_version: '9.0.0' }, 'profile.unsupported_profile_version'],
+    [{ ...profile, extensions: [...profile.extensions, { id: 'org.klenwriter.kwdj/unknown', version: '1.0.0' }] }, 'profile.unknown_extension'],
+    [{ ...profile, extensions: [...profile.extensions, profile.extensions[0]] }, 'profile.duplicate_extension'],
+  ]) {
+    const editor = createEditor({ input, loader: async () => sdk, options: {
+      abi: 'editor-sdk/2', build_id: buildId, profile: offered, registry_json: kwdjTypingRegistryJson,
+      admission: 'validate', access: 'editable', profile_options_json: JSON.stringify({
+        identities: { media: [], references: [] }, limits: null,
+        typing_rules: { version: 1, locale: 'en', rules: null, limits: null },
+      }),
+    } });
+    try {
+      const reply = await editor.ready;
+      if (code === null) {
+        assert.equal(accepted(reply).kind, 'state');
+        assert.deepEqual(structuredClone(editor.context().profile), original);
+      } else {
+        assert.equal(refused(reply).code, code);
+        assert.equal(editor.context(), null);
+      }
+    } finally { editor.destroy(); }
+  }
+  assert.deepEqual(structuredClone(profile), original);
 });
 
 test('OSR-241 SDK2 refuses future KWDJ without a session, state or export and keeps the original bytes', async () => {

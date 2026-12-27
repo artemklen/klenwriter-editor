@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { ClipboardCapture } from './clipboard-capture.js';
 // OSR-40 adds selection/clipboard capabilities; the OSR-39 contract snapshot remains frozen.
-import type { CommandDto, CreateEditorOptionsV2, DeepReadonly, EditorControllerV2, EventDto, HostMediaIdentity, HostServiceContext, HostServiceReply, InputCommandRequestV2, InputSubmissionV2, MarkDto, MutationRequestV2, NodeViewDto, ProfileDto, QueryRequestV2, RawInputRestoreV2, ReadRequest, ReadRequestV2, Response, ResponseV2, SelectionDto, SelectionTextRequestV2, SessionContextV2, StampDto, Submission, TextWindowRequestV2, TextWindowReplyV2 } from '@klenwriter/editor-sdk';
+import type { CommandDto, CreateEditorInputV2, CreateEditorOptionsV2, DeepReadonly, EditorControllerV2, EventDto, HostMediaIdentity, HostServiceContext, HostServiceReply, InputCommandRequestV2, InputSubmissionV2, MarkDto, MutationRequestV2, NodeViewDto, ProfileDto, QueryRequestV2, RawInputRestoreV2, ReadRequest, ReadRequestV2, Response, ResponseV2, SelectionDto, SelectionTextRequestV2, SessionContextV2, StampDto, Submission, TextWindowRequestV2, TextWindowReplyV2 } from '@klenwriter/editor-sdk';
 export type InteractionMode = 'editable' | 'readOnly' | 'disabled';
 export type OrdinaryInputType = 'insertText'|'insertReplacementText'|'insertParagraph'|'insertLineBreak'|'deleteContentBackward'|'deleteContentForward'|'historyUndo'|'historyRedo';
 export interface OrdinaryInputObservation {
@@ -100,6 +100,10 @@ export type DomTextRepresentation = 'auto' | 'full';
 export type DomPatchPolicy = 'full' | 'stable-text' | 'stable-fragments';
 /** Whether the view opts eligible blocks into browser-managed layout skipping. */
 export type DomLayoutPolicy = 'full' | 'auto-blocks';
+/** Accept a renderer's own profile while keeping MountEditorOptions compatible with mutable DTOs. */
+export type MountEditorInput = Omit<MountEditorOptions, 'editor'> & {
+  readonly editor: CreateEditorInputV2;
+};
 export interface MountEditorOptions {
   readonly element: HTMLElement;
   readonly editor: CreateEditorOptionsV2;

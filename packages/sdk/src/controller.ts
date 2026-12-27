@@ -42,7 +42,12 @@ export interface CreateEditorOptionsV2 extends ControllerConfiguration {
   readonly options: OpenOptionsV2;
   readonly loader?: LazyWasmLoaderV2;
 }
+/** Opening accepts a frozen renderer profile. Existing options still expose the mutable wire DTO. */
+export type CreateEditorInputV2 = Omit<CreateEditorOptionsV2, 'options'> & {
+  readonly options: Omit<OpenOptionsV2, 'profile'> & { profile: DeepReadonly<ProfileDto> };
+};
 type AnyCreateEditorOptions = CreateEditorOptions | CreateEditorOptionsV2;
+type AnyCreateEditorInput = CreateEditorOptions | CreateEditorInputV2;
 export interface HostRequest { readonly id: string; readonly stamp: DeepReadonly<StampDto> }
 export type HostCapture = { readonly status: 'captured'; readonly request: HostRequest } | { readonly status: 'refused'; readonly response: Response };
 type MediaCommandRequest = Extract<StampedMutationV2, { kind: 'command' }>;
@@ -95,7 +100,10 @@ export class EditorController {
   #terminalFailure: FatalResponse | null = null;
   #limits = { pending: 128, requestBytes: HARD_REQUEST_BYTES, queuedBytes: 32 * 1024 * 1024, listeners: 64 };
 
-  constructor(configuration: AnyCreateEditorOptions) {
+  // Keep the original overload last for ConstructorParameters and Parameters consumers.
+  constructor(configuration: AnyCreateEditorInput);
+  constructor(configuration: AnyCreateEditorOptions);
+  constructor(configuration: AnyCreateEditorInput) {
     const entered = performance.now();
     this.ready = new Promise(resolve => { this.#resolveReady = resolve; });
     try {
@@ -132,8 +140,11 @@ export class EditorController {
     }
   }
 
+  /** Create a media-enabled session with either a catalog profile or a mutable wire profile. */
+  static createWithKwdjMediaIdentityRefresh(configuration: CreateEditorInputV2): KwdjMediaIdentityEditor;
+  static createWithKwdjMediaIdentityRefresh(configuration: CreateEditorOptionsV2): KwdjMediaIdentityEditor;
   /** Mint the optional media capability alongside a newly owned editable Session. */
-  static createWithKwdjMediaIdentityRefresh(configuration: CreateEditorOptionsV2): KwdjMediaIdentityEditor {
+  static createWithKwdjMediaIdentityRefresh(configuration: CreateEditorInputV2): KwdjMediaIdentityEditor {
     const controller = new EditorController(configuration);
     controller.#allowKwdjMediaIdentityRefresh = true;
     const media: KwdjMediaIdentityEditor = { controller: controller as unknown as EditorControllerV2,
@@ -590,7 +601,8 @@ export type EditorControllerV2 = Omit<EditorController, 'read' | 'query' | 'subm
   completeHostRequest(request: HostRequest, mutation: Exclude<StampedMutationV2, InputCommandRequestV2>): Submission;
   completeHostRequest(request: HostRequest, mutation: StampedMutationV2): InputSubmissionV2;
 };
-export function createEditor(options: CreateEditorOptionsV2): EditorControllerV2;
+export function createEditor(options: CreateEditorInputV2): EditorControllerV2;
 export function createEditor(options: CreateEditorOptionsV1): EditorController;
+export function createEditor(options: AnyCreateEditorInput): EditorController | EditorControllerV2;
 export function createEditor(options: AnyCreateEditorOptions): EditorController | EditorControllerV2;
-export function createEditor(options: AnyCreateEditorOptions): EditorController | EditorControllerV2 { return new EditorController(options); }
+export function createEditor(options: AnyCreateEditorInput): EditorController | EditorControllerV2 { return new EditorController(options); }

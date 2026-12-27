@@ -6,6 +6,61 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+for (const [module, moduleResolution] of [['NodeNext', 'NodeNext'], ['ESNext', 'Bundler']]) {
+  test('OSR-421 readonly renderer profiles open in Vanilla, DOM and SDK under ' + moduleResolution, () => {
+    // Resolve installed workspace packages through their public export maps.
+    const directory = mkdtempSync(resolve('node_modules/.renderer-profile-'));
+    try {
+      writeFileSync(join(directory, 'fixture.mts'), `
+import { mount, type VanillaMountInput, type VanillaMountOptions } from '@klenwriter/editor';
+import { mountEditor, type MountEditorInput, type MountEditorOptions } from '@klenwriter/editor-dom';
+import { createKwdjTypingRenderers } from '@klenwriter/editor-kwdj/dom';
+import { createEditor, EditorController, type CreateEditorInputV2, type CreateEditorOptionsV2, type OpenOptionsV2 } from '@klenwriter/editor-sdk';
+const renderers = createKwdjTypingRenderers();
+const { profile, buildId } = renderers.definition.binding;
+declare const element: HTMLElement, input: Uint8Array, registry_json: string, profile_options_json: string;
+const options = {
+  abi: 'editor-sdk/2', build_id: buildId, profile, admission: 'validate', access: 'editable',
+  registry_json, profile_options_json,
+} satisfies CreateEditorInputV2['options'];
+mount({ element, renderers, editor: { input, options } } satisfies VanillaMountInput);
+mountEditor({ element, renderers, editor: { input, options } } satisfies MountEditorInput);
+createEditor({ input, options }).context();
+declare const wire: OpenOptionsV2;
+function forward(c: CreateEditorOptionsV2): OpenOptionsV2 { return c.options; }
+declare const dom: MountEditorOptions, vanilla: VanillaMountOptions;
+forward(dom.editor).profile.extensions.push({ id: 'example', version: '1.0.0' });
+forward(vanilla.editor);
+// Wrappers can also derive their types from the last call signature.
+declare const oldDom: Parameters<typeof mountEditor>[0], oldVanilla: Parameters<typeof mount>[0];
+forward(oldDom.editor);
+forward(oldVanilla.editor);
+declare const sdk: Parameters<typeof createEditor>[0], ctor: ConstructorParameters<typeof EditorController>[0];
+const legacyDto: OpenOptionsV2 | import('@klenwriter/editor-sdk').OpenOptions = sdk.options;
+const legacyConstructor: typeof legacyDto = ctor.options;
+wire.profile.extensions.push({ id: 'example', version: '1.0.0' });
+createEditor({ input, options: wire }).context();
+// @ts-expect-error The renderer's profile remains immutable.
+profile.extensions.push({ id: 'example', version: '1.0.0' });
+// @ts-expect-error The generated wire DTO still requires a mutable extension array.
+const mutable: OpenOptionsV2 = options;
+// @ts-expect-error Extension versions must be strings.
+const wrongExtension: CreateEditorInputV2['options'] = { ...options, profile: { ...profile, extensions: [{ id: 'example', version: 1 }] } };
+// @ts-expect-error No coercion of wire_version.
+const wrongProfile: CreateEditorInputV2['options'] = { ...options, profile: { ...profile, wire_version: '1' } };
+// @ts-expect-error Opening requires an explicit extension list.
+const missing: CreateEditorInputV2['options'] = { ...options, profile: { profile_id: 'example', profile_version: '1', codec_id: 'example', wire_version: 1 } };
+`);
+      writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: { target: 'ES2022', module, moduleResolution, strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false },
+        files: ['fixture.mts'],
+      }));
+      const result = spawnSync(resolve('node_modules/.bin/tsc'), ['--project', directory, '--pretty', 'false'], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+}
+
 test('generated V2 declarations stay separate and narrow controller requests without widening legacy options', () => {
   const directory = mkdtempSync(join(tmpdir(), 'editor-sdk-v2-types-'));
   try {
