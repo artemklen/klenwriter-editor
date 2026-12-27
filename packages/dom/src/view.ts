@@ -453,12 +453,26 @@ export function createDomView(options: { readonly element: HTMLElement; readonly
       if (!row.placeholder) { row.placeholder = doc.createElement('br'); placeholderStore.add(row.placeholder); }
       desired.push(row.placeholder);
     } else row.placeholder = null;
+    // Replacing a leading leaf leaves the cursor on its obsolete predecessor.
+    // Moving the entire unchanged suffix ahead of it would invalidate live
+    // ranges in every sibling. Keep that suffix connected throughout the patch.
+    let end = desired.length;
+    let suffix: ChildNode | null = null;
+    for (let node = row.content.lastChild; node && end > 0 && node === desired[end - 1]; node = node.previousSibling) {
+      suffix = node;
+      end--;
+    }
     let cursor: ChildNode | null = row.content.firstChild;
-    for (const child of desired) {
+    for (let index = 0; index < end; index++) {
+      const child = desired[index]!;
       if (cursor === child) cursor = cursor.nextSibling;
       else row.content.insertBefore(child, cursor);
     }
-    while (cursor) { const next: ChildNode | null = cursor.nextSibling; row.content.removeChild(cursor); cursor = next; }
+    while (cursor && cursor !== suffix) {
+      const next: ChildNode | null = cursor.nextSibling;
+      row.content.removeChild(cursor);
+      cursor = next;
+    }
   }
   function collect(stamp: DeepReadonly<StampDto>, id: string): Map<string, { view: DeepReadonly<NodeViewDto>; prepared: PreparedNode }> | DomRefusal {
     const result = new Map<string, { view: DeepReadonly<NodeViewDto>; prepared: PreparedNode }>();

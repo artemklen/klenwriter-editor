@@ -122,8 +122,8 @@
     },
     {
       "path": "packages/dom/dist/view.js",
-      "bytes": 93303,
-      "sha256": "61a0f2d31c61b6632094383383553cc7d1981e0e209269dfb90511da1443118b"
+      "bytes": 93868,
+      "sha256": "9f0ecc0057b9759e64b97d120bc7c201fc25ca2bcc05bc5785da2ee3b957e5ca"
     },
     {
       "path": "packages/kwdj/dist/clipboard-decode.js",
@@ -1015,8 +1015,8 @@
     },
     {
       "path": "packages/dom/src/view.ts",
-      "bytes": 90685,
-      "sha256": "39034c56b96101b2f9066fe0bf3b1fa8427026719c5dd23c0c0a832769d90945"
+      "bytes": 91245,
+      "sha256": "8003ab0c918501a894caf457a795c390f3a9fe2290080e75431c852fc7602f22"
     },
     {
       "path": "packages/dom/tsconfig.json",
