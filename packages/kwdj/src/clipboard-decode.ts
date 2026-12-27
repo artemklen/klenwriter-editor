@@ -82,6 +82,17 @@ class Work {
   visit(depth:number):void {if(depth>clipboardDecodeLimits.depth||++this.steps>clipboardDecodeLimits.nodes*4)throw new Limit();}
 }
 const nonempty=(n:Html):boolean=>n.kind==='element'||n.kind==='text'&&n.value.trim().length!==0;
+/** Unicode space separators, literal tabs and zero-width no-break spaces, without line boundaries. */
+const isHorizontalSpaceText = (value: string): boolean => /^[\p{Zs}\t\ufeff]+$/u.test(value);
+/** Shared by the writer and decoder. Only ASCII spaces and tabs need preformatted transport. */
+export function needsSpaceEnvelope(content: readonly unknown[]): boolean {
+  let collapsible = false;
+  for (const n of content) {
+    if (!object(n) || n.type !== 'text' || typeof n.text !== 'string' || !isHorizontalSpaceText(n.text)) return false;
+    collapsible ||= /[ \t]/.test(n.text);
+  }
+  return collapsible;
+}
 function plainBlocks(value:string,mode:Input['mode'],work:Work):Node[] {
   const normalized=value.replace(/\r\n?/g,'\n');
   // Stream bounded groups/lines; no source-sized split array before the output-node checks.
@@ -149,11 +160,11 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
     }return out;
   }
   function flow(children:readonly Html[],depth=1):Node[]{const out:Node[]=[],run:Html[]=[];
-    // Inline copy emits bare text. Spaces can be the entire fragment, but
-    // whitespace around block elements is still just HTML indentation.
+    // A bare inline fragment can consist solely of Unicode space separators,
+    // tabs or literal FEFF. Line breaks and indentation around blocks stay out.
     let standalone = depth === 1;
     const flush = ():void => {
-      const spaces = standalone && run.length > 0 && run.every(n => n.kind === 'text' && /^[ \u00a0\u202f]+$/.test(n.value));
+      const spaces = standalone && run.length > 0 && run.every(n => n.kind === 'text' && isHorizontalSpaceText(n.value));
       if (spaces || run.some(nonempty)) {
         const content = inline(run, [], depth);
         if (content.length) out.push(work.node('paragraph', {content}));
@@ -208,7 +219,20 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
       return work.node('table',{...(caption===undefined?{}:{attrs:{caption}}),content:rows});}
     reject();return null;
   }
-  const content=flow(nodes);if(!failed&&metadata)codes.add('clipboard.editor_metadata_ignored');
+  // Clipboard transport can strip ASCII whitespace even inside a mark. Accept
+  // the writer's isolated pre/span shape only after the full rich pre-scan.
+  // Ordinary preformatted blocks remain unsupported.
+  function fragment(): Node[] {
+    const roots = nodes.filter(n => n.kind !== 'comment' && n.kind !== 'doctype' && !ignoredMetadata.has(n));
+    const root = roots[0];
+    if (roots.length !== 1 || root?.kind !== 'element' || root.tagName !== 'pre') return flow(nodes);
+    const span = root.children[0];
+    if (root.children.length !== 1 || span.kind !== 'element' || span.tagName !== 'span') return flow(nodes);
+    const content = inline(span.children, [], 3);
+    if (!needsSpaceEnvelope(content)) reject();
+    return failed ? [] : [work.node('paragraph',{content})];
+  }
+  const content=fragment();if(!failed&&metadata)codes.add('clipboard.editor_metadata_ignored');
   // The writer only uses the empty span for a range of whole blocks.
   const closedEdges = content.length > 0 && (wholeBlanks.has(content[0]!) || wholeBlanks.has(content.at(-1)!));
   return {content,codes,failed,media,closedEdges};

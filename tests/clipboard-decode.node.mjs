@@ -139,6 +139,54 @@ test('OSR-381 HTML indentation stays outside the text and independent plain cann
   }
 });
 
+test('OSR-414 standalone horizontal spaces, TAB and FEFF survive rich decoding verbatim', async () => {
+  const characters = ' \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000\t\ufeff';
+  for (const value of [...characters,characters]) {
+    for (const plain of [null,'different']) {
+      assertCandidate(await decodeClipboard(input({html:value,plain})), [p(t(value))]);
+      const marked = await decodeClipboard(input({html:'<em>'+value+'</em>',plain}));
+      assertCandidate(marked, [p({...t(value),marks:[{type:'emphasis'}]})]);
+    }
+  }
+  const html = '<meta charset="utf-8"><!--StartFragment-->&thinsp;&#9;&#xFEFF;<!--EndFragment-->';
+  assertCandidate(await decodeClipboard(input({html,plain:null})), [p(t('\u2009\t\ufeff'))], ['clipboard.editor_metadata_ignored']);
+});
+
+test('OSR-414 indentation around external blocks and line separators stay out of the fragment', async () => {
+  for (const gap of ['\u2009','\t','\ufeff','\u3000\t\u2003','\r\n\t']) {
+    const blocks = gap + '<p>A</p>' + gap + '<p>B</p>' + gap;
+    for (const html of [blocks, '<div>'+blocks+'</div>']) {
+      assertCandidate(await decodeClipboard(input({html})), [p(t('A')),p(t('B'))]);
+    }
+  }
+  assertCandidate(await decodeClipboard(input({html:'<b>A</b>\u2009<i>B</i>'})),
+    [p({...t('A'),marks:[{type:'strong'}]},t('\u2009'),{...t('B'),marks:[{type:'emphasis'}]})]);
+  for (const html of ['\n','\t\n  ','\u2028','\u2029','\r\n\u2009','\f']) {
+    assert.deepEqual(await decodeClipboard(input({html,plain:'untouched'})),
+      {status:'refused',diagnostics:['clipboard.empty_payload']});
+  }
+});
+
+test('OSR-414 only the isolated horizontal whitespace envelope can use pre', async () => {
+  const html = '<pre style="color:black"><span><strong>\t</strong> </span></pre>';
+  assertCandidate(await decodeClipboard(input({html,plain:null})),
+    [p({...t('\t'),marks:[{type:'strong'}]},t(' '))],['clipboard.editor_metadata_ignored']);
+  for (const source of [
+    '<pre> </pre>', '<pre><span>code</span></pre>', '<pre><span> \n </span></pre>',
+    '<pre><span>\u2009</span></pre>',
+    '<pre><span><br></span></pre>', '<pre><span></span></pre>',
+    '<div><pre><span> </span></pre></div>', html+'<p>ordinary</p>', '<p>ordinary</p>'+html,
+    '<pre onclick="ignored"><span> </span></pre>', '<pre><span><script> </script></span></pre>',
+    '<pre><span><a href="javascript:noop"> </a></span></pre>',
+  ]) {
+    const result = await decodeClipboard(input({html:source,plain:null}));
+    assert.equal(result.status,'refused',source);
+  }
+  const media = '<pre><span>\t<img></span></pre>';
+  assert.deepEqual(await decodeClipboard(input({html:media,plain:'x'})),
+    {status:'refused',diagnostics:['clipboard.media_item_forbidden']});
+});
+
 test('CDEC19 rich conversion owns immutable context policy and strings across the parser import yield',async()=>{
   const value=input({html:'<p><a href="/safe">kept</a></p>',plain:'original'}),promise=decodeClipboard(value);
   value.source_profile.profile_id='foreign';value.mode='poetry';value.url_policy.allow_origin_relative=false;value.html.text='<img src="https://foreign.test/">';

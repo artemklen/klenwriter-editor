@@ -118,6 +118,70 @@ for (const version of ['1.0.0', '1.1.0']) {
 }
 
 const replyProfile = {captionRegistry:readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8')};
+for (const [name,character,bold] of [
+  ['thin space','\u2009'], ['en space','\u2002'], ['em space','\u2003'], ['ideographic space','\u3000'],
+  ['TAB','\t'], ['FEFF','\ufeff'], ['bold thin space','\u2009',true],
+  ['bold TAB','\t',true], ['bold FEFF','\ufeff',true], ['bold space',' ',true],
+]) test('OSR-414 copy '+name+' into an empty paragraph and paste again without recovery', async ({page}) => {
+  const first = p('и'+character+'текст');
+  if (bold) first.content[0].marks = [{type:'strong'}];
+  const source = doc([first,p('')]);
+  const {id} = await call(page,'mount',{...replyProfile,source});
+  const path = bold ? [0,0,0,0] : [0,0,0];
+  await call(page,'select',id,{anchor:text([0,0],1),focus:text([0,0],2)},
+    {anchor:dom(path,1),focus:dom(path,2)});
+  expect(await call(page,'copy',id)).toMatchObject({status:'copied',clipboard:'confirmed'});
+  const payload = (await checkpoint(page,id,'own writer output')).writes.at(-1).payload;
+  expect(payload.text).toBe(character);
+  expect(payload.html.length).toBeGreaterThan(0);
+  const caret = {kind:'child',path:[1],index:0};
+  await call(page,'select',id,{anchor:caret,focus:caret},{anchor:dom([1],0),focus:dom([1],0)});
+  const before = await checkpoint(page,id,'empty target');
+  for (const format of ['both','html','plain']) {
+    const formats = {
+      ...(format !== 'plain' && {'text/html':payload.html}),
+      ...(format !== 'html' && {'text/plain':payload.text}),
+    };
+    expect(await call(page,'paste',id,formats),format).toMatchObject({status:'inserted',diagnostics:[]});
+    const pasted = await checkpoint(page,id,format);
+    const target = p(character);
+    if (bold && format !== 'plain') target.content[0].marks = [{type:'strong'}];
+    expect(canonical(pasted)).toEqual(doc([first,target]));
+    expect(pasted.state.history.undo_entries).toBe('1');
+    // Do not clear recovery between the two pastes.
+    expect(await call(page,'paste',id,{'text/plain':'X'})).toMatchObject({status:'inserted',diagnostics:[]});
+    const second = await checkpoint(page,id,format+' followed by X');
+    expect(canonical(second).content[1].content.map(n=>n.text).join('')).toBe(character+'X');
+    expect(second.state.history.undo_entries).toBe('2');
+    expect(await call(page,'takeRecovery',id)).toBeNull();
+    for (const expected of [pasted,before]) {
+      expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+      const undo = await checkpoint(page,id,'one Undo');
+      expect(undo.canonical).toBe(expected.canonical);
+      expect(undo.state.selection).toEqual(expected.state.selection);
+      expect(undo.state.history.undo_entries).toBe(expected.state.history.undo_entries);
+    }
+  }
+});
+
+test('OSR-414 empty HTML indentation still refuses without editing or discarding recovery', async ({page}) => {
+  const {id} = await call(page,'mount',{source:doc([p('ab')])});
+  const at = text([0,0],1), point = dom([0,0,0],1);
+  await call(page,'select',id,{anchor:at,focus:at},{anchor:point,focus:point});
+  const before = await checkpoint(page,id,'before refused indentation');
+  const html = '\n\t  ';
+  const result = await call(page,'paste',id,{'text/html':html,'text/plain':'\u2009'});
+  expect(result).toMatchObject({status:'refused',diagnostics:['clipboard.empty_payload']});
+  pure(await checkpoint(page,id,'refused'),before);
+  expect((await call(page,'paste',id,{'text/plain':'X'})).failure.diagnostic.code).toBe('dom.clipboard_recovery_pending');
+  pure(await checkpoint(page,id,'blocked retry'),before);
+  const raw = (await call(page,'takeRecovery',id)).capture.representations;
+  expect(raw['text/html'].text).toBe(html);
+  expect(raw['text/plain'].text).toBe('\u2009');
+  expect((await call(page,'paste',id,{'text/plain':'X'})).status).toBe('inserted');
+  expect(canonical(await checkpoint(page,id,'fresh retry'))).toEqual(doc([p('aXb')]));
+});
+
 const reply = 'Реплика';
 const replyParagraph = {type:'paragraph', content:[{type:'text', text:reply, marks:[{type:'strong'}]}]};
 

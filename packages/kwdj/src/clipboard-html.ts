@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /** Closed, escaped clipboard HTML serialization. Unsupported semantics are refused, never flattened. */
-import {isSafeClipboardUrl} from './clipboard-decode.js';
+import {clipboardDecodeLimits,isSafeClipboardUrl,needsSpaceEnvelope} from './clipboard-decode.js';
 import type {ClipboardProfileBinding,ClipboardUrlPolicy} from './clipboard-types.js';
 const FORMAT='org.klenwriter.kwdj/clipboard-fragment/1';
 const object=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -133,7 +133,27 @@ export function encodeClipboardFragment(json:string,binding:ClipboardProfileBind
       throw Error('clipboard.unsupported_semantics');
     }
     children(value.content,value.kind==='inline'?'inline':'blocks',1);
-    if (reply) return {html:chunks.join(''),copyText:reply.text};
-    return {html:chunks.join('')};
+    const html = chunks.join('');
+    if (reply) return {html,copyText:reply.text};
+    if (value.kind === 'inline') {
+      // Pasteboards can discard ASCII whitespace even inside a mark and
+      // consume a leading FEFF as a byte-order mark. Keep the plain flavor
+      // untouched. Count the extra HTML before authorizing a copy or cut.
+      if (needsSpaceEnvelope(value.content)) {
+        const open = '<pre><span>', close = '</span></pre>';
+        // Reserve one text node per validated leaf, one element per mark,
+        // and two elements for the envelope. Never rely on parser coalescing.
+        const htmlNodes = value.content.reduce((count, leaf) => count + 1 + (leaf.marks?.length ?? 0), 2);
+        if (htmlNodes > clipboardDecodeLimits.nodes
+            || units + open.length + close.length > clipboardDecodeLimits.sourceUtf16) return null;
+        return {html:open + html + close};
+      }
+      if (html.startsWith('\ufeff')) {
+        const entity = '&#65279;';
+        if (units - 1 + entity.length > clipboardDecodeLimits.sourceUtf16) return null;
+        return {html:entity + html.slice(1)};
+      }
+    }
+    return {html};
   }catch{return null;}
 }

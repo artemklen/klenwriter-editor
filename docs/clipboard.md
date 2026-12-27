@@ -34,10 +34,29 @@ Declared files/media prevent text fallback. The reserved internal MIME
 `application/vnd.klenwriter.editor.fragment+json` receives explicit refusal;
 it does not change profiles or authorize a structured payload.
 
-Copy writes an unformatted inline selection of spaces as bare HTML text.
-Paste preserves ordinary spaces (U+0020),
-non-breaking spaces (U+00A0) and narrow non-breaking spaces (U+202F) in
-such a fragment. The decoder still ignores indentation between HTML blocks.
+An inline selection can consist entirely of Unicode space separators
+(`Zs`, including U+0020, U+00A0, U+2009, U+202F and U+3000), tabs (U+0009)
+and literal zero-width no-break spaces (U+FEFF). Paste preserves those
+characters and their supported marks. Bare horizontal whitespace is valid
+as a complete HTML fragment. Indentation between blocks and standalone
+whitespace containing a line break still do not create paragraphs.
+
+Browsers can drop spaces and tabs on the way to the system clipboard.
+For a whitespace-only inline selection containing U+0020 or TAB, the HTML
+writer encloses the escaped fragment and its marks in `<pre><span>…</span></pre>`.
+The decoder accepts this form only as an isolated fragment with the same
+whitespace restriction. General preformatted blocks remain unsupported.
+The writer escapes a leading U+FEFF as `&#65279;` so the browser cannot
+consume it as a byte-order mark. If the extra HTML would exceed 524288
+UTF-16 units, the codec refuses the write before a cut can delete text.
+The whitespace wrapper must also fit the 8192-node limit, counting both
+wrapper elements, each text leaf and each mark.
+
+The editor supplies the original characters in `text/plain` and preserves
+the plain string it actually receives. A plain-only consumer may lose an
+initial U+FEFF in transit. Chromium and WebKit on Linux X11 both dropped it
+in plain text during testing. Keep the HTML representation for a lossless
+round trip. A successful paste takes one Undo and leaves recovery available.
 
 When copying one prose paragraph, a range can start at the end of the
 preceding paragraph or end at the start of the next one. The mounted KWDJ
