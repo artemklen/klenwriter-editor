@@ -341,7 +341,8 @@ export interface HostFocus {
  readonly failure:DomRefusal|SelectionReadFailure|null;
 }
 export interface MountedHostRequests {
- status():Readonly<{status:'available';stamp:DeepReadonly<StampDto>;
+ /** Optionally check that a particular capture is still live without claiming it. */
+ status(request?:MountedHostRequest):Readonly<{status:'available';stamp:DeepReadonly<StampDto>;
    context:DeepReadonly<SessionContextV2>}>|DomRefusal;
  capture(options?:{readonly focusScope?:HTMLElement}):MountedHostCapture;
  complete(request:MountedHostRequest,command:CommandDto,

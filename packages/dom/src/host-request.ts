@@ -89,7 +89,7 @@ export class HostRequestOwner {
   #counts={focusContinuations:0};
   constructor(configuration:Configuration){
     this.#configuration=configuration;
-    this.api=Object.freeze({status:()=>this.status(),capture:(options?:{readonly focusScope?:HTMLElement})=>this.capture(options),
+    this.api=Object.freeze({status:(request?:MountedHostRequest)=>this.status(request),capture:(options?:{readonly focusScope?:HTMLElement})=>this.capture(options),
       complete:(request:MountedHostRequest,command:CommandDto,options?:{readonly focus?:'native_result'|'none'})=>this.complete(request,command,options),
       cancel:(request:MountedHostRequest,options?:{readonly focus?:boolean})=>this.cancel(request,options),release:(request:MountedHostRequest)=>this.release(request)});
     hostOwners.set(this.api,this);
@@ -130,9 +130,10 @@ export class HostRequestOwner {
     }
   }
   publication():void {this.#sweep();}
-  status():ReturnType<MountedHostRequests['status']>{
+  status(request?:MountedHostRequest):ReturnType<MountedHostRequests['status']>{
     this.#sweep();const c=this.#configuration;
     if(!c)return this.#failure('dom.disposed');
+    if(request!==undefined && !this.#live.has(request))return this.#failure(this.#retired.has(request)?'dom.stale_host_request':'dom.invalid_host_request');
     const failure=c.guard();if(failure)return this.#phase(failure);
     const stamp=c.capture(),context=c.context();
     return stamp && context?Object.freeze({status:'available' as const,stamp,context}):this.#failure('dom.not_ready');

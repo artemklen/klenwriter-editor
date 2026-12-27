@@ -87,6 +87,21 @@ function harness(authorizeMediaIdentity){
   };
 }
 
+test('OSR-359 status checks the original request without consuming it or accepting a copy',()=>{
+  const h=harness(),request=h.capture(),other=h.capture();
+  const {status,release}=h.owner.api;
+  assert.deepEqual(status(request),status());
+  assert.equal(status({...request}).diagnostic.code,'dom.invalid_host_request');
+  assert.equal(status(request).status,'available');
+  assert.equal(release(request),true);
+  assert.equal(status(request).status,'dom_refused');
+  assert.equal(status(other).status,'available');
+  h.owner.retire();
+  assert.equal(status(other).diagnostic.code,'dom.stale_host_request');
+  assert.equal(status().status,'available');
+  h.assertReleased();
+});
+
 test('HR01/02 controlled status is allocation/callback-free',()=>{
   const h=harness();h.setGuard('dom.not_ready');assert.equal(h.owner.api.status().diagnostic.code,'dom.not_ready');
   h.setGuard(null);const result=h.owner.api.status();assert.equal(result.status,'available');assert.deepEqual(result.stamp,h.state().stamp);assert.deepEqual(result.context,h.context);

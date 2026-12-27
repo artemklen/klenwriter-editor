@@ -11,6 +11,7 @@ import { kwdjCommand } from '@klenwriter/editor-kwdj';
 import { kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
 import { loadSdkV2, sdkBuildId } from '@klenwriter/editor-sdk';
 import type { LazyWasmLoaderV2 } from '@klenwriter/editor-sdk';
+import { checkAngularUi } from './angular-ui-fixture.js';
 
 @Component({
   imports: [KlenwriterEditorDirective],
@@ -259,7 +260,8 @@ export async function runAngularBindingProbe(load: LazyWasmLoaderV2 = () => load
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     check(reentrantHost.readyEvents === 0 && nativeSessions() === 0, 'A loader that retired its view leaked a native session');
 
-    return { ready: true, mode: 'editable', revision: revision.after.revision, lifecycle: mounted.lifecycle,
+    await checkAngularUi(options, nativeSessions);
+    return { angularUi: true, ready: true, mode: 'editable', revision: revision.after.revision, lifecycle: mounted.lifecycle,
       mountedSessions: released.sdk.sessions, nativeSessions: nativeSessions(),
       retiredWhileLoading: true, retiredInsideLoader: true, modeBeforeReady: true, modeAfterComposition: true };
   } finally {

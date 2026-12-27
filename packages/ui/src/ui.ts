@@ -628,7 +628,9 @@ class Ui implements EditorUi {
     return Object.freeze({ context, state, catalog: catalog.value.commands, block });
   }
   #sameCapture(pending: Pending, context: UiActionContext): boolean {
-    return same(pending.context.context, context.context) && same(pending.context.state.stamp, context.state.stamp) && same(pending.context.state.selection, context.state.selection);
+    return same(pending.context.context, context.context) && same(pending.context.state.stamp, context.state.stamp)
+      && same(pending.context.state.selection, context.state.selection)
+      && this.#options?.editor.hostRequests.status(pending.request).status === 'available';
   }
   #capture(scope: HTMLElement, preferSelection = false): Pending | null {
     if (this.#destroyed || !this.#initialized || this.#tasks.size) return null;

@@ -224,6 +224,27 @@ for (const [id, path, direction] of [
   });
 }
 
+test('OSR-359 a refused replacement retires a drag before pointer release', async ({ page }) => {
+  const before = await mount(page, [p('a'), p('b'), p('c')], [0, 0], { toolbar: [], drag: true });
+  const target = await page.locator('.ui-fixture-editor p').last().boundingBox();
+  await page.locator('[data-editor-ui-control="drag"]').hover();
+  await page.mouse.down();
+  await page.mouse.move(target.x + 12, target.y + target.height / 2, { steps: 8 });
+  const preview = page.locator('.kw-ui-drag-preview');
+  await expect(preview).toBeVisible();
+  const result = await page.evaluate(async () => {
+    const { editor, controls } = window.host;
+    const refused = await editor.replace(new Uint8Array([255]));
+    controls.refresh();
+    return { code: refused.diagnostic?.code, resources: controls.resources() };
+  });
+  expect(result.code).toBe('dom.invalid_utf8');
+  expect(result.resources).toMatchObject({ dragGestures: 0, pointerCaptures: 0, hostRequests: 0 });
+  await expect(preview).toBeHidden();
+  await page.mouse.up();
+  expect(await snapshot(page)).toEqual(before);
+});
+
 test('OSR-357 drag starts on the same whole task as the handle menu, never just the first paragraph', async ({
   page,
 }) => {

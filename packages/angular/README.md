@@ -25,6 +25,20 @@ The [Angular quickstart](https://github.com/artemklen/klenwriter-editor/blob/mai
 configuration and an `@klenwriter/editor-ui` toolbar. Try selecting a word,
 making it bold, saving and reopening it.
 
+## Optional toolbar
+
+Starting with 1.6.0, pass `[kwEditorUi]="{ create: createUi, slots: { toolbar, gutter, entry } }"`.
+The host factory receives a `KlenwriterEditorUiContext` and returns
+`createEditorUi({ ...context, profile })` from `@klenwriter/editor-ui`.
+Angular owns attachment, the `editorUiReady` output and teardown.
+The first editable mode starts the UI. A canvas-only app can omit the UI package.
+
+Keep `kwEditor` and `kwEditorUi` stable after the first render, including
+during loading. Rebinding them produces a development warning and leaves
+the original mount in place. Use `kwEditorLocale` and `kwEditorMode` for live
+changes. After `mounted().replace(bytes)`, call `refreshUi()` in `finally`.
+See the [component and template](https://github.com/artemklen/klenwriter-editor/blob/main/docs/quickstart-angular.md#let-the-angular-directive-own-the-toolbar).
+
 ## License
 
 The current source uses [MIT + NO CLAUDE (MITNC-1.0)](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE).

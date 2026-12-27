@@ -237,6 +237,13 @@ exact bookmark, полный stamp/context и intent до ухода focus. Scop
 HTMLElement того же документа, вне editing root и не содержащий его. Hidden
 scope можно создать заранее. Копия descriptor не получает authority.
 
+`hostRequests.status()` проверяет общую доступность команд. Перед обновлением
+меню можно передать в `hostRequests.status(request)` исходный объект запроса.
+Проверка не расходует запрос. При замене документа редактор отзывает запросы,
+даже если новые данные отклонены и версия документа осталась прежней.
+После `await editor.replace(bytes)` вызовите `ui.refresh()` в `finally`, чтобы
+закрыть меню с отозванным запросом. В Angular для этого есть `binding.refreshUi()`.
+
 `complete(request, command, {focus:'native_result' | 'none'})` — одна terminal
 попытка. Старый bookmark не восстанавливается перед SDK completion. Original
 Submission/Ok/Refused/fatal/queued сохраняется; отдельный `focus` promise сообщает

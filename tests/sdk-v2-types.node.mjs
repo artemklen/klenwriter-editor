@@ -102,6 +102,10 @@ const services:HostServices={
   async lookupReference({entityId}) {return {status:'ok',value:{entityId,label:'Example'}};},
 };
 declare const mounted:MountedHostRequests;
+const held = mounted.capture();
+if (held.status === 'captured') mounted.status(held.request);
+// @ts-expect-error Only a mounted request can be checked.
+mounted.status({});
 const run=runMountedHostService(mounted,{
   request:{kind:'create'},service:services.editLink!,
   command(choice){return choice.kind==='set'?{id:'set',payload_json:JSON.stringify(choice.link)}:{id:'remove',payload_json:'{}'};},
