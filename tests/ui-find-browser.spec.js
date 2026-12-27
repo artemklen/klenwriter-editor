@@ -121,7 +121,7 @@ test.beforeEach(async ({ page }) => {
         element.className = 'ui-fixture-editor';
         element.setAttribute('aria-label', config.locale === 'en' ? 'Document' : 'Документ');
         if (config.scroll) {
-          element.style.height = '160px';
+          element.style.height = config.height ?? '160px';
           element.style.overflow = 'auto';
         }
         wrapper.append(toolbar, element, gutter, entry);
@@ -178,7 +178,12 @@ test.beforeEach(async ({ page }) => {
             wrapper.append(editorElement);
           }
           const created = ui.createEditorUi({
-            editor, editorElement, slots: { toolbar, gutter, entry }, locale: record.locale, profile,
+            editor, editorElement, slots: { toolbar, gutter, entry }, locale: record.locale,
+            profile: config.drag ? () => ({ ...profile(), drag: {
+              move: ({source}, target) => kwdj.kwdjCommand({
+                kind:'move', node:source.id, parent:target.parent, before_index:target.before_index,
+              }),
+            } }) : profile,
             find,
           });
           if (!created || created.status) throw Error(`ui ${JSON.stringify(created)}`);
@@ -2051,6 +2056,164 @@ test('OSR-424 insert and Undo keep the highlighted suffix attached across 4096 f
   expect(restored.selection).toEqual(before.selection);
   expect(restored.canonical).toBe(before.canonical);
   await inspect.dispose();
+});
+
+const manyHits = word => prose(Array.from({length:256}, () => paragraph((word+' ').repeat(16))));
+
+test('OSR-425 windows secondary highlights while navigating and replacing the whole chapter', async ({page}) => {
+  const {id} = await mount(page, manyHits('cat'), {locale:'en', scroll:true, height:'32vh'});
+  const root = page.locator('#'+id);
+  const editor = root.locator('.ui-fixture-editor');
+  const input = root.getByRole('searchbox');
+  await call(page, 'selectRange', id, 3, 1);
+  const {canonical, history, revision, selection} = await call(page, 'read', id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await input.fill('cat');
+  await root.locator('[data-editor-ui-find-replace]').fill('dog');
+  const preview = root.locator('[data-editor-ui-find-preview]');
+  const check = async (index, revealed) => {
+    await frames(page);
+    const result = await root.evaluate((wrapper, index) => {
+      const find = wrapper.querySelector('[data-editor-ui-find]');
+      const host = wrapper.querySelector('.ui-fixture-editor');
+      const rows = [...host.querySelectorAll('p')];
+      const nodes = rows.map(row => document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode());
+      const top = host.getBoundingClientRect().top + host.clientTop;
+      const bottom = top + host.clientHeight;
+      const current = [...CSS.highlights.get(find.dataset.highlightCurrent)];
+      const others = [...CSS.highlights.get(find.dataset.highlightMatch)];
+      const hits = new Set();
+      for (const range of [...current, ...others]) {
+        const row = nodes.indexOf(range.startContainer);
+        const at = row * 16 + range.startOffset / 4;
+        if (row < 0 || !Number.isInteger(at) || range.startContainer !== range.endContainer
+          || range.toString() !== 'cat' || hits.has(at)) throw Error('stale or duplicate hit');
+        hits.add(at);
+      }
+      const missing = [];
+      rows.forEach((row, i) => {
+        const box = row.getBoundingClientRect();
+        // Check the next fast scroll before the browser delivers its event.
+        // The 60k-word trace advances up to 2.71 viewports in one frame.
+        const margin = 2.71 * host.clientHeight;
+        if (box.bottom <= top - margin || box.top >= bottom + margin) return;
+        for (let j = 0; j < 16; j++) if (!hits.has(i * 16 + j)) missing.push(i * 16 + j);
+      });
+      const [active] = current;
+      const rect = active.getBoundingClientRect();
+      return {missing, painted:hits.size, active:current.length === 1 && active.startContainer === nodes[Math.floor(index/16)]
+        && active.startOffset === index%16*4, visible:rect.top >= top && rect.bottom <= bottom};
+    }, index);
+    expect(result).toMatchObject({missing:[], active:true, visible:revealed});
+    expect(result.painted).toBeGreaterThan(16);
+    expect(result.painted).toBeLessThan(2048);
+    expect(await call(page, 'read', id)).toMatchObject({canonical, history, revision, selection,
+      find:{count:'4096', index:String(index+1), replaceAllDisabled:false}});
+    await expect(preview).toHaveText('4096 to change · 0 protected · 0 unchanged · 256 text nodes');
+    return result.painted;
+  };
+  await check(0, true);
+  await input.press('Shift+Enter');
+  await check(4095, true);
+  let painted;
+  for (const part of [0.5, 0.2]) {
+    await editor.evaluate((host, part) => { host.scrollTop = host.scrollHeight * part; }, part);
+    painted = await check(4095, false);
+  }
+  await page.setViewportSize({width:1280, height:1190});
+  expect(await check(4095, false)).toBeGreaterThan(painted);
+  await input.press('Enter');
+  await check(0, true);
+  await root.locator('[data-editor-ui-find-replace-all]').click();
+  const after = await call(page, 'read', id);
+  expect(after.find.resultText).toBe('Replaced 4096');
+  expect(JSON.parse(after.canonical)).toEqual(manyHits('dog'));
+  expect(after.history.undo_entries).toBe('1');
+  await call(page, 'history', id, 'undo');
+  expect((await call(page, 'read', id)).canonical).toBe(canonical);
+  await editor.evaluate(host => { host.scrollTop = host.scrollHeight; });
+  await input.press('Escape');
+  await frames(page);
+  expect(await page.evaluate(() => CSS.highlights.size)).toBe(0);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await frames(page);
+  await call(page, 'replace', id, documents.cats);
+  await frames(page);
+  expect(await page.evaluate(() => CSS.highlights.size)).toBe(0);
+  expect((await call(page, 'read', id)).find.count).toBe('0');
+});
+
+test('OSR-425 native highlights follow autoscroll before a block drag ends', async ({page}) => {
+  const {id} = await mount(page, manyHits('cat'), {locale:'en', scroll:true, drag:true});
+  const root = page.locator('#'+id);
+  const editor = root.locator('.ui-fixture-editor');
+  await call(page, 'selectRange', id, 0, 0);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.getByRole('searchbox').fill('cat');
+  await editor.focus();
+  await frames(page);
+  const before = await call(page, 'read', id);
+  const handle = root.locator('[data-editor-ui-control=drag]');
+  await handle.hover();
+  const box = await editor.boundingBox();
+  await page.mouse.down();
+  try {
+    await page.mouse.move(box.x+100, box.y+box.height-10, {steps:4});
+    await expect.poll(() => editor.evaluate(host => host.scrollTop / host.clientHeight),
+      {timeout:8000}).toBeGreaterThan(5);
+    expect(await call(page, 'resources', id)).toMatchObject({dragGestures:1, pointerCaptures:1});
+    const painted = await root.evaluate(wrapper => {
+      const find = wrapper.querySelector('[data-editor-ui-find]');
+      const host = wrapper.querySelector('.ui-fixture-editor');
+      const middle = host.getBoundingClientRect().top + host.clientHeight/2;
+      const row = [...host.querySelectorAll('p')].find(p => p.getBoundingClientRect().top >= middle);
+      return [...CSS.highlights.get(find.dataset.highlightMatch)].filter(r => row.contains(r.startContainer)).length;
+    });
+    expect(painted).toBe(16);
+  } finally {
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+  }
+  expect(await call(page, 'read', id)).toMatchObject({
+    canonical:before.canonical, selection:before.selection, history:before.history, find:{count:'4096'},
+  });
+});
+
+test('OSR-425 fallback measures nearby blocks after scrolling and clears on a chapter switch', async ({page}) => {
+  await page.evaluate(() => Object.defineProperty(window, 'Highlight', {configurable:true, value:undefined}));
+  const {id} = await mount(page, manyHits('cat'), {locale:'en', chapterShell:true, scroll:true});
+  const root = page.locator('#'+id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.getByRole('searchbox').fill('cat');
+  await frames(page);
+  const {reads, marks, aligned} = await root.locator('.ui-fixture-editor').evaluate(async host => {
+    const original = Range.prototype.getClientRects;
+    let reads = 0;
+    Range.prototype.getClientRects = function () { reads++; return original.call(this); };
+    try {
+      const row = host.querySelectorAll('p')[120];
+      host.scrollTop += row.getBoundingClientRect().top - host.getBoundingClientRect().top - 160;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const range = document.createRange();
+      const node = document.createTreeWalker(row, NodeFilter.SHOW_TEXT).nextNode();
+      range.setStart(node, 0);
+      range.setEnd(node, 3);
+      const hit = range.getBoundingClientRect();
+      const marks = [...document.querySelectorAll('[data-editor-ui-find-mark]')];
+      return {reads, marks:marks.length, aligned:marks.some(mark => {
+        const box = mark.getBoundingClientRect();
+        return Math.abs(box.top-hit.top) <= 1 && Math.abs(box.left-hit.left) <= 1;
+      })};
+    } finally { Range.prototype.getClientRects = original; }
+  });
+  expect(aligned).toBe(true);
+  expect(reads).toBeGreaterThanOrEqual(marks);
+  expect(reads).toBeLessThan(2048);
+  await expect(page.locator('[data-editor-ui-find-mark=current]')).toHaveCount(0);
+  await call(page, 'replace', id, documents.cats);
+  await frames(page);
+  await expect(page.locator('[data-editor-ui-find-layer]')).toHaveCount(0);
+  expect((await call(page, 'read', id)).find.open).toBe(false);
 });
 
 test('OSR-385 reuses live ranges while open and releases them on close and chapter change', async ({ page }) => {

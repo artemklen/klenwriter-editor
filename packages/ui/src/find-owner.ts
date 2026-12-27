@@ -17,6 +17,8 @@ const BLOCK = new Set([
 ]);
 // KWDJ apply_ranges checks one edit per text leaf against TransactionLimits.operations.
 const MAX_REPLACE_NODES = 256;
+// Avoid extra layout reads for short result lists. This only affects paint.
+const MIN_WINDOWED_SECONDARY_RANGES = 512;
 const MATCH_BG = '#f3d36b';
 const MATCH_INK = '#2a2416';
 const CURRENT_BG = '#e07a14';
@@ -31,7 +33,7 @@ interface DomSegment {
 }
 interface PaintApi {
   readonly registry: { set(name: string, value: unknown): void; delete(name: string): void };
-  readonly ctor: new (...ranges: Range[]) => { add(range: Range): unknown };
+  readonly ctor: new (...ranges: Range[]) => { add(range: Range): unknown; delete(range: Range): unknown };
 }
 
 function button(document: Document, className: string): HTMLButtonElement {
@@ -140,16 +142,52 @@ function* scrollports(host: HTMLElement): Iterable<HTMLElement> {
   }
 }
 
-function lineVisibility(range: Range, host: HTMLElement, area: VisibleArea): 'inside' | 'partial' | 'outside' {
+function clippedArea(host: HTMLElement, area: VisibleArea): VisibleArea {
   let { top, bottom } = area;
   for (const node of scrollports(host)) {
     const start = node.getBoundingClientRect().top + node.clientTop;
     top = Math.max(top, start);
     bottom = Math.min(bottom, start + node.clientHeight);
   }
+  return { top, bottom };
+}
+
+function lineVisibility(range: Range, host: HTMLElement, area: VisibleArea): 'inside' | 'partial' | 'outside' {
+  const { top, bottom } = clippedArea(host, area);
   const rect = range.getBoundingClientRect();
   if (bottom <= top || rect.bottom <= top || rect.top >= bottom) return 'outside';
   return rect.top >= top && rect.bottom <= bottom ? 'inside' : 'partial';
+}
+
+// Distant registered highlights slow down scrolling in WebKit. Measure
+// one box per matching block and allow for the next scroll before its event.
+// The complete live ranges remain available for navigation and DOM repair.
+function matchWindow(host: HTMLElement, ranges: readonly Range[]): (() => Range[]) | null {
+  if (ranges.length < MIN_WINDOWED_SECONDARY_RANGES) return null;
+  const blocks = new Map<Element, Range[]>();
+  for (const range of ranges) {
+    const node = range.commonAncestorContainer;
+    let block = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+    while (block && block !== host && !BLOCK.has(block.tagName)) block = block.parentElement;
+    if (!block || block === host) return null;
+    const group = blocks.get(block);
+    if (group) group.push(range);
+    else blocks.set(block, [range]);
+  }
+  if (blocks.size < 2) return null;
+  return () => {
+    const { top, bottom } = clippedArea(host, { top: 0, bottom: host.ownerDocument.defaultView!.innerHeight });
+    // The 60k-word scroll benchmark moves up to 2.71 viewports per frame.
+    const margin = 3 * Math.max(0, bottom - top);
+    const visible: Range[] = [];
+    for (const [block, group] of blocks) {
+      const box = block.getBoundingClientRect();
+      // A display:contents wrapper has no box of its own.
+      if (box.height && (box.bottom < top - margin || box.top > bottom + margin)) continue;
+      for (const range of group) visible.push(range);
+    }
+    return visible;
+  };
 }
 
 function reveal(range: Range, host: HTMLElement, viewport: VisibleArea | null): void {
@@ -243,9 +281,10 @@ export class FindOwner {
   #sheet: CSSStyleSheet | null = null;
   #matchName: string;
   #currentName: string;
+  #updateMatches: (() => void) | null = null;
   #removeOverlay: (() => void) | null = null;
   #scheduleOverlay: (() => void) | null = null;
-  #overlayFrame: number | null = null;
+  #paintFrame: number | null = null;
   #revealFrame: number | null = null;
   #destroyed = false;
 
@@ -419,7 +458,21 @@ export class FindOwner {
 
   listeners(): number { return this.#removals.length + (this.#removeOverlay ? 2 : 0) + (this.#stopWriting ? 2 : 0); }
   animationFrames(): number {
-    return Number(this.#revealFrame !== null) + Number(this.#overlayFrame !== null);
+    return Number(this.#revealFrame !== null) + Number(this.#paintFrame !== null);
+  }
+
+  // Block dragging pauses the ordinary UI refresh, but can still scroll.
+  // Update CSS ranges only, without taking a snapshot or revealing a match.
+  scheduleHighlightUpdate(): void {
+    if (this.#updateMatches) this.#schedulePaint(this.#updateMatches);
+  }
+
+  #schedulePaint(draw: () => void): void {
+    if (this.#paintFrame !== null) return;
+    this.#paintFrame = this.#document.defaultView!.requestAnimationFrame(() => {
+      this.#paintFrame = null;
+      draw();
+    });
   }
 
   setLocale(locale: UiLocale): void {
@@ -481,6 +534,9 @@ export class FindOwner {
       if (sameDocument(this.#stamp, stamp)) {
         // Synchronous command checks must not call the host inside a replacement.
         if (fromFrame && (this.#viewportChange || this.#scrolled)) this.#syncViewport();
+        // Manual scroll can leave the current match behind. Keep painting
+        // nearby results even after automatic reveal tracking has ended.
+        if (fromFrame) this.#updateMatches?.();
         return;
       }
       if (this.#changedChapter(stamp)) {
@@ -999,18 +1055,30 @@ export class FindOwner {
     const current = ranges[this.#index];
     if (!current) return;
     const others = ranges.filter((_, index) => index !== this.#index);
+    const nearby = matchWindow(this.#editorElement, others);
     const api = paintApi(this.#document.defaultView!);
     if (api && this.#sheet) {
       if (others.length) {
         const highlights = new api.ctor();
-        for (const range of others) highlights.add(range);
+        if (nearby) {
+          let painted = new Set<Range>();
+          this.#updateMatches = () => {
+            const next = new Set(nearby());
+            for (const range of painted) if (!next.has(range)) highlights.delete(range);
+            for (const range of next) if (!painted.has(range)) highlights.add(range);
+            painted = next;
+          };
+          this.#updateMatches();
+        } else {
+          for (const range of others) highlights.add(range);
+        }
         api.registry.set(this.#matchName, highlights);
       }
       api.registry.set(this.#currentName, new api.ctor(current));
     }
-    const overlay = !api || !this.#sheet;
+    const overlay = api && this.#sheet ? null : nearby ?? (() => others);
     if (!revealMatch || this.#deferReveal) {
-      if (overlay) this.#overlay(others, current);
+      if (overlay) this.#overlay(overlay, current);
       return;
     }
     // Firefox scrolls the focused input back into view after the input event.
@@ -1021,19 +1089,19 @@ export class FindOwner {
       const area = visibleArea(this.#behavior, this.#document.defaultView!.innerHeight);
       if (this.#destroyed || !this.#open || this.#changedChapter(this.#editor.capture())) return;
       reveal(current, this.#editorElement, area);
+      this.#updateMatches?.();
       this.#trackedWidth = this.#document.defaultView!.innerWidth;
       this.#trackedArea = area ?? { top: 0, bottom: this.#document.defaultView!.innerHeight };
-      if (overlay) this.#overlay(others, current);
+      if (overlay) this.#overlay(overlay, current);
     });
   }
 
-  #overlay(others: readonly Range[], current: Range): void {
+  #overlay(others: () => readonly Range[], current: Range): void {
     const view = this.#document.defaultView!;
     const layer = this.#document.createElement('div');
     layer.className = 'kw-ui-find-layer';
     layer.dataset.editorUiFindLayer = '';
     const draw = () => {
-      this.#overlayFrame = null;
       // Fixed marks are outside the editor. Clip them to its scrollports
       // so offscreen matches cannot cover adjacent controls.
       let left = 0, top = 0, right = view.innerWidth, bottom = view.innerHeight;
@@ -1067,15 +1135,13 @@ export class FindOwner {
           marks.append(mark);
         }
       };
-      for (const range of others) paint(range, 'match');
+      for (const range of others()) paint(range, 'match');
       paint(current, 'current');
       layer.replaceChildren(marks);
     };
     // Retain the live ranges. Scrolling should neither search again nor
     // pull the reader back to the active match.
-    const schedule = () => {
-      if (this.#overlayFrame === null) this.#overlayFrame = view.requestAnimationFrame(draw);
-    };
+    const schedule = () => this.#schedulePaint(draw);
     draw();
     this.#document.body.append(layer);
     view.addEventListener('scroll', schedule, true);
@@ -1084,13 +1150,16 @@ export class FindOwner {
     this.#removeOverlay = () => {
       view.removeEventListener('scroll', schedule, true);
       view.removeEventListener('resize', schedule);
-      if (this.#overlayFrame !== null) view.cancelAnimationFrame(this.#overlayFrame);
-      this.#overlayFrame = null;
       layer.remove();
     };
   }
 
   #clearPaint(): void {
+    this.#updateMatches = null;
+    if (this.#paintFrame !== null) {
+      this.#document.defaultView?.cancelAnimationFrame(this.#paintFrame);
+      this.#paintFrame = null;
+    }
     this.#viewportChange = null;
     this.#scrolled = false;
     if (!this.#open || this.#destroyed || this.#unavailable) this.#trackedArea = null;
