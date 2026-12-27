@@ -17,6 +17,6 @@
     "esbuild": "0.28.2"
   },
   "overrides": {
-    "entities": "8.1.0"
+    "entities": "9.0.0"
   }
 }

@@ -14,7 +14,7 @@ const entry = 'packages/kwdj/src/clipboard-parser.ts';
 const output = 'packages/kwdj/dist/clipboard-parser.js';
 const metafilePath = 'packages/kwdj/dist/clipboard-parser.meta.json';
 export const clipboardParserManifestPath = 'packages/kwdj/dist/clipboard-parser.manifest.json';
-const versions = Object.freeze({ parse5: '8.0.1', entities: '8.1.0', esbuild: '0.28.2' });
+const versions = Object.freeze({ parse5: '8.1.1', entities: '9.0.0', esbuild: '0.28.2' });
 const dependencies = Object.freeze([
   { name: 'parse5', license: 'MIT', notice: 'packages/kwdj/dist/clipboard-parser.LICENSE.parse5.txt' },
   { name: 'entities', license: 'BSD-2-Clause', notice: 'packages/kwdj/dist/clipboard-parser.LICENSE.entities.txt' },
@@ -50,7 +50,7 @@ function packageFacts() {
     assert.equal(locked.license, license); assert.equal(locked.dev ?? false, false);
     assert.equal(locked.resolved, `https://registry.npmjs.org/${name}/-/${name}-${versions[name]}.tgz`);
     assert.match(locked.integrity, /^sha512-[A-Za-z0-9+/]+={0,2}$/);
-    assert.deepEqual(installed.dependencies ?? {}, name === 'parse5' ? { entities: '^8.0.0' } : {});
+    assert.deepEqual(installed.dependencies ?? {}, name === 'parse5' ? { entities: '^9.0.0' } : {});
     assert.deepEqual(locked.dependencies ?? {}, installed.dependencies ?? {});
     return { name, version: installed.version, license, resolved: locked.resolved,
       integrity: locked.integrity, integritySource: 'package-lock.json archive integrity; not a recomputed installed-directory SRI',
@@ -130,7 +130,8 @@ export async function buildClipboardParser() {
   outputs.set(metafilePath, Buffer.from(json(result.metafile)));
   for (const dependency of facts.runtime) outputs.set(dependency.notice, readFileSync(resolve(root, dependency.originalLicense.path)));
   const noticePath = 'packages/kwdj/dist/clipboard-parser.NOTICE.txt';
-  const notices = ['Clipboard parser dependency notices', 'Bundled runtime: parse5 8.0.1 (MIT), entities 8.1.0 (BSD-2-Clause).',
+  const runtime = facts.runtime.map(dep => `${dep.name} ${dep.version} (${dep.license})`).join(', ');
+  const notices = ['Clipboard parser dependency notices', `Bundled runtime: ${runtime}.`,
     'Original license texts follow without alteration. esbuild is build-only, not bundled runtime.', '',
     ...facts.runtime.flatMap(dep => [`=== ${dep.name} ${dep.version} — ${dep.license} ===`,
       readFileSync(resolve(root, dep.originalLicense.path), 'utf8'), ''])].join('\n');
