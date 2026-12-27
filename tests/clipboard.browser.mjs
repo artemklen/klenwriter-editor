@@ -457,6 +457,72 @@ test('CB04 writer rejection preserves exact source and history',async({page})=>{
   const {id}=await call(page,'mount',{writer:'reject'});await call(page,'select',id,plainSelection,plainDom);const before=await checkpoint(page,id,'before refused writer');const cut=await call(page,'copy',id,'cut');expect(cut.status).toBe('write_failed');expect(cut.clipboard).toBe('unconfirmed');pure(await checkpoint(page,id,'writer failure unchanged'),before);
 });
 
+const html427 = '<meta charset="utf-8"><b id="docs-internal-guid-123" style="font-weight:normal">'
+  +'<span style="font-weight:700">Клён</span> <span style="font-style:italic">и дуб</span></b>';
+for (const version of ['1.0.0','1.1.0']) {
+  test('OSR-427 a neutral b preserves exact marks across a directed replacement, Undo and Redo '+version, async ({page}) => {
+    const config = version === '1.1.0' ? replyProfile : {};
+    for (const plain of [true,false]) {
+      const {id} = await call(page,'mount',{...config,source:doc([p('ДоXXXПосле')])});
+      await call(page,'select',id,{anchor:text([0,0],5),focus:text([0,0],2)},
+        {anchor:dom([0,0,0],5),focus:dom([0,0,0],2)});
+      const before = await checkpoint(page,id,'before external inline replacement');
+      const result = await call(page,'paste',id,{'text/html':html427,...(plain && {'text/plain':'Клён и дуб'})});
+      expect(result).toMatchObject({status:'inserted',diagnostics:['clipboard.editor_metadata_ignored'],recovery:'none'});
+      const after = await checkpoint(page,id,'external inline replacement');
+      expect(canonical(after)).toEqual(doc([{type:'paragraph',content:[
+        {type:'text',text:'До'},{type:'text',text:'Клён',marks:[{type:'strong'}]},
+        {type:'text',text:' '},{type:'text',text:'и дуб',marks:[{type:'emphasis'}]},{type:'text',text:'После'},
+      ]}]));
+      expect(after.dom).not.toMatch(/docs-internal-guid|font-weight|font-style/);
+      expect(after.state.history.undo_entries).toBe('1');
+      expect(published(after)).toHaveLength(1);
+      expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+      const undone = await checkpoint(page,id,'one Undo restores directed range');
+      expect(undone.canonical).toBe(before.canonical);
+      expect(undone.state.selection).toEqual(before.state.selection);
+      expect(undone.raw).toEqual(before.raw);
+      expect(response(await call(page,'history',id,'redo')).status).toBe('ok');
+      const redone = await checkpoint(page,id,'one Redo restores distinct marks');
+      expect(redone.canonical).toBe(after.canonical);
+      expect(redone.state.selection).toEqual(after.state.selection);
+    }
+  });
+}
+
+test('OSR-427 inert styles, diagnosed plain fallback and raw recovery for unsupported formatting', async ({page}) => {
+  const {id} = await call(page,'mount',{source:doc([p('A')])});
+  const caret = text([0,0],1), point = dom([0,0,0],1);
+  await call(page,'select',id,{anchor:caret,focus:caret},{anchor:point,focus:point});
+  const before = await checkpoint(page,id,'before controlled HTML');
+  const inert = '<b style="font-weight:normal;background-image:url(/clipboard-unexpected/image)">B</b>';
+  expect(await call(page,'paste',id,{'text/html':inert})).toMatchObject({
+    status:'inserted',diagnostics:['clipboard.editor_metadata_ignored'],
+  });
+  const neutral = await checkpoint(page,id,'no CSS applied');
+  expect(canonical(neutral)).toEqual(doc([p('AB')]));
+  expect(neutral.dom).not.toContain('clipboard-unexpected');
+  expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+  const html = '<b style="font-weight:var(--unknown)">discarded</b>';
+  expect(await call(page,'paste',id,{'text/html':html,'text/plain':'plain'})).toMatchObject({
+    status:'inserted',diagnostics:['clipboard.rich_branch_rejected','clipboard.plain_fallback_used','clipboard.unsupported_semantics'],
+  });
+  const plain = await checkpoint(page,id,'only independent plain');
+  expect(canonical(plain)).toEqual(doc([p('Aplain')]));
+  expect(plain.state.history.undo_entries).toBe('1');
+  expect(response(await call(page,'history',id,'undo')).status).toBe('ok');
+  const restored = await checkpoint(page,id,'before refusal');
+  expect(restored.canonical).toBe(before.canonical);
+  expect(await call(page,'paste',id,{'text/html':html})).toMatchObject({
+    status:'refused',diagnostics:['clipboard.unsupported_semantics'],recovery:'retained',
+  });
+  pure(await checkpoint(page,id,'refusal retains the HTML'),restored);
+  const raw = (await call(page,'takeRecovery',id)).capture.representations;
+  expect(raw['text/html'].text).toBe(html);
+  expect(raw['text/plain'].status).toBe('unavailable');
+  expect(await call(page,'takeRecovery',id)).toBeNull();
+});
+
 test('CB05 parser refusal retains both original strings and blocks a new paste until explicit transfer',async({page})=>{
   const {id}=await call(page,'mount');await call(page,'select',id,plainSelection,plainDom);const before=await checkpoint(page,id,'before media branch');
   const plain='independent e\u0301\r\nplain',html='<p>prefix</p><img src="https://example.test/clipboard-resource">';
