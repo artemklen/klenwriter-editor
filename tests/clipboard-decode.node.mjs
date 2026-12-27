@@ -28,6 +28,89 @@ for(const fixture of corpus)test('CDEC corpus '+fixture.id+' preserves untouched
     assert.equal(r.fragment.kind,'blocks');assert.equal(r.fragment.open_start,false);assert.equal(r.fragment.open_end,false);assert.deepEqual(r.fragment.source_profile,binding);
   }else assert.equal(r.status,'refused');
 });
+const metadata427 = ['clipboard.editor_metadata_ignored'];
+const fallback427 = ['clipboard.rich_branch_rejected','clipboard.plain_fallback_used','clipboard.unsupported_semantics'];
+const run427 = (text,...types) => ({text,type:'text',marks:types.map(type=>({type}))});
+const spans427 = '<span style="font-weight:700">Клён</span> <span style="font-style:italic">и дуб</span>';
+const outer427 = body => '<meta charset="utf-8"><b id="docs-internal-guid-123" style="font-weight:normal">'+body+'</b>';
+
+test('OSR-427 a neutral bold wrapper preserves three distinct inline ranges and real paragraph boundaries', async () => {
+  const expected = p(run427('Клён','strong'),t(' '),run427('и дуб','emphasis'));
+  for (const [html,diagnostics] of [
+    ['<b>Клён</b> <i>и дуб</i>',[]],
+    ['<p class="MsoNormal"><b>Клён</b> <i>и дуб</i></p>',metadata427],
+    [spans427,metadata427],
+    ['<b style="font-weight:normal">'+spans427+'</b>',metadata427],
+    [outer427(spans427),metadata427],
+    ['<b style="color:rgb(0, 0, 0); font-family: &quot;A B&quot;; FONT-WEIGHT : 400;">'+spans427+'</b>',metadata427],
+  ]) {
+    for (const plain of ['Клён и дуб',null]) {
+      assertCandidate(await decodeClipboard(input({html,plain})),[expected],diagnostics);
+    }
+  }
+  const html = outer427('<p dir="ltr">'+spans427+'</p><p>Глава</p>');
+  assertCandidate(await decodeClipboard(input({html,plain:null})),[expected,p(t('Глава'))],metadata427);
+  const indented = html.replace('><b','>\n  <b')+'\n';
+  assertCandidate(await decodeClipboard(input({html:indented,plain:null})),[expected,p(t('Глава'))],metadata427);
+});
+
+test('OSR-427 the isolated whitespace envelope applies the span mark without broadening pre support', async () => {
+  const html = '<pre><span style="font-weight:700"> </span></pre>';
+  assertCandidate(await decodeClipboard(input({html,plain:null})),[p(run427(' ','strong'))],metadata427);
+  for (const source of ['\n'+html,html+'\n',html.replace('> </span>','>X</span>')]) {
+    assert.equal((await decodeClipboard(input({html:source,plain:null}))).status,'refused');
+  }
+});
+
+test('OSR-427 style resets are local and do not discard links or leak to siblings', async () => {
+  const html = '<b>A<b style="font-weight:normal">B</b><span style="font-weight:bold; font-style:italic">C</span>D</b>'
+    +'<i>E<span style="font-style: normal">F</span>G</i><span>H</span>'
+    +'<a href="/safe"><span style="font-weight:700">I</span></a>';
+  assertCandidate(await decodeClipboard(input({html,plain:null})),[p(
+    run427('A','strong'),t('B'),run427('C','strong','emphasis'),run427('D','strong'),
+    run427('E','emphasis'),t('F'),run427('G','emphasis'),t('H'),
+    {type:'text',text:'I',marks:[{type:'strong'},{type:'link',attrs:{href:'/safe'}}]},
+  )],metadata427);
+  const inert = '<span style="font-family: &quot;X;font-weight:700;Y&quot;; background:url(x;font-style:italic;y)">X</span>';
+  assertCandidate(await decodeClipboard(input({html:inert,plain:null})),[p(t('X'))],metadata427);
+});
+
+test('OSR-427 unsupported formatting uses only an independent plain source or refuses', async () => {
+  for (const html of [
+    '<b style="font-weight:var(--style)">other</b>',
+    '<b style="font-weight:normal;font-weight:bold">other</b>',
+    '<span style="font-style:oblique">other</span>',
+    '<b style="font:inherit">other</b>',
+    '<b style="font-weight:normal!important">other</b>',
+    '<b style="font-weight:normal;/* font-weight:bold */">other</b>',
+    '<span style="font-weight:\u00a0700">other</span>',
+    '<b style="font-weight:normal"><p>one</p>\u2009<p>two</p></b>',
+    '\u2009'+outer427('<p>one</p>'),
+    outer427('<p>one</p>')+'<br>',
+    '<span style="font-weight:normal; color:rgb(1,2">other</span>',
+    '<b style="font-weight:normal; font-family:&quot;unclosed">other</b>',
+    '<code><span style="font-weight:700">other</span></code>',
+    '<b><p>other</p></b>',
+    '<p class="MsoNormal"><b>other</b><o:p></o:p></p>',
+  ]) {
+    assertCandidate(await decodeClipboard(input({html,plain:'source'})),[p(t('source'))],fallback427);
+    assert.deepEqual(await decodeClipboard(input({html,plain:null})),
+      {status:'refused',diagnostics:['clipboard.unsupported_semantics']},html);
+  }
+});
+
+test('OSR-427 styles never relax the HTML pre-scan, URL policy or parser limits', async () => {
+  const styled = '<span style="font-weight:700">link</span>';
+  const html = outer427('<a href="http://example.test/">'+styled+'</a>');
+  const url_policy = {allow_origin_relative:false,allowed_schemes:['https']};
+  assertCandidate(await decodeClipboard(input({html,url_policy,plain:'label'})),[p(t('label'))],
+    ['clipboard.rich_branch_rejected','clipboard.plain_fallback_used','clipboard.unsafe_url_rejected']);
+  assert.deepEqual(await decodeClipboard(input({html:outer427(styled+'<img src="https://example.test/i">')})),
+    {status:'refused',diagnostics:['clipboard.media_item_forbidden','clipboard.remote_image_forbidden']});
+  assert.deepEqual(await decodeClipboard(input({html:outer427('<span style="'+'x'.repeat(8193)+'">x</span>')})),
+    {status:'refused',diagnostics:['clipboard.invalid_input']});
+});
+
 test('CDEC08 plain CRLF and punctuation stay literal without typography NFC or Markdown interpretation',async()=>{
   const r=await decodeClipboard(input({plain:'# A\r\ne\u0301 **b**\r\n\r\n[x](y) <p>\u00a0😀'}));
   assertCandidate(r,[p(t('# A'),{type:'hard_break'},t('e\u0301 **b**')),p(t('[x](y) <p>\u00a0😀'))]);

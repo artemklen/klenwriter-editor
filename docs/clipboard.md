@@ -34,6 +34,45 @@ Declared files/media prevent text fallback. The reserved internal MIME
 `application/vnd.klenwriter.editor.fragment+json` receives explicit refusal;
 it does not change profiles or authorize a structured payload.
 
+### Bold and italic in external HTML
+
+The KWDJ decoder reads two literal properties from the `style` attribute of
+supported inline elements such as `span`, `b`, `strong`, `i` and `em`. Each
+element inherits its parent's marks. The tag supplies its mark first, then
+the two properties can change the marks for that element and its children.
+
+| Property | Add a mark | Remove a mark |
+| --- | --- | --- |
+| `font-weight` | `bold`, `700` add `strong` | `normal`, `400` |
+| `font-style` | `italic` adds `emphasis` | `normal` |
+
+For example, this fragment preserves bold on the first word, an unmarked
+space and italic on the last two words.
+
+```html
+<b style="font-weight:normal"><span style="font-weight:700">Клён</span> <span style="font-style:italic">и дуб</span></b>
+```
+
+A single neutral outer `b` may also wrap whole `p` elements. ASCII whitespace
+and comments can surround the group or separate its paragraphs.
+Other block mixtures, including
+a separate trailing `br` after this group, remain unsupported. The decoder
+does not evaluate CSS, consult stylesheets or use a provider's class or ID
+to infer formatting. It drops source attributes and reports
+`clipboard.editor_metadata_ignored` on a successful conversion with metadata.
+Other styles such as color are discarded.
+
+Repeated weight or style declarations, unsupported values, `font` or
+`all` shorthands, CSS escapes, comments and incompatible mark combinations
+can prevent rich conversion. Only separately captured complete plain text
+can then be used. The host receives `clipboard.rich_branch_rejected`,
+`clipboard.plain_fallback_used` and `clipboard.unsupported_semantics`.
+Without that text, the owner retains the refused input for recovery.
+Media, unsafe links and parser limits keep their own checks and diagnostics.
+This subset makes no general promise of Word or Google Docs fidelity.
+
+### Whitespace and block boundaries
+
 An inline selection can consist entirely of Unicode space separators
 (`Zs`, including U+0020, U+00A0, U+2009, U+202F and U+3000), tabs (U+0009)
 and literal zero-width no-break spaces (U+FEFF). Paste preserves those

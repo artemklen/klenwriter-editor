@@ -112,6 +112,54 @@ function plainBlocks(value:string,mode:Input['mode'],work:Work):Node[] {
     content.push(work.node('verse_line',{content:[work.node('text',{text:line})]}));});
   return content.length?[work.node('verse',{content})]:[];
 }
+// A non-breaking space is data, not declaration whitespace.
+function styleToken(value: string): string {
+  const space = ' \t\n\r\f';
+  let start = 0, end = value.length;
+  while (start < end && space.includes(value[start])) start++;
+  while (end > start && space.includes(value[end-1])) end--;
+  return value.slice(start,end).toLowerCase();
+}
+
+// Read two literal properties as data. Do not treat semicolons in quoted
+// strings or functions as declarations, and never apply CSS to a DOM node.
+function applyInlineStyle(style: string, marks: Map<string, Mark>): boolean {
+  const seen = new Set<string>();
+  let start = 0, parentheses = 0, quote = '';
+  for (let i = 0; i <= style.length; i++) {
+    const c = style[i];
+    if (c === '\\') return false;
+    if (quote) {
+      if (c === quote) quote = '';
+      else if (c === '\n' || c === '\r' || c === '\f') return false;
+      continue;
+    }
+    if (c === '"' || c === "'") { quote = c; continue; }
+    if ((c === '/' && style[i+1] === '*') || c === '{' || c === '}' || c === '[' || c === ']') return false;
+    if (c === '(') { parentheses++; continue; }
+    if (c === ')') { if (--parentheses < 0) return false; continue; }
+    if (parentheses || (i !== style.length && c !== ';')) continue;
+
+    const declaration = style.slice(start,i);
+    start = i + 1;
+    if (/^[ \t\n\r\f]*$/.test(declaration)) continue;
+    const colon = declaration.indexOf(':');
+    if (colon < 1) return false;
+    const name = styleToken(declaration.slice(0,colon));
+    if (name === 'font' || name === 'all') return false;
+    if (name !== 'font-weight' && name !== 'font-style') continue;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    const value = styleToken(declaration.slice(colon+1));
+    const weight = name === 'font-weight';
+    const type = weight ? 'strong' : 'emphasis';
+    if (value === 'normal' || (weight && value === '400')) marks.delete(type);
+    else if (weight ? value === 'bold' || value === '700' : value === 'italic') marks.set(type,{type});
+    else return false;
+  }
+  return !quote && parentheses === 0;
+}
+
 interface Rich {readonly content:Node[];readonly codes:Set<Diagnostic>;readonly failed:boolean;readonly media:boolean;readonly closedEdges?:boolean;}
 function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:boolean):Rich {
   const codes=new Set<Diagnostic>();let failed=false,metadata=false,media=false;
@@ -143,20 +191,35 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
   }
   if(failed)return{content:[],codes,failed,media};
   const wholeBlanks = new Set<Node>();
+  function inlineMarks(n: Extract<Html,{kind:'element'}>, inherited: readonly Mark[]): Mark[] | null {
+    const next = new Map(inherited.map(mark => [mark.type,mark]));
+    const a = attrs(n);
+    if (Object.hasOwn(markTypes,n.tagName)) {
+      const type = markTypes[n.tagName]!;
+      next.set(type,{type});
+    } else if (n.tagName === 'a') {
+      const href = a.get('href'), title = a.get('title');
+      if (href !== undefined) {
+        if (next.has('link')) return null;
+        next.set('link',{type:'link',attrs:{href,...(title ? {title} : {})}});
+      }
+    } else if (!inlineWrappers.has(n.tagName)) return null;
+
+    const style = a.get('style');
+    if (style && !applyInlineStyle(style,next)) return null;
+    if (next.has('code') && next.size > (next.has('link') ? 2 : 1)) return null;
+    if (next.has('subscript') && next.has('superscript')) return null;
+    return [...next.values()];
+  }
   function inline(children:readonly Html[],marks:readonly Mark[]=[],depth=1):Node[]{
     const out:Node[]=[];
     const pushText=(value:string):void=>{if(!value)return;const sorted=[...marks].sort((a,b)=>markOrder.indexOf(a.type)-markOrder.indexOf(b.type));
       out.push(work.node('text',{text:value,...(sorted.length?{marks:sorted.map(m=>({...m,...(m.attrs?{attrs:{...m.attrs}}:{})}))}:{})}));};
     for(const n of children){work.visit(depth);if(n.kind==='comment'||n.kind==='doctype')continue;if(n.kind==='text'){pushText(n.value);continue;}if(n.kind!=='element'){reject();break;}
       if(n.tagName==='br'){out.push(work.node('hard_break'));continue;}
-      const mark=Object.hasOwn(markTypes,n.tagName)?markTypes[n.tagName]:undefined;if(mark){
-        if(marks.some(m=>m.type===mark)){out.push(...inline(n.children,marks,depth+1));continue;}
-        if(marks.length>=markOrder.length||mark==='code'&&marks.some(m=>m.type!=='link')||mark!=='link'&&marks.some(m=>m.type==='code')
-          ||mark==='subscript'&&marks.some(m=>m.type==='superscript')||mark==='superscript'&&marks.some(m=>m.type==='subscript')){reject();break;}
-        out.push(...inline(n.children,[...marks,{type:mark}],depth+1));continue;}
-      if(n.tagName==='a'){const a=attrs(n),href=a.get('href');if(href===undefined){out.push(...inline(n.children,marks,depth+1));continue;}
-        if(marks.some(m=>m.type==='link')){reject();break;}const title=a.get('title'),link:Mark={type:'link',attrs:{href,...(title?{title}:{})}};out.push(...inline(n.children,[...marks,link],depth+1));continue;}
-      if(inlineWrappers.has(n.tagName)){out.push(...inline(n.children,marks,depth+1));continue;}reject();break;
+      const next = inlineMarks(n,marks);
+      if (!next) { reject(); break; }
+      out.push(...inline(n.children,next,depth+1));
     }return out;
   }
   function flow(children:readonly Html[],depth=1):Node[]{const out:Node[]=[],run:Html[]=[];
@@ -219,16 +282,25 @@ function richBlocks(nodes:readonly Html[],policy:Policy,work:Work,tableCaptions:
       return work.node('table',{...(caption===undefined?{}:{attrs:{caption}}),content:rows});}
     reject();return null;
   }
-  // Clipboard transport can strip ASCII whitespace even inside a mark. Accept
-  // the writer's isolated pre/span shape only after the full rich pre-scan.
-  // Ordinary preformatted blocks remain unsupported.
   function fragment(): Node[] {
     const roots = nodes.filter(n => n.kind !== 'comment' && n.kind !== 'doctype' && !ignoredMetadata.has(n));
+    // A neutral outer b can group complete paragraphs. Never unwrap an
+    // active mark across blocks or infer structure from a provider's id.
+    const indent = (n: Html) => n.kind === 'text' && /^[ \t\n\r\f]*$/.test(n.value);
+    const group = roots.find(n => !indent(n));
+    if (group?.kind === 'element' && group.tagName === 'b'
+      && roots.every(n => n === group || indent(n))
+      && group.children.some(n => n.kind === 'element' && n.tagName === 'p')
+      && group.children.every(n => n.kind === 'comment' || indent(n) || n.kind === 'element' && n.tagName === 'p')
+      && inlineMarks(group,[])?.length === 0) return flow(group.children,2);
+
+    // Clipboard transport can strip ASCII whitespace even inside a mark.
+    // The writer's pre/span envelope must still be strictly isolated.
     const root = roots[0];
     if (roots.length !== 1 || root?.kind !== 'element' || root.tagName !== 'pre') return flow(nodes);
     const span = root.children[0];
     if (root.children.length !== 1 || span.kind !== 'element' || span.tagName !== 'span') return flow(nodes);
-    const content = inline(span.children, [], 3);
+    const content = inline([span], [], 2);
     if (!needsSpaceEnvelope(content)) reject();
     return failed ? [] : [work.node('paragraph',{content})];
   }
