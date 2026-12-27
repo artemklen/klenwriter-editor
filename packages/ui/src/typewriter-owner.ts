@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
+import { bindActionIcon, setActionLabel } from './action-icons.js';
 import type { UiLocale } from './types.js';
 import {
   caretLineRect, typewriterChord, typewriterLabel, typewriterScroll, typewriterScrollport, typewriterStateLabel,
@@ -7,6 +8,7 @@ import {
 const NAVIGATION = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
 
 export interface TypewriterOwnerOptions {
+  readonly icons: ReadonlyMap<string, string>;
   readonly editorElement: HTMLElement;
   readonly entry: HTMLElement;
   readonly locale: UiLocale;
@@ -49,6 +51,7 @@ export class TypewriterOwner {
     this.#button.type = 'button';
     this.#button.tabIndex = 0;
     this.#button.className = 'kw-ui-typewriter-button';
+    bindActionIcon(this.#button, 'typewriter', options.icons);
     this.#button.dataset.editorUiTypewriterToggle = '';
     this.#button.setAttribute('aria-pressed', String(this.#on));
     this.#button.setAttribute('aria-keyshortcuts', 'Control+Shift+T Meta+Shift+T');
@@ -99,7 +102,7 @@ export class TypewriterOwner {
 
   #labels(): void {
     const name = typewriterLabel(this.#locale);
-    if (this.#button.textContent !== name) this.#button.textContent = name;
+    setActionLabel(this.#button, name);
     if (this.#on || this.#live.textContent) this.#live.textContent = typewriterStateLabel(this.#locale, this.#on);
   }
 

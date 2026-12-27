@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
+import { bindActionIcon, setActionLabel } from './action-icons.js';
 import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import type { SelectionDto, StampDto } from '@klenwriter/editor-sdk';
 import type { UiLocale } from './types.js';
@@ -10,6 +11,7 @@ import {
 import type { OutlineEntry, OutlineSourceNode } from './outline.js';
 
 export interface OutlineOwnerOptions {
+  readonly icons: ReadonlyMap<string, string>;
   readonly editor: MountedEditor;
   readonly editorElement: HTMLElement;
   readonly entry: HTMLElement;
@@ -97,6 +99,7 @@ export class OutlineOwner {
     this.#button.type = 'button';
     this.#button.tabIndex = 0;
     this.#button.className = 'kw-ui-outline-button';
+    bindActionIcon(this.#button, 'outline', options.icons);
     this.#button.dataset.editorUiOutlineToggle = '';
     this.#button.setAttribute('aria-expanded', 'false');
     this.#button.setAttribute('aria-keyshortcuts', 'Control+Shift+O Meta+Shift+O');
@@ -210,7 +213,7 @@ export class OutlineOwner {
     const locale = this.#locale;
     this.#root.lang = locale;
     const name = this.#open ? outlineCloseLabel(locale) : outlineOpenLabel(locale);
-    if (this.#button.textContent !== name) this.#button.textContent = name;
+    setActionLabel(this.#button, name);
     this.#panel.setAttribute('aria-label', outlineName(locale));
     this.#empty.textContent = outlineEmptyDocumentLabel(locale);
   }

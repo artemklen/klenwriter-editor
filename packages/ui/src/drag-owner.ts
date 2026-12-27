@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
+import { bindActionIcon, setActionLabel } from './action-icons.js';
 import type { CommandDto, DeepReadonly, EventDto, Response, SessionContextV2, StampDto } from '@klenwriter/editor-sdk';
 import type { CssRect, DragDestination, DragGeometrySnapshot, DragNodeHeader, HostFocus, MountedEditor, MountedHostRequest } from '@klenwriter/editor-dom';
 import type { UiDragProfile, UiFailure, UiLocale, UiResult } from './types.js';
@@ -6,6 +7,7 @@ import { command, unavailable } from './data.js';
 import { label } from './strings.js';
 
 interface Options {
+  readonly icons?: ReadonlyMap<string, string>;
   editor: MountedEditor; element: HTMLElement; gutter: HTMLElement; prefix: string;
   source: () => string | null; beforeOpen: () => void; keyboard: () => void;
   invoke: <T>(callback: () => T) => T; feedback: (message: string) => void;
@@ -59,6 +61,7 @@ export class DragOwner {
     const node = (name: string): HTMLDivElement => { const e = this.#document.createElement('div'); e.className = name; return e; };
     this.handle = this.#document.createElement('button'); this.handle.type = 'button'; this.handle.tabIndex = 0;
     this.handle.className = 'kw-ui-button kw-ui-drag-handle'; this.handle.dataset.editorUiControl = 'drag';
+    bindActionIcon(this.handle, 'drag', options.icons);
     this.handle.draggable = false; this.handle.setAttribute('aria-haspopup', 'menu'); this.handle.setAttribute('aria-expanded', 'false');
     this.#reason = node('kw-ui-reason'); this.#reason.id = `${options.prefix}-drag-reason`;
     this.#parents = node('kw-ui-drag-parents'); this.#parents.id = `${options.prefix}-drag-parents`;
@@ -119,7 +122,7 @@ export class DragOwner {
     if (this.active || this.#destroyed) return;
     const o = this.#options!, status = o.editor.hostRequests.status();
     const available = !!profile && !!o.source() && status.status === 'available';
-    const name = label('drag', locale); if (this.handle.textContent !== name) this.handle.textContent = name;
+    const name = label('drag', locale); setActionLabel(this.handle, name);
     this.handle.setAttribute('aria-label', name); this.handle.setAttribute('aria-disabled', String(!available));
     this.#reason.textContent = !profile ? label('dragMissing', locale) : status.status !== 'available' ? o.reason(status) : available ? '' : label('unavailable', locale);
   }

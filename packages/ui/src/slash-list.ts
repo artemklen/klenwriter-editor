@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
+import { bindActionIcon, setActionLabel } from './action-icons.js';
 export interface SlashListItem {
   readonly id:string;readonly label:string;readonly available:boolean;readonly reason:string;
 }
@@ -8,7 +9,7 @@ export class SlashList {
   readonly container:HTMLDivElement;readonly element:HTMLDivElement;
   #options=new Map<string,Option>();#owned=new WeakMap<Node,string>();
   #active:HTMLElement|null=null;#serial=0;#empty:HTMLDivElement;#destroyed=false;
-  constructor(readonly document:Document,readonly prefix:string){
+  constructor(readonly document:Document,readonly prefix:string,private readonly icons:ReadonlyMap<string,string>){
     this.container=document.createElement('div');this.container.id=`${prefix}-popup`;
     this.container.className='kw-ui-popup kw-ui-slash';this.container.hidden=true;
     this.element=document.createElement('div');this.element.id=`${prefix}-list`;
@@ -28,9 +29,10 @@ export class SlashList {
         const element=this.document.createElement('div'),name=this.document.createElement('span'),reason=this.document.createElement('span');
         element.id=`${this.prefix}-option-${++this.#serial}`;element.className='kw-ui-button kw-ui-slash-option';element.tabIndex=-1;element.setAttribute('role','option');
         reason.id=`${element.id}-reason`;reason.className='kw-ui-reason';element.setAttribute('aria-describedby',reason.id);element.append(name,reason);
+        bindActionIcon(name,item.id,this.icons);
         option={element,label:name,reason};this.#options.set(item.id,option);this.#owned.set(element,item.id);
       }
-      if(option.label.textContent!==item.label)option.label.textContent=item.label;
+      setActionLabel(option.label,item.label);
       if(option.reason.textContent!==item.reason)option.reason.textContent=item.reason;
       option.element.setAttribute('aria-disabled',String(!item.available));
       option.element.setAttribute('aria-selected',String(item.id===activeId));

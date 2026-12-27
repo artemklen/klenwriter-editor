@@ -14,14 +14,14 @@ async function mount(
   path,
   options,
   select = false,
-  { mode = 'prose', hostPolicy = false, modern = false } = {},
+  { mode = 'prose', hostPolicy = false, modern = false, icons } = {},
 ) {
   errors.set(page, []);
   page.on('pageerror', e => errors.get(page).push(e.message));
   await page.goto('/ui');
   await page.waitForFunction(() => !!window.ui42);
   await page.evaluate(
-    async ({ content, path, options, select, mode, hostPolicy, registry }) => {
+    async ({ content, path, options, select, mode, hostPolicy, registry, icons }) => {
       const [wasm, dom, kwdj, ui, render, packet] = await Promise.all([
         import('@klenwriter/editor-wasm'),
         import('@klenwriter/editor-dom'),
@@ -76,11 +76,31 @@ async function mount(
       });
       const events = [];
       const policy = { refused: false };
+      if (icons) {
+        const svg = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
+        const sheet = svg('svg'),
+          symbol = svg('symbol'),
+          path = svg('path');
+        sheet.setAttribute('height', '0');
+        symbol.id = 'ink';
+        path.setAttribute('d', 'M2 2H20V20H2Z');
+        path.setAttribute('fill', 'currentColor');
+        symbol.append(path);
+        sheet.append(symbol);
+        section.append(sheet);
+        Object.defineProperty(icons, 'strike', {
+          enumerable: true,
+          get() {
+            throw Error('icon getter');
+          },
+        });
+      }
       const controls = ui.createEditorUi({
         editor,
         editorElement: element,
         slots: { toolbar, gutter, entry },
         locale: 'en',
+        ...(icons && { icons, find: true, outline: true }),
         profile: () => {
           const profile = kwdj.createKwdjUiProfile(editor, options);
           if (!hostPolicy) return profile;
@@ -97,6 +117,7 @@ async function mount(
       });
       const status = await controls.ready;
       if (status?.status !== 'ready') throw Error('profile ' + JSON.stringify(status ?? controls));
+      if (icons) icons.up = null; // A later popup must still use the mounted map.
       window.host = {
         policy,
         events,
@@ -150,6 +171,7 @@ async function mount(
       select,
       mode,
       hostPolicy,
+      icons,
       registry: modern ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : null,
     },
   );
@@ -317,6 +339,141 @@ test('OSR-357 full KWDJ profile exposes all mark toggles, H1–H6 and wrapping w
   await expect
     .poll(async () => (await snapshot(page)).content)
     .toEqual([{ type: 'literary_block', attrs: { kind: 'author_note' }, content: before.content }]);
+});
+
+async function decorated(button, name) {
+  await expect(button).toHaveAccessibleName(name);
+  await expect(button).toHaveText(name);
+  await expect(button).toHaveAttribute('title', name);
+  const icon = button.locator('svg');
+  await expect(icon).toHaveCount(1);
+  await expect(icon).toHaveAttribute('aria-hidden', 'true');
+  await expect(icon).toHaveAttribute('focusable', 'false');
+  await expect(icon.locator('use')).toHaveCount(1);
+}
+
+test('OSR-393 toolbar and built-ins retain the focused control, label and one icon across languages and themes', async ({
+  page,
+}) => {
+  const icons = { strong: '#ink', emphasis: '#ink', drag: '#ink', find: '#ink', outline: '#ink' };
+  const before = await mount(page, [p('Oak')], [0, 0], { toolbar: ['strong', 'emphasis'], drag: true }, true, {
+    icons,
+  });
+  const bold = action(page, 'strong'),
+    outline = page.locator('[data-editor-ui-outline-toggle]');
+  await decorated(bold, 'Bold');
+  await decorated(page.locator('[data-editor-ui-find-open]'), 'Find');
+  await expect(page.locator('[data-editor-ui-control="drag"] svg')).toHaveCount(1);
+  await bold.focus();
+  const icon = await bold.locator('svg').elementHandle();
+  for (const [locale, text, color, background] of [
+    ['ru', 'Полужирный', 'rgb(255, 255, 255)', 'rgb(0, 0, 0)'],
+    ['en', 'Bold', 'rgb(0, 0, 0)', 'rgb(255, 255, 255)'],
+  ]) {
+    await bold.evaluate(
+      (button, { locale, color, background }) => {
+        Object.assign(button.style, { color, background });
+        window.host.controls.setLocale(locale);
+        window.host.controls.refresh();
+      },
+      { locale, color, background },
+    );
+    await decorated(bold, text);
+    await expect(bold).toBeFocused();
+    await expect(bold.locator('use')).toHaveCSS('color', color);
+    expect(await icon.evaluate(svg => svg.isConnected && svg.getBBox().width > 0)).toBe(true);
+    await page.keyboard.press('ArrowRight');
+    await expect(action(page, 'emphasis')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+  }
+  await outline.press('Enter');
+  await decorated(outline, 'Close outline');
+  await page.evaluate(() => window.host.controls.setLocale('ru'));
+  await decorated(outline, 'Закрыть оглавление');
+  await decorated(page.locator('[data-editor-ui-find-open]'), 'Найти');
+  await outline.press('Enter');
+  await decorated(outline, 'Оглавление');
+  expect(await snapshot(page)).toEqual(before);
+});
+
+test('OSR-393 reopened Move and Add and typed slash keep names and keyboard navigation, then release all owners', async ({
+  page,
+}) => {
+  const icons = { add: '#ink', move: '#ink', up: '#ink', 'org.klenwriter.kwdj/slash/heading2': '#ink' };
+  await mount(
+    page,
+    [p('Ash'), p('Oak ')],
+    [1, 0],
+    { toolbar: [], insertions: ['heading2'], moves: ['up', 'down'] },
+    false,
+    { icons },
+  );
+  for (let i = 0; i < 2; i++) {
+    await action(page, 'move').press('Enter');
+    await decorated(action(page, 'up'), 'Move up');
+    await expect(action(page, 'up')).toBeFocused();
+    await page.evaluate(() => window.host.controls.setLocale('ru'));
+    await decorated(action(page, 'up'), 'Выше');
+    await expect(action(page, 'up')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.host.controls.setLocale('en'));
+    await decorated(action(page, 'add'), 'Add block');
+    await action(page, 'add').click({ position: { x: 14, y: 14 } });
+    const option = page.getByRole('option', { name: 'Heading 2' });
+    await expect(option.locator('svg')).toHaveCount(1);
+    await expect(option.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+    await page.evaluate(() => window.host.controls.setLocale('ru'));
+    await expect(page.getByRole('option', { name: 'Заголовок 2' }).locator('svg')).toHaveCount(1);
+    if (i === 0) await page.keyboard.press('Escape');
+    else {
+      // Even host CSS that makes SVGs hit-testable must preserve the second-click toggle.
+      const icon = action(page, 'add').locator('svg');
+      await icon.evaluate(node => {
+        node.style.pointerEvents = 'all';
+      });
+      await icon.click();
+      await expect(action(page, 'add')).toHaveAttribute('aria-expanded', 'false');
+    }
+    await page.evaluate(() => window.host.controls.setLocale('en'));
+  }
+  await page.evaluate(() => window.host.focus());
+  await page.keyboard.type('/sec');
+  await expect(page.getByRole('option', { name: 'Heading 2' }).locator('svg')).toHaveCount(1);
+  await expect(page.locator('.ui-fixture-editor')).toBeFocused();
+  const resources = await page.evaluate(async () => {
+    const { controls } = window.host;
+    await controls.destroy().settled;
+    return controls.resources();
+  });
+  expect(Object.values(resources).every(n => n === 0)).toBe(true);
+  await expect(page.locator('.ui-fixture .kw-ui-icon')).toHaveCount(0);
+});
+
+test('OSR-393 invalid, refused, inaccessible and missing icons keep usable text without invoking host code', async ({
+  page,
+}) => {
+  const icons = {
+    emphasis: '<svg onload="bad()">',
+    strong: null,
+    code: '//outside.test/a.svg#x',
+    subscript: '/static/../x.svg#y',
+    superscript: 'data:image/svg+xml,abc#x',
+    highlight: 'javascript:alert(1)',
+    'text-color': '#bad" onload="x',
+    add: '#missing',
+    heading2: '#ink',
+  };
+  const toolbar = ['strong', 'emphasis', 'code', 'strike', 'subscript', 'superscript', 'highlight', 'text-color'];
+  await mount(page, [p('Oak')], [0, 0], { toolbar, insertions: ['heading2'], slash: false }, true, { icons });
+  const buttons = page.getByRole('toolbar').getByRole('button');
+  await expect(buttons).toHaveCount(toolbar.length);
+  await expect(buttons.locator('svg')).toHaveCount(0);
+  await expect(action(page, 'strong')).toHaveText('Bold');
+  await expect(action(page, 'emphasis')).toHaveAccessibleName('Italic');
+  await expect(action(page, 'add')).toHaveText('Add block');
+  await expect(action(page, 'add')).toBeVisible();
+  await action(page, 'add').press('Enter');
+  await decorated(page.getByRole('option'), 'Heading 2');
 });
 
 test('OSR-357 a reduced profile limits both Add and slash, Move and toolbar', async ({ page }) => {
@@ -608,7 +765,7 @@ test('OSR-357 flat siblings and outermost list explain both refusals without a m
   expect(await page.evaluate(() => window.host.events.filter(([s]) => s === 'submitted'))).toEqual([]);
 });
 
-test('OSR-357 table actions respect the toolbar allowlist and the current cell', async ({ page }) => {
+test('OSR-357 OSR-393 contextual table action updates one icon and label for the current cell', async ({ page }) => {
   const before = await mount(
     page,
     [
@@ -622,17 +779,25 @@ test('OSR-357 table actions respect the toolbar allowlist and the current cell',
     ],
     [0, 1, 0, 0, 0],
     { toolbar: ['emphasis', 'set-table-cell-align'], insertions: [] },
+    false,
+    { icons: { 'set-table-cell-align': '#ink' } },
   );
   const buttons = page.getByRole('toolbar').getByRole('button');
+  const align = action(page, 'set-table-cell-align');
+  await decorated(align, 'Center cell content');
   await expect(buttons).toHaveText(['Italic', 'Center cell content']);
   await expect(action(page, 'add')).toHaveAttribute('aria-disabled', 'true');
   await action(page, 'set-table-cell-align').click();
   await expect(buttons).toHaveText(['Italic', 'Align cell content right']);
+  await decorated(align, 'Align cell content right');
   const expected = structuredClone(before.content);
   expected[0].content[1].content[0].attrs = { align: 'center' };
   expect((await snapshot(page)).content).toEqual(expected);
   await history(page, 'undo');
   expect((await snapshot(page)).content).toEqual(before.content);
+  await decorated(align, 'Center cell content');
+  await page.evaluate(() => window.host.replace([{ type: 'paragraph', content: [{ type: 'text', text: 'End' }] }]));
+  await expect(align).toHaveCount(0);
 });
 
 for (const [name, items, reason] of [

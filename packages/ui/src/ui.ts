@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, NodeViewDto, SessionContextV2, StampDto, StateDto } from '@klenwriter/editor-sdk';
 import type { CssRect, HostFocus, InteractionMode, MountedEditor, MountedHostRequest, TableNavigationExit } from '@klenwriter/editor-dom';
-import type { EditorUi, UiFindOptions, UiAction, UiActionContext, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
+import type { EditorUi, UiFindOptions, UiAction, UiActionContext, UiActionIcons, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
 import { command, element, fields, host, id, json, list, text, UiError, unavailable } from './data.js';
 import { label } from './strings.js';
 import { documentCountUnavailable, documentCountsFromReply, formatDocumentCounts } from './text-stats.js';
@@ -18,8 +18,10 @@ import { OutlineOwner } from './outline-owner.js';
 import { slashProfile } from './slash-profile.js';
 import { SlashOwner } from './slash-owner.js';
 import { DragOwner } from './drag-owner.js';
+import { actionIcons, bindActionIcon, setActionLabel } from './action-icons.js';
 
 interface Options {
+  readonly icons: ReadonlyMap<string, string>;
   readonly editor: MountedEditor; readonly editorElement: HTMLElement;
   readonly slots: Readonly<{ toolbar: HTMLElement; gutter: HTMLElement; entry: HTMLElement }>;
   readonly locale: UiLocale; readonly profile: (context: DeepReadonly<SessionContextV2>) => UiProfile | UiUnavailable;
@@ -34,7 +36,9 @@ interface Options {
   /** Host opt-in. Absent: no outline control. The author opens the heading list. */
   readonly outline?: true;
 }
-type UiOptions = Omit<Options, 'focusMode' | 'typewriter'> & {
+type UiOptions = Omit<Options, 'focusMode' | 'typewriter' | 'icons'> & {
+  /** Static host SVG references keyed by action ID. Labels remain visible and localized. */
+  readonly icons?: UiActionIcons;
   readonly focusMode?: true | Options['focusMode'];
   readonly typewriter?: true | Options['typewriter'];
 };
@@ -176,7 +180,7 @@ function typewriterOption(value: unknown): { readonly enabled: boolean } {
   return Object.freeze({ enabled: source.enabled === true });
 }
 function options(value: UiOptions): Options {
-  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline']);
+  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline', 'icons']);
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
     || f.onResult !== undefined && typeof f.onResult !== 'function') throw new UiError('ui.invalid_options');
@@ -191,6 +195,7 @@ function options(value: UiOptions): Options {
     || typeof editor.query !== 'function' || typeof editor.subscribe !== 'function' || !editor.hostRequests || !editor.geometry) throw new UiError('ui.invalid_options');
   return { editor, editorElement, slots: Object.freeze({ toolbar: roots.toolbar as HTMLElement, gutter: roots.gutter as HTMLElement, entry: roots.entry as HTMLElement }),
     locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}),
+    icons: actionIcons(f.icons, editorElement.ownerDocument),
     ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}),
     ...(f.find !== undefined ? { find: findOption(f.find) } : {}),
     ...(f.focusMode !== undefined ? { focusMode: focusModeOption(f.focusMode) } : {}),
@@ -268,6 +273,7 @@ class Ui implements EditorUi {
     configuration.slots.toolbar.append(this.#toolbar); configuration.slots.gutter.append(this.#gutter); configuration.slots.entry.append(this.#entry);
     if (configuration.find) {
       this.#findOwner = new FindOwner({
+        icons: configuration.icons,
         behavior: configuration.find,
         editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
         locale: this.#locale, prefix: this.#prefix,
@@ -275,18 +281,21 @@ class Ui implements EditorUi {
     }
     if (configuration.focusMode) {
       this.#focusOwner = new FocusOwner({
+        icons: configuration.icons,
         editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
         locale: this.#locale, prefix: this.#prefix, enabled: configuration.focusMode.enabled,
       });
     }
     if (configuration.typewriter) {
       this.#typewriterOwner = new TypewriterOwner({
+        icons: configuration.icons,
         editorElement: configuration.editorElement, entry: this.#entry,
         locale: this.#locale, enabled: configuration.typewriter.enabled, onPlaced: () => this.#scheduleRefresh(),
       });
     }
     if (configuration.outline) {
       this.#outlineOwner = new OutlineOwner({
+        icons: configuration.icons,
         editor: configuration.editor, editorElement: configuration.editorElement, entry: this.#entry,
         locale: this.#locale, prefix: this.#prefix,
       });
@@ -314,6 +323,7 @@ class Ui implements EditorUi {
   }
   #control(key: string, scope: Control['scope']): Control {
     const button = this.#node('button', 'kw-ui-button'); button.type = 'button'; button.tabIndex = 0; button.dataset.editorUiAction = key;
+    bindActionIcon(button, key, this.#options!.icons);
     const reason = this.#node('span', 'kw-ui-reason'); reason.id = `${this.#prefix}-reason-${++this.#nextReason}`;
     button.setAttribute('aria-describedby', reason.id); button.setAttribute('aria-disabled', 'true');
     const result: Control = { button, reason, scope, action: null, choice: null, command: null,
@@ -666,7 +676,7 @@ class Ui implements EditorUi {
   }
   #renderControl(control: Control, item: UiAction, context: UiActionContext): void {
     control.action = item; control.context = context;
-    if (control.button.textContent !== item.label[this.#locale]) control.button.textContent = item.label[this.#locale];
+    setActionLabel(control.button, item.label[this.#locale]);
     const guard = this.#options!.editor.hostRequests.status();
     if (guard.status !== 'available') {
       control.command = null; control.availability = { available: false, reason: this.#reason(guard), active: null, failure: guard };
@@ -725,8 +735,8 @@ class Ui implements EditorUi {
   }
   #labels(): void {
     this.#toolbar.setAttribute('aria-label', label('toolbar', this.#locale));
-    if (this.#add.button.textContent !== label('add', this.#locale)) this.#add.button.textContent = label('add', this.#locale);
-    if (this.#move.button.textContent !== label('move', this.#locale)) this.#move.button.textContent = label('move', this.#locale);
+    setActionLabel(this.#add.button, label('add', this.#locale));
+    setActionLabel(this.#move.button, label('move', this.#locale));
     this.#addPopup.setAttribute('aria-label', label('picker', this.#locale)); this.#movePopup.setAttribute('aria-label', label('move', this.#locale));
     for (const root of [this.#toolbar, this.#gutter, this.#entry]) root.lang = this.#locale;
     this.#paintWordGoalLabels();
@@ -756,6 +766,7 @@ class Ui implements EditorUi {
       if (this.#pending && !this.#sameCapture(this.#pending, context)) { this.#releasePending('invalidated'); this.#hidePopup(); }
       this.#context = context; this.#labels();
       if (!this.#drag) this.#drag = new DragOwner({
+        icons: this.#options.icons,
         editor: this.#options.editor, element: this.#options.editorElement, gutter: this.#gutter, prefix: this.#prefix,
         source: () => {
           const block = this.#context?.block;
@@ -781,6 +792,7 @@ class Ui implements EditorUi {
       }, this.#locale);
       this.#drag.configure(this.#profile!.drag ?? null, this.#locale);
       if (this.#profile!.slash && !this.#slash) this.#slash = new SlashOwner({
+        icons: this.#options.icons,
         editor:this.#options.editor,element:this.#options.editorElement,entry:this.#entry,add:this.#add.button,prefix:this.#prefix,
         snapshot:()=>this.#snapshot(true),invoke:callback=>this.#callback(callback),
         availability:(value,captured)=>this.#availability(value,captured),
@@ -1032,7 +1044,7 @@ class Ui implements EditorUi {
     } else if (choices) {
       for (const choice of choices) {
         const control = this.#control(choice.id, 'popup'); control.choice = choice; control.context = pending.context;
-        control.button.textContent = choice.label[this.#locale]; control.command = 'status' in choice.command ? null : choice.command;
+        setActionLabel(control.button, choice.label[this.#locale]); control.command = 'status' in choice.command ? null : choice.command;
         control.availability = this.#availability(choice.command, pending.context); this.#drawAvailability(control); controls.push(control);
       }
     }
@@ -1362,10 +1374,12 @@ class Ui implements EditorUi {
       if (words !== null) input.value = String(words);
       const commit = this.#node('button', 'kw-ui-word-goal-button');
       commit.type = 'button';
+      bindActionIcon(commit, 'word-goal-commit', this.#options!.icons);
       commit.tabIndex = 0;
       commit.dataset.editorUiWordGoalCommit = 'document';
       const clear = this.#node('button', 'kw-ui-word-goal-button');
       clear.type = 'button';
+      bindActionIcon(clear, 'word-goal-clear', this.#options!.icons);
       clear.tabIndex = 0;
       clear.dataset.editorUiWordGoalClear = 'document';
       clear.hidden = words === null;
@@ -1398,7 +1412,7 @@ class Ui implements EditorUi {
     }
     if (this.#goalClear) {
       const text = wordGoalClearLabel(this.#locale);
-      if (this.#goalClear.textContent !== text) this.#goalClear.textContent = text;
+      setActionLabel(this.#goalClear, text);
     }
     if (this.#goalRejection && this.#goalError) {
       const text = formatWordGoalRejection(this.#locale, this.#goalRejection);
@@ -1410,7 +1424,7 @@ class Ui implements EditorUi {
     const commit = this.#goalCommit;
     if (!commit) return;
     const text = this.#wordGoal === null ? wordGoalSetLabel(this.#locale) : wordGoalChangeLabel(this.#locale);
-    if (commit.textContent !== text) commit.textContent = text;
+    setActionLabel(commit, text);
     if (this.#goalClear) this.#goalClear.hidden = this.#wordGoal === null;
   }
   #showWordGoalError(reason: WordGoalRejection): void {
@@ -1515,7 +1529,7 @@ class Ui implements EditorUi {
     }
     for (const control of this.#popup?.controls ?? []) {
       const text = (control.choice ?? control.action)?.label[locale];
-      if (text && control.button.textContent !== text) control.button.textContent = text;
+      if (text) setActionLabel(control.button, text);
       const value = control.availability;
       if (value.reason) {
         value.reason = value.message?.[locale] ?? (value.failure ? this.#reason(value.failure)
