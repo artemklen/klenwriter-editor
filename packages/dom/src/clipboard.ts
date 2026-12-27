@@ -263,7 +263,7 @@ export function attachClipboard(options: ClipboardOwnerConfiguration): Clipboard
   }
   const pasteListener = (event: Event) => {
     if (destroyed || !event.target || !(event.target === element || element.contains(event.target as Node))) return;
-    event.preventDefault(); void pasteOwner.paste((event as ClipboardEvent).clipboardData);
+    event.preventDefault(); void pasteOwner.pasteEvent(event as ClipboardEvent);
   };
   element.addEventListener('paste', pasteListener);
   removals.push(() => element.removeEventListener('paste', pasteListener));

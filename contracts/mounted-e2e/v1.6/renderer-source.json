@@ -7,18 +7,18 @@
     },
     {
       "path": "packages/dom/dist/clipboard-capture.js",
-      "bytes": 7894,
-      "sha256": "6df3501c6015cfef053dcd897b5429a4b8d386e3ed256d5f749a2ace71fba884"
+      "bytes": 8676,
+      "sha256": "dbc20a7ec12b2d5102dffcda6d17435e9bcd8e941318b671d8b1db1b1d9e594a"
     },
     {
       "path": "packages/dom/dist/clipboard-paste.js",
-      "bytes": 10890,
-      "sha256": "3a655d964b8cf5ca27dd219dd5c46f176e96f458b4395526db7d8052fec0f81a"
+      "bytes": 11085,
+      "sha256": "676541b10003204c45f454e4bc1d070be049db9047bc5380012758887785ccd5"
     },
     {
       "path": "packages/dom/dist/clipboard.js",
-      "bytes": 19076,
-      "sha256": "12666780afab0efc0eb6254b50a5d9d403b42a7063f01e77335dc90e1fd2bed9"
+      "bytes": 19067,
+      "sha256": "7ffe98b565c810a8dfddfc5d7fff35743737274d33895a184d7a0e0beab0a33b"
     },
     {
       "path": "packages/dom/dist/composition-literal.js",

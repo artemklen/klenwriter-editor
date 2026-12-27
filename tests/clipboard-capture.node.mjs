@@ -79,6 +79,68 @@ test('PCAP11 missing source absent selected formats and exposed empty string hav
   const absent=fixture({types:[]}),noFormats=captureClipboard(absent.source);assert.equal(noFormats.reason,'no_selected_format');assert.equal(receipt(noFormats,P).availability,'not_declared');assert.deepEqual(absent.calls,[]);
   const empty=fixture({types:[P],values:{[P]:''}}),result=captureClipboard(empty.source);assert.equal(result.status,'captured');assert.equal(result.scope,'selected_exposed_strings');assert.equal(receipt(result,P).status,'complete_local');assert.equal(receipt(result,P).text,'');assert.equal(receipt(result,P).utf16Units,0);assert.equal(receipt(result,H).status,'unavailable');assert.deepEqual(empty.calls,[P]);
 });
+test('OSR-429 only a trusted paste with complete empty lists can capture one undeclared plain string',()=>{
+  for (const value of ['Блок','  ','A\n\nB','😀\u2009','\ud800','x'.repeat(524288)]) {
+    const f=fixture({types:[],values:{[P]:value}});
+    const r=captureClipboard(f.source,'trusted-paste');
+    assert.equal(r.status,'captured');
+    assert.deepEqual(f.calls,[P]);
+    assert.deepEqual(r.metadata,{status:'complete',types:[],items:[],counts:{types:0,items:0,files:0},
+      media:'not_observed',internalFragment:'not_observed'});
+    assert.deepEqual(receipt(r,P),{status:'complete_local',availability:'not_declared',
+      readAttempted:true,text:value,utf16Units:value.length});
+    assert.equal(receipt(r,H).readAttempted,false);
+    assert.equal(r.retainedUtf16Units,value.length);
+    frozen(r);
+  }
+});
+
+test('OSR-429 the plain probe distinguishes unavailable, failed and over-limit reads',()=>{
+  for (const [read,reason,status,utf16Units] of [
+    [()=>'', 'no_selected_format','unavailable',0],
+    [()=>{throw Error('read failed');}, 'representation_read_failed','read_failed',null],
+    [()=>({}), 'representation_read_failed','read_failed',null],
+    [()=>'x'.repeat(524289), 'representation_limit','oversize_not_retained',524289],
+  ]) {
+    const f=fixture({types:[],read});
+    const r=captureClipboard(f.source,'trusted-paste');
+    assert.equal(r.status,'refused');
+    assert.equal(r.reason,reason);
+    assert.deepEqual(f.calls,[P]);
+    assert.deepEqual(receipt(r,P),{status,availability:'not_declared',readAttempted:true,text:null,utf16Units});
+    assert.equal(r.retainedUtf16Units,0);
+  }
+  const r=captureClipboard({types:[],items:[],files:[],get getData(){throw Error('blocked');}},'trusted-paste');
+  assert.equal(r.reason,'representation_read_failed');
+  assert.equal(receipt(r,P).readAttempted,false);
+  assert.equal(receipt(r,P).availability,'not_declared');
+});
+
+test('OSR-429 no implicit format for partial, private, file, media or unrelated metadata',()=>{
+  for (const [overrides,reason] of [
+    [{items:null},'metadata_unavailable'],
+    [{get files(){throw Error('blocked');}},'metadata_read_failed'],
+    [{files:{length:17}},'metadata_limit'],
+    [{files:{length:1}},'no_selected_format'],
+    [{items:[{kind:'file',type:''}]},'no_selected_format'],
+    [{items:[{kind:'string',type:'text/uri-list'}]},'no_selected_format'],
+    [{types:['application/unknown']},'no_selected_format'],
+    [{types:['image/png']},'no_selected_format'],
+    [{items:[{kind:'string',type:unsupportedClipboardFragmentMime}]},'unsupported_internal'],
+    [{types:[P,unsupportedClipboardFragmentMime]},'unsupported_internal'],
+  ]) {
+    let accesses=0;
+    const source=Object.create(overrides);
+    for (const key of ['types','items','files']) if (!(key in source)) source[key]=[];
+    Object.defineProperty(source,'getData',{get(){accesses++;throw Error('unexpected');}});
+    assert.equal(captureClipboard(source,'trusted-paste').reason, reason);
+    assert.equal(accesses,0);
+  }
+  const html=fixture({types:[H]});
+  assert.equal(captureClipboard(html.source,'trusted-paste').status,'captured');
+  assert.deepEqual(html.calls,[H]);
+});
+
 test('PCAP12 nonprimitive reads and inaccessible reader fail without coercion or replacing earlier values',()=>{
   let coerced=0;const f=fixture({types:[P],read:()=>({toString(){coerced++;throw Error('coercion forbidden');}})}),result=captureClipboard(f.source);
   assert.equal(result.reason,'representation_read_failed');assert.equal(receipt(result,P).text,null);assert.equal(coerced,0);assert.deepEqual(f.calls,[P]);
