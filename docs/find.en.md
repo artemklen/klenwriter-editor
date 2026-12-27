@@ -28,7 +28,9 @@ Click **Find** or press Ctrl/Cmd+F while focus is in the text or the find bar. T
 
 Navigation wraps in both directions. The editor highlights the current match and scrolls the page or the text area to its line, even when a single paragraph spans several screens.
 
-When the editor cannot highlight every match, the bar shows “Search unavailable” in place of the count and pauses navigation and replacement. The highlights and count return automatically when the displayed text matches the document again.
+In long chapters, Find may paint only the blocks in and around the viewport. The highlights update as you scroll. The count, navigation and replacement preview still cover the entire chapter. The size of a set in `CSS.highlights` can be smaller than the total number of matches.
+
+When the editor cannot map every match to the displayed text, the bar shows “Search unavailable” in place of the count and pauses navigation and replacement. The highlights and count return automatically when the displayed text matches the document again.
 
 In browsers without the CSS Highlight API, the editor draws marks over visible matches and updates their positions as you scroll or resize the window.
 

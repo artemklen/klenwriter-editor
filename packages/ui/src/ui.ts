@@ -1464,7 +1464,11 @@ class Ui implements EditorUi {
   }
   #scheduleRefresh(): void {
     if (this.#destroyed || !this.#initialized || this.#raf !== null) return;
-    if (this.#drag?.active) { this.#drag.check(); return; }
+    if (this.#drag?.active) {
+      this.#drag.check();
+      this.#findOwner?.scheduleHighlightUpdate();
+      return;
+    }
     this.#raf = this.#window.requestAnimationFrame(() => {
       this.#raf = null; if (this.#followupFrames > 0) this.#followupFrames--;
       this.#update(true); if (this.#followupFrames > 0) this.#scheduleRefresh();
