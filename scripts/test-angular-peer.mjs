@@ -77,13 +77,21 @@ async function checkApp() {
     await reopen(JSON.stringify(other), 'Другая глава');
     await reopen(saved, 'Hello, editor.Ж');
     await expect.poll(() => page.locator('#canonical').textContent()).toBe(saved);
+    const toolbar = page.getByRole('toolbar');
+    await expect(toolbar).toHaveCount(1);
+    await editor.locator('p').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    await toolbar.getByRole('button', { name: 'Bold', exact: true }).click();
+    await expect(editor.locator('strong')).toHaveText('Hello, editor.Ж');
     await page.reload();
     await expect(status).toHaveText('Editor ready');
+    await expect(toolbar).toHaveCount(1);
     await page.getByRole('button', { name: 'Reopen saved' }).click();
     await expect(status).toHaveText('Reopened saved document');
     await expect.poll(() => page.locator('#canonical').textContent()).toBe(saved);
     assert.deepEqual(errors, []);
-    console.log(`Angular ${peer}, Chromium ${browser.version()}: AOT, IME, switch, reload and reopen passed`);
+    console.log(`Angular ${peer}, Chromium ${browser.version()}: AOT, IME, switch, toolbar after replace, reload and reopen passed`);
   } finally {
     await browser.close();
   }

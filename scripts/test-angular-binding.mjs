@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const root = new URL('../', import.meta.url);
 const toolchain = createRequire(new URL('scripts/angular-build/package.json', root));
@@ -16,6 +16,13 @@ const angular = {
     context.onResolve({ filter: /^(?:@angular\/|rxjs(?:\/|$))/ }, ({ path }) => ({ path: toolchain.resolve(path) }));
   },
 };
+const bare = await build({
+  entryPoints: ['packages/angular/dist/index.js'],
+  bundle: true, write: false, metafile: true, format: 'esm', platform: 'browser', plugins: [angular],
+});
+for (const path of Object.keys(bare.metafile.inputs)) {
+  assert.doesNotMatch(path, /packages\/ui\/|@klenwriter\/editor-ui/);
+}
 const fixture = await build({
   stdin: {
     contents: `import { runAngularBindingProbe } from './tests/support/angular-binding-fixture.ts';
@@ -56,21 +63,32 @@ const server = createServer(({ method, url }, response) => {
 });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
-let browser;
+async function probe(engine) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    const warnings = [];
+    page.on('console', event => {
+      if (event.type() === 'warning' && event.text().startsWith('[kwEditor]')) warnings.push(event.text());
+    });
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.waitForFunction(() => window.angularBindingResult instanceof Promise);
+    const result = await page.evaluate(() => Promise.race([
+      window.angularBindingResult,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Angular binding timed out')), 10_000)),
+    ]));
+    assert.deepEqual(errors, []);
+    assert.equal(warnings.filter(text => text.includes('kwEditor is read once')).length, 2, warnings.join('\n'));
+    assert.equal(warnings.filter(text => text.includes('kwEditorUi is read once')).length, 1, warnings.join('\n'));
+    console.log(engine.name(), browser.version(), JSON.stringify(result), warnings);
+  } finally {
+    await browser.close();
+  }
+}
 try {
-  browser = await chromium.launch();
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.waitForFunction(() => window.angularBindingResult instanceof Promise);
-  const result = await page.evaluate(() => Promise.race([
-    window.angularBindingResult,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Angular binding timed out')), 10_000)),
-  ]));
-  assert.deepEqual(errors, []);
-  console.log(JSON.stringify(result));
+  for (const engine of [chromium, webkit]) await probe(engine);
 } finally {
-  await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 }

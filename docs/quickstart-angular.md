@@ -71,6 +71,80 @@ The toolbar, gutter and entry slots sit outside the editable element. The Bold b
 the KWDJ `toggle_mark` command for `strong`. The component refreshes the UI after `replace`
 and destroys it on teardown. The global DOM and UI styles are listed in `angular.json`.
 
+## Let the Angular directive own the toolbar
+
+The 1.6.0 source example uses optional `[kwEditorUi]` and `[kwEditorLocale]`
+inputs. The pinned 1.5.0 example above still attaches its own UI. For a
+canvas without controls, omit both inputs and the UI import.
+
+Add three distinct, non-nested slots outside the editor. Keep them connected
+for the lifetime of the controls. Define the factory once in the component.
+
+```ts
+import type { KlenwriterEditorUiContext } from '@klenwriter/editor-angular';
+import { createKwdjUiProfile } from '@klenwriter/editor-kwdj';
+import { createEditorUi } from '@klenwriter/editor-ui';
+
+// Inside the component
+protected readonly createUi = (context: KlenwriterEditorUiContext) => createEditorUi({
+  ...context,
+  profile: () => createKwdjUiProfile(context.editor, { toolbar: ['strong', 'emphasis'] }),
+});
+```
+
+```html
+<div #toolbar></div>
+<div #gutter></div>
+<div [kwEditor]="options" #binding="kwEditor" aria-label="Document"
+     [kwEditorUi]="{ create: createUi, slots: { toolbar, gutter, entry } }"
+     [kwEditorLocale]="locale()" [kwEditorMode]="mode()"
+     (editorReady)="onEditorReady($event)" (editorUiReady)="onUiReady($event)"></div>
+<div #entry></div>
+```
+
+When the slots live in separate template branches, pass a function in place
+of the slots object. For example, use `[kwEditorUi]="{ create: createUi, slots: uiSlots }"`
+and read the rendered elements in that function. It runs once when the UI
+opens. A missing required query fails UI creation.
+
+```ts
+// In the component, with ElementRef and viewChild imported from @angular/core
+private readonly toolbar = viewChild.required<ElementRef<HTMLElement>>('toolbar');
+private readonly gutter = viewChild.required<ElementRef<HTMLElement>>('gutter');
+private readonly entry = viewChild.required<ElementRef<HTMLElement>>('entry');
+protected readonly uiSlots = () => ({
+  toolbar: this.toolbar().nativeElement,
+  gutter: this.gutter().nativeElement,
+  entry: this.entry().nativeElement,
+});
+```
+
+* The directive reads `kwEditor` and `kwEditorUi` **once**, after the first
+  render. New object references during loading or after readiness have no
+  effect. Development builds warn once per rebound input. Keep the options,
+  factory, profile and slots stable. Recreate the directive to change them.
+* `kwEditorMode` and `kwEditorLocale` stay live. The locale defaults to
+  `en` and also accepts `ru`. The native result reaches `editorReady` first.
+  A refused document never creates controls. UI creation waits for the first
+  ready editable mode because slash commands require input observation.
+  The directive checks readiness on the next animation frame. If an
+  `editorReady` listener starts a replacement, the directive waits until
+  the editor can accept input again before reading the slots.
+  A view that stays read-only or disabled gets no UI event. Once attached,
+  the UI follows mode changes and the retry after composition.
+* Return the result of `createEditorUi` directly. The directive awaits
+  `ui.ready` and sends `editorUiReady` once for that attempt. Check
+  `$event.status === 'ready'` before using the toolbar. A UI configuration
+  error releases the controls and leaves the native editor available.
+  A fatal SDK error reaches the same output as `sdk_failure`. The directive
+  stops editing and releases the controls when Angular removes the view.
+* For another document with the same configuration, call
+  `binding.mounted()?.replace(bytes)` and inspect the native result.
+  Call `binding.refreshUi()` in `finally` after awaiting the replacement.
+  Even a refused replacement invalidates requests held by open menus.
+  This also works without a toolbar. The host still decides when to save,
+  how to handle errors and which commands to offer.
+
 ## Install in a clean directory
 
 To install the six editor packages from the release bundle, download the

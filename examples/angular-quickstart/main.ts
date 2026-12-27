@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-import { Component, DestroyRef, inject, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { KlenwriterEditorDirective } from '@klenwriter/editor-angular';
-import type { KlenwriterEditorOptions, KlenwriterEditorRevision } from '@klenwriter/editor-angular';
-import type { MountedEditor, MountedReady, MountedSubmission } from '@klenwriter/editor-dom';
-import { kwdjCommand } from '@klenwriter/editor-kwdj';
+import type { KlenwriterEditorOptions, KlenwriterEditorRevision, KlenwriterEditorUiContext } from '@klenwriter/editor-angular';
+import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
+import { createKwdjUiProfile } from '@klenwriter/editor-kwdj';
 import { kwdjBasicRenderers } from '@klenwriter/editor-kwdj/dom';
 import registry from '@klenwriter/editor-kwdj/registry.json';
 import { loadSdkV2, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
-import { createEditorUi, type EditorUi } from '@klenwriter/editor-ui';
-
-type Slots = Parameters<typeof createEditorUi>[0]['slots'];
+import { createEditorUi } from '@klenwriter/editor-ui';
 
 const encoder = new TextEncoder();
 const storageKey = 'klenwriter-angular-quickstart';
@@ -40,9 +38,11 @@ async function response(submission: MountedSubmission) {
       <p>Select text and choose Bold in the toolbar.</p>
       <div #toolbar></div>
       <div #gutter></div>
-      <div #surface id="editor" class="editor-surface" role="textbox" aria-label="Document" aria-multiline="true"
+      <div id="editor" class="editor-surface" role="textbox" aria-label="Document" aria-multiline="true"
            [kwEditor]="options" #binding="kwEditor"
-           (editorReady)="ready($event, binding, surface, { toolbar, gutter, entry })"
+           [kwEditorUi]="{ create: createUi, slots: { toolbar, gutter, entry } }" kwEditorLocale="en"
+           (editorReady)="status.set($event.status === 'ready' ? 'Opening toolbar' : 'Could not open editor')"
+           (editorUiReady)="status.set($event.status === 'ready' ? 'Editor ready' : 'Could not open toolbar')"
            (editorRevision)="revisionChanged($event)"></div>
       <div #entry></div>
       <fieldset [disabled]="!binding.mounted() || busy()">
@@ -59,9 +59,6 @@ async function response(submission: MountedSubmission) {
   `,
 })
 class QuickstartApp {
-  private readonly destroyRef = inject(DestroyRef);
-  private ui?: EditorUi;
-
   protected readonly status = signal('Opening editor');
   protected readonly revision = signal<string | null>(null);
   protected readonly canonical = signal('');
@@ -86,35 +83,10 @@ class QuickstartApp {
     },
   };
 
-  protected async ready(result: MountedReady, binding: KlenwriterEditorDirective, editorElement: HTMLElement, slots: Slots) {
-    const editor = binding.mounted();
-    if (result.status !== 'ready' || !editor) {
-      this.status.set('Could not open editor');
-      return;
-    }
-    const ui = createEditorUi({
-      editor, editorElement, slots, locale: 'en',
-      profile: () => ({
-        toolbar: [{
-          id: 'bold', kind: 'toggle', label: { en: 'Bold', ru: 'Полужирный' },
-          command: () => kwdjCommand({
-            kind: 'toggle_mark', mark: { type_id: 'org.klenwriter.kwdj/strong', attributes: {} },
-          }),
-        }],
-        insertions: [], blockActions: [], moves: () => [],
-      }),
-    });
-    if (!('ready' in ui)) {
-      this.status.set('Could not open toolbar');
-      return;
-    }
-    this.ui = ui;
-    this.destroyRef.onDestroy(() => ui.destroy());
-    const ready = await ui.ready;
-    if (!this.destroyRef.destroyed) {
-      this.status.set(ready.status === 'ready' ? 'Editor ready' : 'Could not open toolbar');
-    }
-  }
+  protected readonly createUi = (context: KlenwriterEditorUiContext) => createEditorUi({
+    ...context,
+    profile: () => createKwdjUiProfile(context.editor, { toolbar: ['strong'], insertions: [], moves: [] }),
+  });
 
   protected revisionChanged(event: KlenwriterEditorRevision) {
     this.revision.set(event.after?.revision ?? null);
@@ -134,7 +106,7 @@ class QuickstartApp {
       try {
         await response(await editor.replace(encoder.encode(saved)));
       } finally {
-        this.ui?.refresh();
+        binding.refreshUi();
       }
       await this.snapshot(editor);
       return 'Reopened saved document';

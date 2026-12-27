@@ -68,7 +68,9 @@ export class SlashOwner {
     const editor=this.#options?.editor;
     return !!editor&&same(frame.context.state.stamp,editor.capture())&&same(frame.context.context,editor.context());
   }
-  #admitted():boolean {return !this.#destroyed&&this.#options?.editor.hostRequests.status().status==='available';}
+  #admitted():boolean {
+    return !this.#destroyed&&this.#options?.editor.hostRequests.status(this.#frame?.request??undefined).status==='available';
+  }
   #read(stamp:DeepReadonly<StampDto>):DeepReadonly<TextWindowReplyV2>|null {
     const response=this.#options!.editor.read({kind:'text_window',stamp,before_utf16:256,after_utf16:0});
     return response.status==='ok'&&response.value.kind==='text_window'?response.value:null;

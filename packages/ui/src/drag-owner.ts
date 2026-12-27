@@ -131,7 +131,7 @@ export class DragOwner {
   #fresh(g: Gesture): boolean {
     const o = this.#options;
     return !this.#destroyed && !!o && (this.#gesture === g || this.#claim === g) && this.handle.isConnected && o.element.isConnected
-      && o.editor.hostRequests.status().status === 'available' && same(g.stamp, o.editor.capture()) && same(g.context, o.editor.context());
+      && o.editor.hostRequests.status(g.request).status === 'available' && same(g.stamp, o.editor.capture()) && same(g.context, o.editor.context());
   }
   #owners(): HTMLElement[] | null {
     const o = this.#options!, page = this.#document.scrollingElement, owners: HTMLElement[] = [];
