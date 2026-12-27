@@ -2,6 +2,95 @@
 import type { DomPoint, DomView } from './view.js';
 export interface VisibleBox { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 export interface EdgeGeometry { readonly clip: VisibleBox; readonly scroller: HTMLElement; readonly viewportScroller: boolean }
+
+function scrollPadding(value: string, height: number): number {
+  if (value.endsWith('px')) return parseFloat(value);
+  if (value.endsWith('%')) return parseFloat(value) * height / 100;
+  return 0;
+}
+
+// Some chapter shells reserve space with scroll-padding, others only paint a
+// sticky bar. Test the prospective line at its actual x, without scanning the
+// document or relying on the presence of Find. A sticky bar can follow another.
+function afterHeaders(host: HTMLElement, port: HTMLElement, caret: DOMRect, top: number, start: number, end: number): number {
+  const doc = host.ownerDocument, win = doc.defaultView!;
+  for (let bars = 0; bars < 4; bars++) {
+    const y = Math.max(caret.top, start);
+    if (y >= end) break;
+    let hit = doc.elementFromPoint(caret.left, y + 0.5);
+    if (!hit || host.contains(hit)) break;
+    let bottom = start;
+    for (let depth = 0; hit && depth < 16 && !hit.contains(host); depth++, hit = hit.parentElement) {
+      const style = win.getComputedStyle(hit);
+      // A fixed header can be a sibling of a scrollport at the viewport edge.
+      const fixed = style.position === 'fixed';
+      if ((!fixed && (style.position !== 'sticky' || !port.contains(hit))) || style.top === 'auto') continue;
+      const rect = hit.getBoundingClientRect();
+      if (rect.bottom > y && Math.abs(rect.top - (fixed ? 0 : top) - parseFloat(style.top)) <= 1) {
+        bottom = Math.max(bottom, rect.bottom);
+      }
+    }
+    if (bottom <= start || bottom + caret.height > end) break;
+    start = bottom;
+  }
+  return start;
+}
+
+function scrollDelta(host: HTMLElement, port: HTMLElement, caret: DOMRect, style: CSSStyleDeclaration, top: number, height: number): number {
+  const end = top + height - scrollPadding(style.scrollPaddingBottom, height);
+  const start = afterHeaders(host, port, caret, top, top + scrollPadding(style.scrollPaddingTop, height), end);
+  if (end - start < caret.height) return 0;
+  if (caret.top < start) return Math.floor(caret.top - start);
+  if (caret.bottom > end) return Math.ceil(caret.bottom - end);
+  return 0;
+}
+
+/** Restore the browser's vertical reveal for a cancelled, committed insertion.
+ * No delayed correction may compete with reading or a subsequent host scroll. */
+export function revealInputCaret(host: HTMLElement): void {
+  const doc = host.ownerDocument, win = doc.defaultView, browser = doc.getSelection();
+  if (!win || !host.isConnected || !doc.hasFocus() || !browser?.isCollapsed
+      || browser.rangeCount !== 1 || !host.contains(browser.focusNode)) return;
+  const range = browser.getRangeAt(0);
+  const node = range.startContainer;
+  // An empty paragraph has no text rect. Its placeholder is the new line.
+  const next = node.childNodes[range.startOffset];
+  const measure = () => {
+    const rect = range.getBoundingClientRect();
+    return rect.height > 0 ? rect : next instanceof win.HTMLBRElement ? next.getBoundingClientRect() : null;
+  };
+  const root = doc.documentElement;
+  const ports: HTMLElement[] = [];
+  let port = node instanceof win.HTMLElement ? node : node.parentElement;
+  for (let depth = 0; port && port !== doc.scrollingElement; port = port.parentElement) {
+    if (++depth > 32) return;
+    if (port.clientHeight <= 0 || port.scrollHeight <= port.clientHeight) continue;
+    const style = win.getComputedStyle(port);
+    if (style.overflowY !== 'auto' && style.overflowY !== 'scroll') continue;
+    ports.push(port);
+  }
+  ports.push(root);
+  // Moving the page can uncover a nested sticky bar that was outside the
+  // viewport during the first hit test. Recheck once, in the same input turn.
+  for (let pass = 0; pass < 2; pass++) {
+    let movedOuter = false;
+    for (const current of ports) {
+      const caret = measure();
+      if (!caret || caret.height <= 0) return;
+      const page = current === root;
+      const top = page ? win.visualViewport?.offsetTop ?? 0 : current.getBoundingClientRect().top + current.clientTop;
+      const height = page ? win.visualViewport?.height ?? root.clientHeight : current.clientHeight;
+      const amount = scrollDelta(host, current, caret, win.getComputedStyle(current), top, height);
+      if (!amount) continue;
+      const target = page ? win : current;
+      const before = current.scrollTop;
+      target.scrollBy({top:amount,behavior:'instant'});
+      if (current !== ports[0] && before !== current.scrollTop) movedOuter = true;
+    }
+    if (!movedOuter) break;
+  }
+}
+
 const finite = (r: VisibleBox) => [r.left,r.top,r.right,r.bottom].every(Number.isFinite) && r.right > r.left && r.bottom > r.top;
 const intersect = (a: VisibleBox,b: VisibleBox): VisibleBox => ({left:Math.max(a.left,b.left),top:Math.max(a.top,b.top),right:Math.min(a.right,b.right),bottom:Math.min(a.bottom,b.bottom)});
 /** Rectangle-only browser correspondence. No model traversal or layout simulation. */
