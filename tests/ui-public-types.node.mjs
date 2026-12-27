@@ -7,6 +7,34 @@ import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createKwdjUiProfile, kwdjMoves, kwdjSlashCandidates, kwdjSlashCandidatesV2 } from '@klenwriter/editor-kwdj';
+import { actionIcons } from '../packages/ui/dist/action-icons.js';
+
+test('OSR-393 snapshot only bounded local fragments and same-origin sprite data', () => {
+  const doc = { URL: 'https://books.example:8080/chapter/1', baseURI: 'https://assets.example/' };
+  const input = Object.assign(Object.create(null), {
+    strong: '/static/icons/lucide.svg#bold', 'set-table-cell-align': '/static/icons/editor-table.svg#align-text',
+    move: '#arrow', 'org.klenwriter.kwdj/slash/verse': '#ink', add: null,
+  });
+  let called = false;
+  Object.defineProperty(input, 'drag', { enumerable: true, get() { called = true; } });
+  const invalid = [
+    'https://outside.example/x.svg#y', '//outside.example/x.svg#y', '/a/../b.svg#y', '/%2e%2e/b.svg#y',
+    '/a.svg?x#y', '/a.svg#y\n', '/a\\b.svg#x', 'data:image/svg+xml,x#y', '<svg>', '#', '#' + 'x'.repeat(512),
+    { href: '#ink' }, () => { called = true; },
+  ];
+  invalid.forEach((ref, i) => { input['invalid' + i] = ref; });
+  const result = actionIcons(input, doc);
+  input.move = null;
+  assert.equal(called, false);
+  assert.deepEqual([...result], [
+    ['strong', 'https://books.example:8080/static/icons/lucide.svg#bold'],
+    ['set-table-cell-align', 'https://books.example:8080/static/icons/editor-table.svg#align-text'],
+    ['move', '#arrow'], ['org.klenwriter.kwdj/slash/verse', '#ink'],
+  ]);
+  assert.equal(actionIcons(Object.create(input), doc).size, 0);
+  assert.equal(actionIcons(Object.fromEntries(Array.from({ length: 257 }, (_, i) => [i, '#x'])), doc).size, 0);
+  assert.equal(actionIcons(new Proxy({}, { ownKeys() { throw Error('refused'); } }), doc).size, 0);
+});
 
 test('OSR-357 paired Add and slash metadata, current ranges and explicit opt-outs',()=>{
   const profile=createKwdjUiProfile({});
@@ -105,6 +133,12 @@ type Assert<T extends true> = T;
 type Compatible<A,B> = A extends B ? true : false;
 type AuthorTools = Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'focusMode' | 'typewriter' | 'find' | 'outline'>;
 const toggles: AuthorTools = {focusMode:true,typewriter:true,find:true,outline:true};
+const icons: ActualUi.UiActionIcons = {strong:'/static/icons/lucide.svg#bold', add:'#plus', up:null};
+const decorated: Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'icons'> = {icons};
+// @ts-expect-error Icon values are references, never HTML.
+const markup: ActualUi.UiActionIcons = {strong:'<svg></svg>'};
+// @ts-expect-error No live node or callback receives control ownership.
+const callback: ActualUi.UiActionIcons = {add:() => document.createElement('button')};
 const shell: ActualUi.UiFindOptions = {
   viewport: () => ({ top: 56, bottom: window.innerHeight }), preservePositionOnOpen: true, closeOnInput: true,
 };

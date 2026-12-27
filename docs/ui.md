@@ -110,6 +110,77 @@ UI во время загрузки. Terminal заменяет старый со
 обновления идут после owner, включая zero-change settlement без native event.
 Лимит одного собственного RAF и общее число listeners сохраняются.
 
+## Иконки команд хоста
+
+С версии 1.6.0 параметр `icons` в `createEditorUi` и `mount({ ui: { … } })`
+Vanilla позволяет добавить иконки к тексту. Без карты кнопки остаются текстовыми.
+Ключ совпадает с `UiAction.id`, `UiMoveChoice.id` или `UiSlashChoice.id`.
+Например, у KWDJ для выбора стиха через slash и связанное с ним меню Add
+ключ равен `org.klenwriter.kwdj/slash/verse`. При `slash: false` для Add
+используется `verse`. Одинаковый ключ в нескольких местах даёт одну и ту же
+иконку. Команды с разными действиями могут иметь общий ID в SDK, поэтому
+для карты нужен именно ID действия.
+
+Пример подключения спрайтов CMS к существующему профилю главы. Здесь
+`toolbar`, `gutter` и `entry` — три элемента приложения, `surface` —
+элемент смонтированного редактора. Блог рисует свои кнопки перемещения.
+
+```ts
+import { createEditorUi, type UiActionIcons } from '@klenwriter/editor-ui';
+
+const icons: UiActionIcons = {
+  strong: '/static/icons/lucide.svg#bold',
+  emphasis: '/static/icons/lucide.svg#italic',
+  'duplicate-block': '/static/icons/lucide.svg#copy',
+  'set-table-cell-align': '/static/icons/editor-table.svg#align-text',
+  'insert-row-above': '/static/icons/editor-table.svg#row-above',
+  'org.klenwriter.kwdj/slash/verse': '/static/icons/lucide.svg#feather',
+  add: '/static/icons/lucide.svg#plus',
+  find: '/static/icons/lucide.svg#search',
+  outline: '/static/icons/lucide.svg#list-tree',
+  move: blogToolbar ? null : '/static/icons/lucide.svg#list-tree',
+  drag: blogToolbar ? null : '/static/icons/lucide.svg#grip-vertical',
+  up: blogToolbar ? null : '/static/icons/lucide.svg#arrow-left',
+  down: blogToolbar ? null : '/static/icons/lucide.svg#arrow-right',
+};
+const ui = createEditorUi({
+  editor, editorElement: surface, slots: { toolbar, gutter, entry },
+  locale: 'ru', profile: () => profile, icons, find: true, outline: true,
+});
+```
+
+Так можно убрать обход трёх слотов и `MutationObserver` из
+`decorateEditorControls`. При появлении команды таблицы, открытии меню
+и вызове `ui.setLocale` редактор сам поддерживает подпись, `title` и
+доступное имя кнопки. SVG скрыт от экранного диктора. У пункта slash
+имя по-прежнему берётся из текста. Иконки не создают обработчиков событий.
+При размонтировании вызовите `ui.destroy()`, если получен объект с `ready`.
+
+Для собственных кнопок редактора доступны ключи `add`, `move`, `drag`,
+`outline`, `focus-mode`, `typewriter`, `word-goal-commit`, `word-goal-clear`,
+`find`, `find-previous`, `find-next`, `find-case`, `find-close`,
+`find-replace-one` и `find-replace-all`. Карта не включает сами инструменты.
+
+Редактор один раз копирует до 256 записей из простого объекта. При превышении
+лимита или отказе чтения действует текстовый режим. Поддерживаются только
+собственные перечисляемые поля данных с ключом до 128 символов и ссылкой
+до 512 символов. Ссылка ведёт на `#symbol` в документе или на файл
+`/path/to/sprite.svg#symbol` на том же HTTP(S) сайте. Для имён каталогов и
+файла используйте латиницу, цифры, дефис и подчёркивание. ID символа
+начинается с латинской буквы или подчёркивания и может также содержать
+цифры, точку, дефис и двоеточие. `null`, геттеры, HTML, функции и
+некорректные ссылки оставляют текст без иконки.
+
+Приложение выбирает доверенные декоративные символы без ссылок и
+интерактивных элементов, разрешает загрузку спрайта в CSP и задаёт тему.
+Для светлой и тёмной темы используйте `currentColor` в символах.
+Класс `.kw-ui-icon` обозначает SVG, `.kw-ui-has-icon` — кнопку или
+подпись пункта slash. Доступность файла и символа проверяет приложение.
+По умолчанию подпись видна и при сбое загрузки. В компактной теме CMS
+правила для `.kw-editor-icon` можно применить к прямым дочерним кнопкам
+`button.kw-ui-has-icon` панели, сохранив текст в меню и индикацию
+`aria-pressed="mixed"`.
+
 ## Keyboard и команды
 
 Toolbar имеет имя и один roving Tab stop. Left/Right, Home/End перемещают focus;

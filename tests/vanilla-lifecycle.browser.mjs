@@ -587,7 +587,7 @@ async function mountLocaleUi(page, locale, withDialog = false) {
     const mountOptions = {
       ...options,
       locale,
-      ui: { slots, profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }) },
+      ui: { slots, icons: { add: '#plus' }, profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }) },
     };
     const editor = api.mount(mountOptions);
     const ready = await editor.ready;
@@ -656,6 +656,8 @@ for (const [locale, nextLocale, destroyThrough] of [['ru', 'en', 'mounted'], ['e
     }, nextLocale)).toEqual({ status: 'updated', locale: nextLocale });
     await expect(add(addLabels[nextLocale])).toBeVisible();
     await expect(add(addLabels[nextLocale])).toHaveText(addLabels[nextLocale]);
+    await expect(add(addLabels[nextLocale])).toHaveAttribute('title', addLabels[nextLocale]);
+    await expect(add(addLabels[nextLocale]).locator('svg[aria-hidden="true"] use')).toHaveCount(1);
     expect(await add(addLabels[nextLocale]).evaluate(button => button === window.vanillaMode.add)).toBe(true);
     expect(await documentCheckpoint(page)).toEqual(before);
 

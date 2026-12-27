@@ -10,6 +10,7 @@ import { newSlashWitness, sameData as same, slashRange } from './slash-window.js
 
 interface Availability {available:boolean;reason:string;failure:UiFailure|null}
 interface Options {
+  readonly icons: ReadonlyMap<string, string>;
   editor:MountedEditor;element:HTMLElement;entry:HTMLElement;add:HTMLButtonElement;prefix:string;
   snapshot:()=>UiActionContext|UiFailure;
   invoke:<T>(callback:()=>T)=>T;
@@ -40,7 +41,7 @@ export class SlashOwner {
     this.#options=options;this.#profile=profile;this.#locale=locale;
     if(typeof options.editor.inputObservations?.subscribe!=='function'||!options.editor.popupPresentation)throw new TypeError('ui.unavailable');
     const doc=options.element.ownerDocument;
-    this.#list=new SlashList(doc,`${options.prefix}-slash`);options.entry.append(this.#list.container);
+    this.#list=new SlashList(doc,`${options.prefix}-slash`,options.icons);options.entry.append(this.#list.container);
     const subscription=options.editor.inputObservations.subscribe(event=>{
       this.#observe(event);
     });
@@ -360,7 +361,9 @@ export class SlashOwner {
   closeAdd():boolean {if(this.#frame?.kind!=='add'||this.#frame.claimed)return false;this.#cancel(true);return true;}
   foreignGesture(target:EventTarget|null):void {
     const o=this.#options;if(!o||!this.#frame)return;
-    if(target===o.add||target===this.#list.container||this.#list.optionFor(target))return;this.retire();
+    // A host theme may allow hit testing on the Add button's SVG.
+    if(target instanceof o.add.ownerDocument.defaultView!.Node && o.add.contains(target))return;
+    if(target===this.#list.container||this.#list.optionFor(target))return;this.retire();
   }
   #releaseGesture(gesture:Gesture|null=this.#gesture):void {
     if(this.#gesture===gesture)this.#gesture=null;

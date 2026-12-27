@@ -29,6 +29,17 @@ console.log(formatWordGoalProgress('en', 750, 1000));
 See the [word goal](https://github.com/artemklen/klenwriter-editor/blob/main/docs/word-goal.en.md), [find](https://github.com/artemklen/klenwriter-editor/blob/main/docs/find.en.md) and
 [replace](https://github.com/artemklen/klenwriter-editor/blob/main/docs/replace.en.md) guides for host settings.
 
+## Host icons
+
+Pass an optional `icons` record to `createEditorUi` or Vanilla's `ui` options.
+The keys are action IDs, including IDs for contextual and menu actions.
+For example, `icons: { strong: '#bold', add: '/icons/editor.svg#plus' }`
+uses a symbol in the document and a same-origin sprite supplied by the host.
+Use decorative symbols with `currentColor` and allow the sprite in your CSP.
+The UI keeps localized text visible and owns focus and accessible names.
+Missing or invalid entries leave the text in place. See the
+[ID and sprite reference](https://github.com/artemklen/klenwriter-editor/blob/main/docs/ui.md#иконки-команд-хоста).
+
 ## License
 
 The current source uses [MIT + NO CLAUDE (MITNC-1.0)](https://github.com/artemklen/klenwriter-editor/blob/main/LICENSE).

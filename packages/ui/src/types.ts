@@ -4,6 +4,8 @@ import type { CommandDto, DeepReadonly, NodeViewDto, SelectionDto, SessionContex
 import type { BookmarkRestore, DomRefusal, DragDestination, DragNodeHeader, HostFocus, InteractionMode, MountedEditor, SelectionReadFailure } from "@klenwriter/editor-dom";
 export type UiLocale='ru'|'en';
 export type UiText=Readonly<{ru:string;en:string}>;
+/** Action ID to host SVG symbol. Local fragments or same-origin, root-relative sprites only. */
+export type UiActionIcons = Readonly<Record<string, `#${string}` | `/${string}.svg#${string}` | null | undefined>>;
 export type UiJson=null|boolean|number|string|readonly UiJson[]|{readonly[k:string]:UiJson};
 export interface UiUnavailable {readonly status:'unavailable';readonly code:string;
  readonly message:UiText}

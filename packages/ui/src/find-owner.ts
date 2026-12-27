@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
+import { bindActionIcon, setActionLabel } from './action-icons.js';
 import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import { createCommand } from '@klenwriter/editor-sdk';
 import type { CommandDto, StampDto } from '@klenwriter/editor-sdk';
@@ -221,6 +222,7 @@ function paintApi(view: Window): PaintApi | null {
 }
 
 export interface FindOwnerOptions {
+  readonly icons: ReadonlyMap<string, string>;
   readonly behavior: true | UiFindOptions;
   readonly editor: MountedEditor;
   readonly editorElement: HTMLElement;
@@ -307,6 +309,7 @@ export class FindOwner {
     this.#root.style.setProperty('--kw-find-current', CURRENT_BG);
     this.#root.style.setProperty('--kw-find-current-ink', CURRENT_INK);
     this.#openButton = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#openButton, 'find', options.icons);
     this.#openButton.dataset.editorUiFindOpen = '';
     this.#bar = this.#document.createElement('div');
     this.#bar.className = 'kw-ui-find-bar';
@@ -330,12 +333,16 @@ export class FindOwner {
     this.#count.setAttribute('aria-atomic', 'true');
     this.#input.setAttribute('aria-describedby', this.#count.id);
     this.#previous = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#previous, 'find-previous', options.icons);
     this.#previous.dataset.editorUiFindPrevious = '';
     this.#next = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#next, 'find-next', options.icons);
     this.#next.dataset.editorUiFindNext = '';
     this.#case = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#case, 'find-case', options.icons);
     this.#case.dataset.editorUiFindCase = '';
     this.#close = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#close, 'find-close', options.icons);
     this.#close.dataset.editorUiFindClose = '';
     const replaceField = this.#document.createElement('label');
     replaceField.className = 'kw-ui-find-field';
@@ -347,8 +354,10 @@ export class FindOwner {
     this.#replacement.spellcheck = false;
     this.#replacement.dataset.editorUiFindReplace = '';
     this.#replaceOne = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#replaceOne, 'find-replace-one', options.icons);
     this.#replaceOne.dataset.editorUiFindReplaceOne = '';
     this.#replaceAll = button(this.#document, 'kw-ui-find-button');
+    bindActionIcon(this.#replaceAll, 'find-replace-all', options.icons);
     this.#replaceAll.dataset.editorUiFindReplaceAll = '';
     this.#preview = this.#document.createElement('p');
     this.#preview.id = `${options.prefix}-find-preview`;
@@ -718,17 +727,17 @@ export class FindOwner {
     const locale = this.#locale;
     this.#root.lang = locale;
     this.#count.setAttribute('aria-label', locale === 'ru' ? 'Совпадения' : 'Matches');
-    this.#openButton.textContent = findOpenLabel(locale);
+    setActionLabel(this.#openButton, findOpenLabel(locale));
     this.#label.textContent = findQueryLabel(locale);
     this.#input.placeholder = findPlaceholder(locale);
-    this.#previous.textContent = findPreviousLabel(locale);
-    this.#next.textContent = findNextLabel(locale);
-    this.#close.textContent = findCloseLabel(locale);
+    setActionLabel(this.#previous, findPreviousLabel(locale));
+    setActionLabel(this.#next, findNextLabel(locale));
+    setActionLabel(this.#close, findCloseLabel(locale));
     this.#replaceLabel.textContent = findReplaceLabel(locale);
     this.#replacement.placeholder = findReplacePlaceholder(locale);
-    this.#replaceOne.textContent = findReplaceOneLabel(locale);
-    this.#replaceAll.textContent = findReplaceAllLabel(locale);
-    this.#case.textContent = findCaseLabel(locale, this.#caseSensitive);
+    setActionLabel(this.#replaceOne, findReplaceOneLabel(locale));
+    setActionLabel(this.#replaceAll, findReplaceAllLabel(locale));
+    setActionLabel(this.#case, findCaseLabel(locale, this.#caseSensitive));
     this.#case.setAttribute('aria-pressed', String(this.#caseSensitive));
     this.#root.dataset.case = this.#caseSensitive ? 'match' : 'ignore';
   }

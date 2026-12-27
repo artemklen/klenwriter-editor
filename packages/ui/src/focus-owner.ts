@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
+import { bindActionIcon, setActionLabel } from './action-icons.js';
 import type { MountedEditor } from '@klenwriter/editor-dom';
 import type { UiLocale } from './types.js';
 import {
@@ -9,6 +10,7 @@ import type { Rgb } from './focus.js';
 const INLINE = new Set(['SPAN', 'A', 'B', 'I', 'EM', 'STRONG', 'CODE', 'MARK', 'U', 'S', 'SUB', 'SUP', 'BR', 'WBR', 'SMALL']);
 
 export interface FocusOwnerOptions {
+  readonly icons: ReadonlyMap<string, string>;
   readonly editor: MountedEditor;
   readonly editorElement: HTMLElement;
   readonly entry: HTMLElement;
@@ -126,6 +128,7 @@ export class FocusOwner {
     this.#button.type = 'button';
     this.#button.tabIndex = 0;
     this.#button.className = 'kw-ui-focus-button';
+    bindActionIcon(this.#button, 'focus-mode', options.icons);
     this.#button.dataset.editorUiFocusToggle = '';
     this.#button.setAttribute('aria-pressed', String(this.#on));
     this.#button.setAttribute('aria-keyshortcuts', 'Control+Shift+F Meta+Shift+F');
@@ -179,7 +182,7 @@ export class FocusOwner {
 
   #labels(): void {
     const name = focusLabel(this.#locale);
-    if (this.#button.textContent !== name) this.#button.textContent = name;
+    setActionLabel(this.#button, name);
     if (this.#on || this.#live.textContent) this.#live.textContent = focusStateLabel(this.#locale, this.#on);
   }
 
