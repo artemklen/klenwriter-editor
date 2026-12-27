@@ -96,6 +96,18 @@ test('OSR-383 both lowercase sigmas match uppercase across marks without shiftin
   assert.equal(replacementKeepsQuery('κόσμος', 'ΚΌΣΜΟΣ', false), true);
 });
 
+test('OSR-426 folding a complete search run agrees with pointwise folding and preserves offsets', () => {
+  const words = ['Ёж КОТ', 'ΚΌΣΜΟΣ κόσμος', '𐐀🎵 ΣΣ', 'İ Σς\u0301', 'İİ𐐀К', '\ud800A\udc00'];
+  for (const value of words) {
+    const expected = Array.from(value, ch => {
+      const lower = ch === 'ς' ? 'σ' : ch.toLowerCase();
+      return lower.length === ch.length ? lower : ch;
+    }).join('');
+    assert.equal(findFold(value), expected);
+    assert.equal(findFold(value).length, value.length);
+  }
+});
+
 test('OSR-333 find status and case labels are Russian and English', () => {
   assert.equal(formatFindStatus('ru', 0, 0), 'Ничего не найдено');
   assert.equal(formatFindStatus('en', 0, 0), 'Nothing found');

@@ -45,6 +45,11 @@ function boundary(primitive: string): boolean {
 
 /** Lowercase one code point without letting a longer fold shift later offsets. */
 export function findFold(text: string): string {
+  // Fold the run at once when offsets are preserved. Normalize final sigma
+  // even when the context of a word produced it during lowercasing.
+  const folded = text.toLowerCase();
+  if (folded.length === text.length) return folded.replaceAll('ς', 'σ');
+  // Expansions such as U+0130 require the original per-code-point mapping.
   let out = '';
   for (const unit of text) {
     // Unicode simple folding maps both final sigma (ς) and capital sigma (Σ) to σ.

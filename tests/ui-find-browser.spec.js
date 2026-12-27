@@ -2216,6 +2216,164 @@ test('OSR-425 fallback measures nearby blocks after scrolling and clears on a ch
   expect((await call(page, 'read', id)).find.open).toBe(false);
 });
 
+const prefixChapter = (rows, word = 'кот') => prose(Array.from({length:rows}, () =>
+  paragraph(word+' '+'лето лес река '.repeat(33))));
+
+test('OSR-426 a dense prefix keeps an exact count without touching every DOM range or static label', async ({page}) => {
+  const {id} = await mount(page, prefixChapter(600), {locale:'en', scroll:true});
+  const root = page.locator('#'+id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  const input = root.getByRole('searchbox');
+  await input.focus();
+  await frames(page);
+  const monitor = await root.evaluateHandle(wrapper => {
+    const host = wrapper.querySelector('.ui-fixture-editor');
+    const bar = wrapper.querySelector('[data-editor-ui-find-bar]');
+    const changes = [];
+    const observer = new MutationObserver(records => changes.push(...records));
+    for (const button of bar.querySelectorAll('button')) observer.observe(button, {childList:true, subtree:true});
+    const counts = {start:0, end:0};
+    const {setStart, setEnd} = Range.prototype;
+    Range.prototype.setStart = function (node, offset) {
+      if (host.contains(node)) counts.start++;
+      return setStart.call(this, node, offset);
+    };
+    Range.prototype.setEnd = function (node, offset) {
+      if (host.contains(node)) counts.end++;
+      return setEnd.call(this, node, offset);
+    };
+    return () => {
+      Object.assign(Range.prototype, {setStart, setEnd});
+      observer.disconnect();
+      return {...counts, labels:changes.length};
+    };
+  });
+  await page.keyboard.insertText('к');
+  await frames(page);
+  const writes = await monitor.evaluate(stop => stop());
+  await monitor.dispose();
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('1 of 20400');
+  expect(writes.labels).toBe(0);
+  expect(writes.start).toBeGreaterThan(0);
+  expect(writes.start).toBeLessThan(2040);
+  expect(writes.end).toBe(writes.start);
+  await input.press('Shift+Enter');
+  await frames(page);
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('20400 of 20400');
+  const tail = await root.evaluate(wrapper => {
+    const find = wrapper.querySelector('[data-editor-ui-find]');
+    const last = wrapper.querySelector('.ui-fixture-editor p:last-child');
+    const [range] = CSS.highlights.get(find.dataset.highlightCurrent);
+    return last.contains(range.startContainer) && range.startOffset === last.textContent.lastIndexOf('к');
+  });
+  expect(tail).toBe(true);
+  await page.keyboard.insertText('о');
+  await page.keyboard.insertText('т');
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('1 of 600');
+  await input.press('Backspace');
+  await input.press('Backspace');
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('1 of 20400');
+  await input.press('Escape');
+  await frames(page);
+  expect(await page.evaluate(() => CSS.highlights.size)).toBe(0);
+});
+
+test('OSR-426 same-task navigation and replace use only the newest query and chapter', async ({page}) => {
+  const host = await openReplacement(page, prefixChapter(100), 'к', 'пёс', chapterShell);
+  const root = page.locator('#'+host.id);
+  const snapshots = await root.evaluate(wrapper => {
+    const find = wrapper.querySelector('[data-editor-ui-find]');
+    const field = find.querySelector('[data-editor-ui-find-input]');
+    const status = () => ({
+      count:find.dataset.count, index:find.dataset.index,
+      text:[...CSS.highlights.get(find.dataset.highlightCurrent)].map(r => r.toString()),
+      preview:find.querySelector('[data-editor-ui-find-preview]').textContent,
+    });
+    const type = value => {
+      field.value = value;
+      field.dispatchEvent(new Event('input', {bubbles:true}));
+    };
+    const enter = shiftKey => field.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', shiftKey, bubbles:true}));
+    const steps = [status()];
+    type('ко');
+    enter(true);
+    steps.push(status());
+    type('к');
+    type('кот');
+    enter(false);
+    steps.push(status());
+    find.querySelector('[data-editor-ui-find-replace-all]').click();
+    return steps;
+  });
+  const state = (count, index, word) => ({
+    count:String(count), index:String(index), text:[word],
+    preview:count+' to change · 0 protected · 0 unchanged · 100 text nodes',
+  });
+  expect(snapshots).toEqual([state(3400,1,'к'), state(100,100,'ко'), state(100,2,'кот')]);
+  const replaced = await host.read();
+  expect(JSON.parse(replaced.canonical)).toEqual(prefixChapter(100,'пёс'));
+  expect(replaced.history.undo_entries).toBe('1');
+  await call(page, 'history', host.id, 'undo');
+  expect((await host.read()).canonical).toBe(host.canonical);
+  await root.evaluate((wrapper, {id, next}) => {
+    const input = wrapper.querySelector('[data-editor-ui-find-input]');
+    input.value = 'к';
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    return window.findHost.replace(id, next);
+  }, {id:host.id, next:documents.cats});
+  expect((await host.read()).find).toMatchObject({open:false, input:'', count:'0'});
+  expect(await page.evaluate(() => CSS.highlights.size)).toBe(0);
+});
+
+test('OSR-426 a newer query during host viewport measurement retires the old fallback layer', async ({page}) => {
+  await page.evaluate(() => Object.defineProperty(window, 'Highlight', {configurable:true, value:undefined}));
+  const {id} = await mount(page, prefixChapter(30), {...chapterShell, scroll:true});
+  const root = page.locator('#'+id);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.evaluate((wrapper, id) => {
+    const input = wrapper.querySelector('[data-editor-ui-find-input]');
+    window.findHost.onViewport(id, () => {
+      if (input.value !== 'к') return;
+      input.value = 'кот';
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    });
+  }, id);
+  const input = root.getByRole('searchbox');
+  await input.fill('к');
+  await frames(page);
+  await expect(input).toHaveValue('кот');
+  await expect(root.locator('[data-editor-ui-find-count]')).toHaveText('1 of 30');
+  expect(await page.locator('[data-editor-ui-find-layer]').count()).toBe(1);
+  await input.press('Escape');
+  await frames(page);
+  await expect(page.locator('[data-editor-ui-find-layer]')).toHaveCount(0);
+});
+
+for (const navigate of [false, true]) {
+  test(`OSR-426 settling a queued replacement respects a newer ${navigate ? 'navigation' : 'query'}`, async ({page}) => {
+    const original = navigate ? 'cat cat cat' : 'fox cat fox';
+    const host = await openReplacement(page, prose([paragraph(original)]), 'cat', 'dog');
+    await host.one.evaluate((button, {id, navigate}) => {
+      const field = document.querySelector('#'+id+' [data-editor-ui-find-input]');
+      window.findHost.deferNextCommand(id);
+      button.click();
+      if (navigate) field.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', shiftKey:true, bubbles:true}));
+      else {
+        field.value = 'fox';
+        field.dispatchEvent(new Event('input', {bubbles:true}));
+      }
+    }, {id:host.id, navigate});
+    await expect.poll(async () => (await host.read()).history.undo_entries).toBe('1');
+    const after = await host.read();
+    expect(JSON.parse(after.canonical)).toEqual(prose([paragraph(original.replace('cat','dog'))]));
+    expect(after.find).toMatchObject({
+      input:navigate ? 'cat' : 'fox', count:'2', index:navigate ? '2' : '1', resultText:'',
+    });
+    await expect(page.locator('#'+host.id+' [data-editor-ui-find-preview]'))
+      .toHaveText('2 to change · 0 protected · 0 unchanged · 1 text node');
+  });
+}
+
 test('OSR-385 reuses live ranges while open and releases them on close and chapter change', async ({ page }) => {
   const { id } = await mount(page, documents.cats, { locale: 'en' });
   const root = page.locator('#' + id);

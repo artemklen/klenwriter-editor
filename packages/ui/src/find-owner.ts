@@ -25,15 +25,18 @@ const CURRENT_BG = '#e07a14';
 const CURRENT_INK = '#1c140c';
 
 interface DomPart { readonly node: Text }
+interface DomPoint { readonly node: Text; readonly offset: number }
+interface DomHit { readonly start: DomPoint; readonly end: DomPoint }
 interface DomSegment {
   readonly text: string;
   readonly parts: readonly DomPart[];
   index: number;
   offset: number;
 }
+interface HighlightSet { add(range: Range): unknown; delete(range: Range): unknown }
 interface PaintApi {
   readonly registry: { set(name: string, value: unknown): void; delete(name: string): void };
-  readonly ctor: new (...ranges: Range[]) => { add(range: Range): unknown; delete(range: Range): unknown };
+  readonly ctor: new (...ranges: Range[]) => HighlightSet;
 }
 
 function button(document: Document, className: string): HTMLButtonElement {
@@ -81,7 +84,7 @@ function domSegments(root: HTMLElement): DomSegment[] {
   return segments;
 }
 
-function pointAt(segment: DomSegment, offset: number, end: boolean): { node: Text; offset: number } | null {
+function pointAt(segment: DomSegment, offset: number, end: boolean): DomPoint | null {
   // Segments are fresh for each paint. Endpoints only advance. At a
   // shared boundary the end belongs to the left text, the start to the right.
   while (segment.index < segment.parts.length) {
@@ -97,10 +100,7 @@ function pointAt(segment: DomSegment, offset: number, end: boolean): { node: Tex
   return null;
 }
 
-function rangeFor(segment: DomSegment, from: number, to: number, reuse: Range | undefined): Range | null {
-  const start = pointAt(segment, from, false);
-  const end = pointAt(segment, to, true);
-  if (!start || !end) return null;
+function rangeFor({ start, end }: DomHit, reuse: Range | undefined): Range | null {
   const range = reuse ?? start.node.ownerDocument.createRange();
   try {
     range.setStart(start.node, start.offset);
@@ -161,30 +161,29 @@ function lineVisibility(range: Range, host: HTMLElement, area: VisibleArea): 'in
 
 // Distant registered highlights slow down scrolling in WebKit. Measure
 // one box per matching block and allow for the next scroll before its event.
-// The complete live ranges remain available for navigation and DOM repair.
-function matchWindow(host: HTMLElement, ranges: readonly Range[]): (() => Range[]) | null {
-  if (ranges.length < MIN_WINDOWED_SECONDARY_RANGES) return null;
-  const blocks = new Map<Element, Range[]>();
-  for (const range of ranges) {
-    const node = range.commonAncestorContainer;
-    let block = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
+// domSegments splits at every block boundary, including across inline marks.
+function matchWindow(host: HTMLElement, hits: readonly DomHit[]): (() => DomHit[]) | null {
+  if (hits.length < MIN_WINDOWED_SECONDARY_RANGES) return null;
+  const blocks = new Map<Element, DomHit[]>();
+  for (const hit of hits) {
+    let block = hit.start.node.parentElement;
     while (block && block !== host && !BLOCK.has(block.tagName)) block = block.parentElement;
     if (!block || block === host) return null;
     const group = blocks.get(block);
-    if (group) group.push(range);
-    else blocks.set(block, [range]);
+    if (group) group.push(hit);
+    else blocks.set(block, [hit]);
   }
   if (blocks.size < 2) return null;
   return () => {
     const { top, bottom } = clippedArea(host, { top: 0, bottom: host.ownerDocument.defaultView!.innerHeight });
     // The 60k-word scroll benchmark moves up to 2.71 viewports per frame.
     const margin = 3 * Math.max(0, bottom - top);
-    const visible: Range[] = [];
+    const visible: DomHit[] = [];
     for (const [block, group] of blocks) {
       const box = block.getBoundingClientRect();
       // A display:contents wrapper has no box of its own.
       if (box.height && (box.bottom < top - margin || box.top > bottom + margin)) continue;
-      for (const range of group) visible.push(range);
+      for (const hit of group) visible.push(hit);
     }
     return visible;
   };
@@ -267,6 +266,7 @@ export class FindOwner {
   #stamp: StampDto | null = null;
   #segments: readonly FindSegment[] = [];
   #matches: readonly FindMatch[] = [];
+  #currentRange: Range | null = null;
   #previousRanges: Range[] = [];
   #marks = new Map<string, readonly string[]>();
   #index = 0;
@@ -276,6 +276,7 @@ export class FindOwner {
   #observer: MutationObserver;
   #replacementText = '';
   #applying = false;
+  #navigation = Symbol();
   #feedback: { replaced: number | 'unchanged'; skipped: number } | 'failed' | 'node-limit' | null = null;
   #removals: (() => void)[] = [];
   #sheet: CSSStyleSheet | null = null;
@@ -378,6 +379,7 @@ export class FindOwner {
     this.#listen(this.#next, 'click', () => this.#step(1));
     this.#listen(this.#case, 'click', () => {
       this.#caseSensitive = !this.#caseSensitive;
+      this.#labels();
       this.#rematch(true);
     });
     this.#listen(this.#input, 'input', () => {
@@ -395,6 +397,7 @@ export class FindOwner {
     this.#listen(this.#replaceAll, 'pointerenter', preview);
     this.#listen(this.#replacement, 'input', () => {
       this.#replacementText = this.#replacement.value;
+      this.#navigation = Symbol();
       this.#skipStart = null;
       this.#feedback = null;
       this.#bulk = null;
@@ -495,7 +498,7 @@ export class FindOwner {
     const reason = this.#viewportChange, scrolled = this.#scrolled;
     this.#viewportChange = null;
     this.#scrolled = false;
-    const current = this.#previousRanges[this.#index];
+    const current = this.#currentRange;
     if (!this.#trackedArea || !current || current.collapsed || this.#drift || this.#deferReveal
       || this.#revealFrame !== null || !this.#editorElement.contains(current.commonAncestorContainer)) return;
     const remeasure = reason === 'resize' || (reason === 'refresh' && this.#behavior?.viewport);
@@ -503,7 +506,7 @@ export class FindOwner {
       const { innerHeight: height, innerWidth: width } = this.#document.defaultView!;
       const area = visibleArea(this.#behavior, height);
       if (this.#destroyed || !this.#open || !this.#trackedArea || !sameDocument(this.#stamp, this.#editor.capture())
-        || this.#previousRanges[this.#index] !== current || !this.#bar.contains(this.#document.activeElement)) return;
+        || this.#currentRange !== current || this.#revealFrame !== null || !this.#bar.contains(this.#document.activeElement)) return;
       const next = area ?? { top: 0, bottom: height };
       if (reason === 'resize' || next.top !== this.#trackedArea.top || next.bottom !== this.#trackedArea.bottom) {
         // A host may collapse its header as the reader scrolls. A width
@@ -626,6 +629,7 @@ export class FindOwner {
 
   #hide(restoreCaret: boolean): void {
     if (this.#destroyed || !this.#open) return;
+    this.#navigation = Symbol();
     this.#stopWriting?.();
     this.#stopWriting = null;
     this.#open = false;
@@ -770,12 +774,14 @@ export class FindOwner {
   #rematch(reset: boolean): void {
     this.#skipStart = null;
     this.#bulk = null;
-    if (reset) this.#deferReveal = false;
+    if (reset) {
+      this.#navigation = Symbol();
+      this.#deferReveal = false;
+    }
     if (this.#unavailable) { this.#renderStatus(); return; }
     const previous = this.#index;
     this.#matches = findMatches(this.#segments, this.#query, this.#caseSensitive);
     this.#index = !this.#matches.length || reset ? 0 : Math.min(previous, this.#matches.length - 1);
-    this.#labels();
     this.#paint(true);
   }
 
@@ -828,6 +834,7 @@ export class FindOwner {
 
   #step(delta: number, skipStart: number | null = null): void {
     if (this.#drift || !this.#matches.length) return;
+    this.#navigation = Symbol();
     this.#skipStart = skipStart;
     this.#deferReveal = false;
     this.#index = (this.#index + delta + this.#matches.length) % this.#matches.length;
@@ -921,6 +928,11 @@ export class FindOwner {
     // only text in a paragraph removes its entire searchable segment.
     const resume = all ? 0 : this.#segments.slice(0, current.segment)
       .reduce((total, segment) => total + segment.text.length, current.from + text.length);
+    // A submitted command can complete after the reader has moved on.
+    // Refresh its edits but never apply its resume position to a new search.
+    const navigation = this.#navigation;
+    const canResume = () => this.#open && navigation === this.#navigation
+      && stamp.session === this.#stamp?.session && stamp.generation === this.#stamp.generation;
     this.#applying = true;
     this.#renderStatus();
     try {
@@ -929,6 +941,7 @@ export class FindOwner {
         const reply = await settle(this.#editor.submit({ kind: 'command', stamp, command, history_hint: { kind: 'isolated' } }));
         if (this.#destroyed) return;
         this.sync();
+        if (!canResume()) return;
         if (reply?.status !== 'ok' || reply.value.kind !== 'mutation' ||
             !sameDocument(reply.value.state.stamp, this.#stamp)) {
           this.#feedback = 'failed';
@@ -946,7 +959,7 @@ export class FindOwner {
       this.#index = Math.max(0, next);
       this.#paint(true);
     } catch {
-      this.#feedback = 'failed';
+      if (canResume()) this.#feedback = 'failed';
     } finally {
       this.#applying = false;
       if (!this.#destroyed) this.#renderStatus();
@@ -1019,7 +1032,7 @@ export class FindOwner {
     } catch { this.#sheet = null; }
   }
 
-  #ranges(): Range[] {
+  #domHits(): DomHit[] {
     if (!this.#open || !this.#query || !this.#matches.length) return [];
     const dom = domSegments(this.#editorElement);
     const same = dom.length === this.#segments.length && dom.every((segment, index) => segment.text === this.#segments[index]?.text);
@@ -1028,16 +1041,25 @@ export class FindOwner {
       return domMatches.length === this.#matches.length ? domMatches : [];
     })();
     if (!same && !source.length) return [];
-    // Live ranges cost work on every DOM mutation until the engine collects
-    // them. Reposition the previous set instead of allocating one per keystroke.
-    const ranges: Range[] = [];
+    // Resolve every endpoint in document order, including offscreen hits.
+    // A partial mapping still blocks the entire query and any replacement.
+    const hits: DomHit[] = [];
     for (const match of source) {
       const segment = dom[match.segment];
-      const range = segment ? rangeFor(segment, match.from, match.to, this.#previousRanges[ranges.length]) : null;
-      if (!range) return [];
-      ranges.push(range);
+      if (!segment) return [];
+      const start = pointAt(segment, match.from, false);
+      const end = pointAt(segment, match.to, true);
+      if (!start || !end) return [];
+      hits.push({ start, end });
     }
-    return ranges;
+    return hits;
+  }
+
+  #mappingFailed(): void {
+    this.#clearPaint();
+    this.#previousRanges = [];
+    this.#drift = true;
+    this.#renderStatus();
   }
 
   #paint(revealMatch: boolean): void {
@@ -1046,37 +1068,55 @@ export class FindOwner {
     // Consume pending records for the view we are about to measure. Keep
     // the matches and index for recovery, but never offer a blind replacement.
     this.#observer.takeRecords();
-    const ranges = this.#ranges();
-    // Keep at most the last query's ranges while the panel is open. An empty
-    // field can immediately be refilled, but never keeps ranges across an edit.
-    if (this.#query) this.#previousRanges = ranges;
-    this.#drift = this.#open && ranges.length !== this.#matches.length;
+    const hits = this.#domHits();
+    this.#drift = this.#open && hits.length !== this.#matches.length;
     this.#renderStatus();
-    const current = ranges[this.#index];
-    if (!current) return;
-    const others = ranges.filter((_, index) => index !== this.#index);
-    const nearby = matchWindow(this.#editorElement, others);
+    const [active] = hits.splice(this.#index, 1);
+    if (!active) {
+      if (this.#query) this.#previousRanges = [];
+      return;
+    }
+    // Live ranges increase the cost of every subsequent DOM mutation.
+    // Keep the current match separate and recycle only painted ranges.
+    const pool = this.#previousRanges;
+    const current = rangeFor(active, pool.pop());
+    if (!current) return this.#mappingFailed();
+    this.#currentRange = current;
+    const nearby = matchWindow(this.#editorElement, hits);
+    const painted = new Map<DomHit, Range>();
+    const others = (target?: HighlightSet) => {
+      const visible = nearby ? nearby() : hits;
+      if (painted.size && nearby) {
+        const wanted = new Set(visible);
+        for (const [hit, range] of painted) {
+          if (wanted.has(hit)) continue;
+          target?.delete(range);
+          painted.delete(hit);
+          pool.push(range);
+        }
+      }
+      for (const hit of visible) {
+        if (painted.has(hit)) continue;
+        const range = rangeFor(hit, pool.pop());
+        if (!range) { this.#mappingFailed(); return null; }
+        painted.set(hit, range);
+        target?.add(range);
+      }
+      pool.length = 0;
+      this.#previousRanges = [current, ...painted.values()];
+      return painted.values();
+    };
     const api = paintApi(this.#document.defaultView!);
     if (api && this.#sheet) {
-      if (others.length) {
+      if (hits.length) {
         const highlights = new api.ctor();
-        if (nearby) {
-          let painted = new Set<Range>();
-          this.#updateMatches = () => {
-            const next = new Set(nearby());
-            for (const range of painted) if (!next.has(range)) highlights.delete(range);
-            for (const range of next) if (!painted.has(range)) highlights.add(range);
-            painted = next;
-          };
-          this.#updateMatches();
-        } else {
-          for (const range of others) highlights.add(range);
-        }
+        if (!others(highlights)) return;
+        if (nearby) this.#updateMatches = () => { others(highlights); };
         api.registry.set(this.#matchName, highlights);
-      }
+      } else this.#previousRanges = [current];
       api.registry.set(this.#currentName, new api.ctor(current));
     }
-    const overlay = api && this.#sheet ? null : nearby ?? (() => others);
+    const overlay = api && this.#sheet ? null : others;
     if (!revealMatch || this.#deferReveal) {
       if (overlay) this.#overlay(overlay, current);
       return;
@@ -1087,7 +1127,10 @@ export class FindOwner {
       this.#revealFrame = null;
       if (current.collapsed || !this.#editorElement.contains(current.commonAncestorContainer)) return;
       const area = visibleArea(this.#behavior, this.#document.defaultView!.innerHeight);
-      if (this.#destroyed || !this.#open || this.#changedChapter(this.#editor.capture())) return;
+      // The host may have changed the query during measurement. A new
+      // reveal can even recycle this Range before the callback returns.
+      if (this.#destroyed || !this.#open || this.#currentRange !== current || this.#revealFrame !== null
+        || !sameDocument(this.#stamp, this.#editor.capture())) return;
       reveal(current, this.#editorElement, area);
       this.#updateMatches?.();
       this.#trackedWidth = this.#document.defaultView!.innerWidth;
@@ -1096,7 +1139,7 @@ export class FindOwner {
     });
   }
 
-  #overlay(others: () => readonly Range[], current: Range): void {
+  #overlay(others: () => Iterable<Range> | null, current: Range): void {
     const view = this.#document.defaultView!;
     const layer = this.#document.createElement('div');
     layer.className = 'kw-ui-find-layer';
@@ -1135,7 +1178,9 @@ export class FindOwner {
           marks.append(mark);
         }
       };
-      for (const range of others()) paint(range, 'match');
+      const ranges = others();
+      if (!ranges) return;
+      for (const range of ranges) paint(range, 'match');
       paint(current, 'current');
       layer.replaceChildren(marks);
     };
@@ -1143,6 +1188,7 @@ export class FindOwner {
     // pull the reader back to the active match.
     const schedule = () => this.#schedulePaint(draw);
     draw();
+    if (this.#drift) return;
     this.#document.body.append(layer);
     view.addEventListener('scroll', schedule, true);
     view.addEventListener('resize', schedule);
@@ -1155,6 +1201,7 @@ export class FindOwner {
   }
 
   #clearPaint(): void {
+    this.#currentRange = null;
     this.#updateMatches = null;
     if (this.#paintFrame !== null) {
       this.#document.defaultView?.cancelAnimationFrame(this.#paintFrame);

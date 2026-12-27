@@ -4,30 +4,90 @@
 // No timing thresholds in CI. Measure ordinary edits in the 30k-word chapter.
 // --stress-edits also edits the paragraph with 4000 active highlights. On
 // older revisions this optional stress run can take hours in WebKit.
-import { fork } from 'node:child_process';
+// --typing measures actual prefix input on 10k and 60k words instead.
+// For Ctrl+V use --typing-x11 on a disposable Linux display (see docs/find.en.md).
+import { execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
 import { chromium, firefox, webkit } from '@playwright/test';
 
 const sizes = [1, 100, 500, 1000, 2000, 4000, 'chapter'];
+const paste = process.argv.includes('--typing-x11');
+const typing = paste || process.argv.includes('--typing');
+if (paste && (process.platform !== 'linux' || process.env.WAYLAND_DISPLAY
+  || !/^:\d+$/.test(process.env.DISPLAY ?? '') || !/\/xvfb-run\.[^/]+\/Xauthority$/.test(process.env.XAUTHORITY ?? ''))) {
+  throw Error('Run --typing-x11 under xvfb-run on an isolated display');
+}
+execFileSync(process.execPath, ['scripts/prepare-typography-fixture.mjs']);
 const server = fork('scripts/workspace-server.mjs');
 try {
   const ready = await Promise.race([once(server, 'message'), once(server, 'exit')]);
   if (ready[0]?.kind !== 'workspace-fixture-ready') throw Error('Workspace server did not start');
-  for (const engine of [chromium, firefox, webkit]) {
-    const browser = await engine.launch();
+  for (const engine of typing ? [chromium, webkit] : [chromium, firefox, webkit]) {
+    const browser = await engine.launch({ headless: !paste });
     try {
-      for (const size of sizes) {
+      for (const size of typing ? [100, 600] : sizes) {
         const page = await browser.newPage({ viewport: { width: 1000, height: 720 } });
         await page.goto('http://127.0.0.1:4174/ui');
-        const samples = await page.evaluate(measure, { size, stress: process.argv.includes('--stress-edits') });
+        const samples = typing ? await measureTyping(page, size)
+          : await page.evaluate(measure, { size, stress: process.argv.includes('--stress-edits') });
         await page.close();
-        console.log(JSON.stringify({ engine: engine.name(), version: browser.version(), size, ...samples }));
+        console.log(JSON.stringify({ engine: engine.name(), version: browser.version(), size: typing ? size*100 : size, ...samples }));
       }
     } finally { await browser.close(); }
   }
 } finally { server.kill(); }
 
-async function measure({ size, stress }) {
+async function measureTyping(page, rows) {
+  await page.evaluate(measure, { size:'chapter', rows });
+  if (paste) {
+    await page.evaluate(() => {
+      const source = document.createElement('textarea');
+      source.value = 'кот';
+      document.body.append(source);
+      source.select();
+    });
+    await page.keyboard.press('Control+c');
+  }
+  const samples = {};
+  const type = letter => page.keyboard.insertText(letter);
+  const erase = () => page.keyboard.press('Backspace');
+  for (let i = -3; i < 20; i++) {
+    const run = async (action, expected, send) => {
+      await send();
+      const events = await page.evaluate(values => window.takeInputs(values), expected);
+      if (action === 'paste' && events[0].type !== 'insertFromPaste') throw Error('Expected a clipboard paste');
+      if (i < 0) return;
+      events.forEach((event, index) => {
+        const key = action + '/' + (event.query || 'empty');
+        (samples[key] ??= []).push({
+          ...event, nextInput: index+1 < events.length ? events[index+1].start-event.start : null,
+          totalToResult: event.first === null ? null : event.start-events[0].start+event.first,
+        });
+      });
+    };
+    await page.evaluate(() => window.resetInput());
+    for (const word of ['к','ко','кот']) await run('pause', [word], () => type(word.at(-1)));
+    for (const word of ['ко','к','']) await run('erase', [word], erase);
+    await run('fast', ['к','ко','кот'], async () => { for (const letter of 'кот') await type(letter); });
+    await run('backspace', ['ко','к',''], async () => { for (let n=0;n<3;n++) await erase(); });
+    if (paste) await run('paste', ['кот'], () => page.keyboard.press('Control+v'));
+    else await run('wholeInput', ['кот'], () => type('кот'));
+  }
+  await page.evaluate(() => window.finishTyping());
+  const summary = {};
+  for (const [key, events] of Object.entries(samples)) {
+    const metrics = summary[key] = {};
+    for (const metric of ['dispatch','first','through2raf','nextInput','totalToResult']) {
+      const sorted = events.map(e => e[metric]).filter(Number.isFinite).sort((a,b) => a-b);
+      const n = sorted.length;
+      metrics[metric] = n ? {n, p50:(sorted[Math.floor((n-1)/2)]+sorted[Math.floor(n/2)])/2,
+        p95:sorted[Math.ceil(n*0.95)-1]} : {n};
+    }
+  }
+  return {summary, samples};
+}
+
+async function measure({ size, stress, rows }) {
   const [wasm, dom, kwdj, ui, render, packet] = await Promise.all([
     import('@klenwriter/editor-wasm'), import('@klenwriter/editor-dom'), import('@klenwriter/editor-kwdj'),
     import('@klenwriter/editor-ui'), import('@klenwriter/editor-kwdj/dom'),
@@ -37,7 +97,7 @@ async function measure({ size, stress }) {
   const marks = [{ type: 'strong' }];
   // Keep the text identical while varying only formatting boundaries.
   const content = size === 'chapter'
-    ? Array.from({ length: 300 }, () => ({
+    ? Array.from({ length: rows ?? 300 }, () => ({
       type: 'paragraph', content: [{ type: 'text', text: 'кот ' + 'лето лес река '.repeat(33) }],
     }))
     : [{ type: 'paragraph', content: Array.from({ length: size }, (_, index) => ({
@@ -49,6 +109,7 @@ async function measure({ size, stress }) {
   const element = div(), toolbar = div(), gutter = div(), entry = div();
   document.body.append(toolbar, element, gutter, entry);
   element.className = 'ui-fixture-editor';
+  if (rows) element.style.cssText = 'width:820px;height:500px;overflow:auto;font:16px/24px serif';
   const editor = dom.mountEditor({
     element, renderers: render.kwdjBasicRenderers,
     editor: {
@@ -91,6 +152,45 @@ async function measure({ size, stress }) {
     input.dispatchEvent(event);
     return performance.now() - start;
   };
+  if (rows) {
+    const events = [];
+    const firstRow = element.querySelector('p');
+    const exact = record => {
+      if (input.value !== record.query || Number(find.dataset.count) !== record.count) return false;
+      const current = CSS.highlights.get(find.dataset.highlightCurrent);
+      if (!record.count) return !current && find.dataset.index === '0';
+      if (current?.size !== 1 || find.dataset.index !== '1') return false;
+      const range = current.values().next().value;
+      return firstRow.contains(range.startContainer) && range.startOffset === 0 && range.toString() === record.query;
+    };
+    input.addEventListener('input', event => {
+      if (!event.isTrusted) return;
+      const start = performance.now();
+      const record = {start, query:input.value, type:event.inputType, count:input.value === 'к' ? 34*rows : input.value ? rows : 0,
+        first:null, through2raf:null};
+      events.push(record);
+    }, true);
+    input.addEventListener('input', event => {
+      if (!event.isTrusted) return;
+      const record = events.at(-1);
+      record.dispatch = performance.now()-record.start;
+      record.exact = exact(record);
+      // Queue after the owner's reveal callback on the same frame.
+      requestAnimationFrame(() => {
+        if (events.at(-1) === record && exact(record)) record.first = performance.now()-record.start;
+        requestAnimationFrame(() => { record.through2raf = performance.now()-record.start; });
+      });
+    });
+    window.resetInput = async () => { input.focus(); query(''); await frames(); };
+    window.takeInputs = async values => {
+      await frames();
+      if (events.length !== values.length || events.some((e,i) => e.query !== values[i] || !e.exact || e.through2raf === null)
+        || events.at(-1).first === null || !exact(events.at(-1))) throw Error('Unexpected inputs '+JSON.stringify(events));
+      return events.splice(0);
+    };
+    window.finishTyping = async () => { await bar.destroy().settled; await editor.destroy().settled; };
+    return;
+  }
   const check = count => {
     const painted = (CSS.highlights.get(find.dataset.highlightMatch)?.size ?? 0)
       + (CSS.highlights.get(find.dataset.highlightCurrent)?.size ?? 0);

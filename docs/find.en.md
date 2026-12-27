@@ -71,3 +71,15 @@ You can scroll away to read elsewhere. Once the match is fully out of view, resi
 With `preservePositionOnOpen`, reopening Find keeps the text in place. Press Enter, edit the query or change case sensitivity to jump to a match. With `closeOnInput`, inserting or deleting text in the chapter or starting an IME composition closes the bar. The editor keeps the query and leaves focus in the text.
 
 All three options are optional. With the object form, a new session or document generation closes Find and clears both the query and replacement. Use `find: true` for the default behavior.
+
+## Measuring search input
+
+After `npm run build`, run `node scripts/benchmark-find.mjs --typing` with Playwright Chromium and WebKit installed. The benchmark types “кот” one letter at a time, repeats it without pauses, erases it with Backspace and sends the whole word in one input event. Chapters contain 10,000 and 60,000 words. In the larger chapter the first letter has 20,400 matches. The next letter narrows the search to 600.
+
+To exercise a real Ctrl+V in place of the single input event, use a disposable Linux display with Xvfb and xauth. This mode copies a word from a textarea inside that display.
+
+```sh
+env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a node scripts/benchmark-find.mjs --typing-x11
+```
+
+Each JSON line contains the samples and p50/p95 in milliseconds after three warm-ups and 20 measured runs. `dispatch` ends at the input listener after Find. `first` measures the first animation frame callback with the correct count and current match. A newer query can supersede a prefix before the callback, leaving its `first` empty. Compare the sample counts (`n`) too. `through2raf` includes two frame callbacks regardless of the query then displayed. `nextInput` includes Playwright delivery time between consecutive inputs in a burst. `totalToResult` starts at the beginning of the burst. These timings describe browser callbacks. They do not measure physical display latency.
