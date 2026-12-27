@@ -233,7 +233,7 @@ test.beforeEach(async ({ page }) => {
         record.element.focus();
         return document.activeElement === record.element;
       },
-      async placeCaret(id) {
+      firstText(id) {
         const record = mounts.get(id);
         const current = stateOf(record.editor);
         const read = (node) => {
@@ -252,7 +252,12 @@ test.beforeEach(async ({ page }) => {
         };
         const leaf = walk(current.root);
         if (!leaf) throw Error('no text');
-        const point = { kind: 'text', node: leaf.id, offset: leaf.text.length, affinity: 'after' };
+        return { id: leaf.id, length: leaf.text.length };
+      },
+      async placeCaret(id) {
+        const record = mounts.get(id);
+        const leaf = window.findHost.firstText(id);
+        const point = { kind: 'text', node: leaf.id, offset: leaf.length, affinity: 'after' };
         const selected = await settle(record.editor.submit({
           kind: 'set_selection', stamp: record.editor.capture(),
           selection: { anchor: point, focus: point },
@@ -292,23 +297,7 @@ test.beforeEach(async ({ page }) => {
       },
       async selectRange(id, from, to) {
         const record = mounts.get(id);
-        const current = stateOf(record.editor);
-        const read = (node) => {
-          const response = record.editor.read({ kind: 'node', stamp: current.stamp, node });
-          if (response.status !== 'ok' || response.value.kind !== 'node') throw Error('node');
-          return response.value.node;
-        };
-        const walk = (node) => {
-          const view = read(node);
-          if (typeof view.text === 'string' && view.text.length) return view;
-          for (const child of view.children) {
-            const found = walk(child);
-            if (found) return found;
-          }
-          return null;
-        };
-        const leaf = walk(current.root);
-        if (!leaf) throw Error('no text');
+        const leaf = window.findHost.firstText(id);
         const point = (offset) => ({ kind: 'text', node: leaf.id, offset, affinity: 'after' });
         const selected = await settle(record.editor.submit({
           kind: 'set_selection', stamp: record.editor.capture(),
@@ -1997,6 +1986,71 @@ test('OSR-385 mapping DOM offsets is linear and navigates every formatted match'
   expect((await call(page, 'highlight', id)).current).toEqual(['КОТ']);
   await input.press('Enter');
   expect((await call(page, 'highlight', id)).current).toEqual(['кот']);
+});
+
+test('OSR-424 insert and Undo keep the highlighted suffix attached across 4096 formatted leaves', async ({ page }) => {
+  const size = 4096;
+  const parts = Array.from({ length: size }, (_, i) => text('кот ', i % 2 ? [{ type: 'strong' }] : undefined));
+  const { id } = await mount(page, prose([paragraph(parts)]), { locale: 'en', scroll: true });
+  const root = page.locator('#' + id);
+  await call(page, 'selectRange', id, 0, 0);
+  await root.locator('[data-editor-ui-find-open]').click();
+  await root.locator('[data-editor-ui-find-input]').fill('кот');
+  const before = await call(page, 'read', id);
+  const inspect = await root.evaluateHandle(wrapper => {
+    const find = wrapper.querySelector('[data-editor-ui-find]');
+    const paragraph = wrapper.querySelector('.ui-fixture-editor p');
+    const suffix = new Set([...paragraph.childNodes].slice(1));
+    let detached = 0;
+    const observer = new MutationObserver(records => {
+      for (const record of records) for (const node of record.removedNodes) if (suffix.has(node)) detached++;
+    });
+    observer.observe(paragraph, { childList: true });
+    return (done) => {
+      if (done) observer.disconnect();
+      // Account for every offset exactly once, including the two hits in the new first leaf.
+      const expected = new Map();
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        expected.set(node, new Set([...node.data.matchAll(/кот/g)].map(match => match.index)));
+      }
+      const current = [...CSS.highlights.get(find.dataset.highlightCurrent)];
+      const others = [...CSS.highlights.get(find.dataset.highlightMatch)];
+      for (const range of current.concat(others)) {
+        if (range.startContainer !== range.endContainer || range.toString() !== 'кот'
+          || !expected.get(range.startContainer)?.delete(range.startOffset)) throw Error('stale or duplicate hit');
+      }
+      return {
+        current: current.length, others: others.length,
+        missing: [...expected.values()].some(offsets => offsets.size),
+        retained: [...paragraph.childNodes].filter(node => suffix.has(node)).length, detached,
+      };
+    };
+  });
+  const check = async (record, count, done = false) => {
+    expect(record.find).toMatchObject({ open: true, input: 'кот', count: String(count) });
+    expect(await inspect.evaluate((read, last) => read(last), done)).toEqual({
+      current: 1, others: count - 1, missing: false, retained: size - 1, detached: 0,
+    });
+  };
+  await check(before, size);
+  await call(page, 'command', id, { kind: 'insert_text', text: 'кот ' });
+  const edited = await call(page, 'read', id);
+  await check(edited, size + 1);
+  expect(edited.history.undo_entries).toBe('1');
+  expect(edited.selection.anchor).toEqual(edited.selection.focus);
+  const first = await call(page, 'firstText', id);
+  expect(edited.selection.focus).toMatchObject({ kind: 'text', node: first.id, offset: 4 });
+  const expected = JSON.parse(before.canonical);
+  expected.content[0].content[0].text = 'кот кот ';
+  expect(JSON.parse(edited.canonical)).toEqual(expected);
+  await call(page, 'history', id, 'undo');
+  const restored = await call(page, 'read', id);
+  await check(restored, size, true);
+  expect(restored.history).toMatchObject({ undo_entries: '0', redo_entries: '1' });
+  expect(restored.selection).toEqual(before.selection);
+  expect(restored.canonical).toBe(before.canonical);
+  await inspect.dispose();
 });
 
 test('OSR-385 reuses live ranges while open and releases them on close and chapter change', async ({ page }) => {
