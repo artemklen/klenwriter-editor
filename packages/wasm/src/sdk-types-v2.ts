@@ -47,6 +47,14 @@ export type KwdjForwardDeleteIntentV2 = { "kind": "delete_forward", };
 
 export type KwdjVerseIndentIntentV2 = { "kind": "increase_verse_indent", } | { "kind": "decrease_verse_indent", };
 
+export type VerseBlockTargetV2 = { "kind": "verse", };
+
+export type KwdjVerseInsertIntentV2 = { "kind": "insert_block", target: VerseBlockTargetV2, };
+
+export type KwdjSlashTargetV2 = { "kind": "table", } | { "kind": "verse", } | { "kind": "literary_block", literary_kind: LiteraryAuthoringKindV2, } | { "kind": "warning", warning_kind: WarningKindV2, };
+
+export type KwdjAcceptSlashIntentV2 = { "kind": "accept_slash", target: KwdjSlashTargetV2, range: SelectionDto, literal: string, };
+
 export type KwdjTableRowIntentV2 = { "kind": "insert_row_above", row: string, } | { "kind": "insert_row_below", row: string, } | { "kind": "delete_row", row: string, };
 
 export type TableCellAlignV2 = "left" | "center" | "right";

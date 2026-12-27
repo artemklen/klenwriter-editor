@@ -53,8 +53,14 @@ export class SlashList {
     }}catch{return null;}
     return null;
   }
-  scrollActive():void {
+  #layout='';
+  scrollActive(reveal:boolean):void {
     const active=this.#active;if(this.#destroyed||!active||!this.container.isConnected||this.container.hidden)return;
+    // Track the scrollport and the active row in layout coordinates. Scroll
+    // itself doesn't change these, but resizing or wrapping a label can.
+    const layout=[this.container.clientWidth,this.container.clientHeight,active.offsetTop,active.offsetHeight].join('/');
+    if(!reveal&&layout===this.#layout)return;
+    this.#layout=layout;
     const list=this.container.getBoundingClientRect(),option=active.getBoundingClientRect();
     const current=this.container.scrollTop,max=Math.max(0,this.container.scrollHeight-this.container.clientHeight);
     const scale=list.height/this.container.offsetHeight;
@@ -63,7 +69,10 @@ export class SlashList {
     // CSS units. Convert only this list's measured scroll, never page scroll.
     const top=list.top+this.container.clientTop*scale,bottom=top+this.container.clientHeight*scale;
     const delta=option.top<top?option.top-top:option.bottom>bottom?option.bottom-bottom:0;
-    this.container.scrollTop=Math.max(0,Math.min(max,current+delta/scale));
+    if(delta===0)return;
+    // Round outwards so a fractional row height can't clip the active edge.
+    const next=current+delta/scale;
+    this.container.scrollTop=Math.max(0,Math.min(max,delta<0?Math.floor(next):Math.ceil(next)));
   }
   destroy():void{if(this.#destroyed)return;this.#destroyed=true;this.container.remove();this.#options.clear();this.#owned=new WeakMap();this.#active=null;this.#empty.remove();}
 }

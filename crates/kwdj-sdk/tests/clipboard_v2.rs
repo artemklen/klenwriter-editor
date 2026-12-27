@@ -1765,6 +1765,220 @@ fn osr141_delete_selection_respects_media_and_caption_boundaries() {
     assert_eq!(canonical_snapshot(&mut session), removed);
 }
 
+const ACCEPT_SLASH: &str = "org.klenwriter.kwdj/command/accept-slash";
+
+fn osr356_query(s: &mut DistributionSession, id: &str, payload: &Value) -> Value {
+    let stamp = state(s)["stamp"].clone();
+    call(
+        s,
+        json!({"kind":"query_command","stamp":stamp,"command":{"id":id,"payload_json":payload.to_string()}}),
+    )
+}
+
+#[test]
+fn osr356_add_and_slash_place_the_caret_inside_one_new_block_and_undo_once() {
+    let paragraph = json!({"type":"paragraph","content":[]});
+    let row = |kind: &str| {
+        let cell = json!({"type":kind,"content":[paragraph]});
+        json!({"type":"table_row","content":[cell,cell]})
+    };
+    for (profile, target, block, caret) in [
+        (
+            "prose",
+            json!({"kind":"table"}),
+            json!({"type":"table","content":[row("table_header"),row("table_cell")]}),
+            &[1, 1, 0, 0][..],
+        ),
+        (
+            "poetry",
+            json!({"kind":"verse"}),
+            json!({"type":"verse","content":[{"type":"verse_line","content":[]}]}),
+            &[1, 0],
+        ),
+        (
+            "prose",
+            json!({"kind":"literary_block","literary_kind":"author_note"}),
+            json!({"type":"literary_block","attrs":{"kind":"author_note"},"content":[paragraph]}),
+            &[1, 0],
+        ),
+        (
+            "prose",
+            json!({"kind":"warning","warning_kind":"general"}),
+            json!({"type":"warning","attrs":{"kind":"general"},"content":[paragraph]}),
+            &[1, 0],
+        ),
+        (
+            "prose",
+            json!({"kind":"warning","warning_kind":"content"}),
+            json!({"type":"warning","attrs":{"kind":"content"},"content":[paragraph]}),
+            &[1, 0],
+        ),
+    ] {
+        for (prefix, suffix) in [("A😀 ", "B"), ("A😀 ", ""), ("", "B"), ("", "")] {
+            let marked = |t: &str| json!({"type":"paragraph","content":[{"type":"text","marks":[{"type":"strong"}],"text":t}]});
+            let original = doc(
+                profile,
+                json!([p("head"), marked(&format!("{prefix}/б{suffix}")), p("end")]),
+            );
+            let mut expected = vec![p("head")];
+            if !prefix.is_empty() {
+                expected.push(marked(prefix));
+            }
+            let mut path = caret.to_vec();
+            path[0] = expected.len();
+            expected.push(block.clone());
+            if !suffix.is_empty() {
+                expected.push(marked(suffix));
+            }
+            expected.push(p("end"));
+            for slash in [true, false] {
+                let mut s = open(&original);
+                let leaf = role(&mut s, &[1, 0]);
+                let start = prefix.encode_utf16().count();
+                let a = text(leaf.clone(), start);
+                let b = text(leaf, start + 2);
+                select(&mut s, if slash { b.clone() } else { a.clone() }, b.clone());
+                let before = state(&mut s);
+                let result = if slash {
+                    let payload = json!({"kind":"accept_slash","target":target,"literal":"/б","range":{"anchor":a,"focus":b}});
+                    let query = osr356_query(&mut s, ACCEPT_SLASH, &payload);
+                    assert_eq!(query["value"]["available"], true, "{target}: {query}");
+                    assert_eq!(state(&mut s), before);
+                    command(&mut s, ACCEPT_SLASH, payload)
+                } else {
+                    command(
+                        &mut s,
+                        OSR185_INSERT,
+                        json!({"kind":"insert_block","target":target}),
+                    )
+                };
+                assert_eq!(result["value"]["effect"], "changed", "{target}: {result}");
+                assert_eq!(
+                    snapshot(&mut s)["content"],
+                    json!(expected),
+                    "{target}, slash={slash}"
+                );
+                let point = gap(role(&mut s, &path), 0);
+                let after = state(&mut s);
+                assert_eq!(after["selection"], json!({"anchor":point,"focus":point}));
+                assert_eq!(after["history"]["undo_entries"], "1");
+                undo(&mut s);
+                assert_eq!(snapshot(&mut s), original);
+                assert_eq!(state(&mut s)["selection"], before["selection"]);
+                history(&mut s, "redo");
+                let saved = snapshot(&mut s);
+                assert_eq!(saved["content"], json!(expected));
+                assert_eq!(snapshot(&mut open(&saved)), saved);
+            }
+        }
+    }
+}
+
+#[test]
+fn osr356_refusals_leave_literal_selection_and_history_intact() {
+    let source = doc("prose", json!([p("/ab")]));
+    let mut s = open(&source);
+    let leaf = role(&mut s, &[0, 0]);
+    let start = text(leaf.clone(), 0);
+    let end = text(leaf, 3);
+    select(&mut s, end.clone(), end.clone());
+    let before = state(&mut s);
+    for (literal, target) in [
+        ("/ab", json!({"kind":"verse"})),
+        ("/ab", json!({"kind":"verse","lines":[]})),
+        (
+            "/ab",
+            json!({"kind":"literary_block","literary_kind":{"author_note":null}}),
+        ),
+        (
+            "/ab",
+            json!({"kind":"warning","warning_kind":{"general":null}}),
+        ),
+        (
+            "/ab",
+            json!({"kind":"literary_block","literary_kind":"letter"}),
+        ),
+        ("/ab", json!({"kind":"warning","warning_kind":"unknown"})),
+        ("/ab", json!({"kind":"image"})),
+        ("/ab", json!({"kind":"media"})),
+        ("/ab", json!({"kind":"gallery"})),
+        ("/ab", json!({"kind":"table","headers":["x","y"]})),
+        ("/ab", json!(["table"])),
+        ("/ac", json!({"kind":"table"})),
+        (
+            "/ac",
+            json!({"kind":"literary_block","literary_kind":"author_note"}),
+        ),
+        ("/ac", json!({"kind":"warning","warning_kind":"content"})),
+    ] {
+        let payload = json!({"kind":"accept_slash","target":target,"literal":literal,"range":{"anchor":start,"focus":end}});
+        let code = match (literal, target["kind"].as_str()) {
+            ("/ac", _) => "kwdj.command_query_mismatch",
+            ("/ab", Some("verse")) if target.get("lines").is_none() => {
+                "kwdj.command_poetry_unavailable"
+            }
+            ("/ab", Some("media")) => "kwdj.command_invalid_target",
+            _ => "sdk.invalid_dto",
+        };
+        osr356_refused(&mut s, ACCEPT_SLASH, payload, code);
+        assert_eq!(state(&mut s), before);
+        assert_eq!(snapshot(&mut s), source);
+    }
+}
+
+fn osr356_refused(s: &mut DistributionSession, id: &str, payload: Value, code: &str) {
+    let query = osr356_query(s, id, &payload);
+    if code == "sdk.invalid_dto" {
+        assert_eq!(query["status"], "refused", "{payload}: {query}");
+        assert_eq!(query["diagnostic"]["code"], code);
+    } else {
+        assert_eq!(query["status"], "ok", "{payload}: {query}");
+        assert_eq!(query["value"]["available"], false, "{query}");
+        assert_eq!(
+            query["value"]["diagnostic"]["code"], code,
+            "{payload}: {query}"
+        );
+    }
+    let result = command(s, id, payload);
+    assert_eq!(result["status"], "refused", "{result}");
+    assert_eq!(result["diagnostic"]["code"], code);
+    assert_eq!(result["diagnostic"]["may_have_committed"], false);
+}
+
+#[test]
+fn osr356_insertion_discriminators_are_strings() {
+    let source = doc("poetry", json!([p("/ab")]));
+    let mut s = open(&source);
+    let leaf = role(&mut s, &[0, 0]);
+    let a = text(leaf.clone(), 0);
+    let b = text(leaf.clone(), 3);
+    select(&mut s, b.clone(), b.clone());
+    let before = state(&mut s);
+    let slash = json!({"kind":"accept_slash","target":{"kind":"verse"},"literal":"/ab","range":{"anchor":a,"focus":b}});
+    for (path, value) in [
+        ("/target/kind", json!(0)),
+        ("/target/kind", json!(1)),
+        ("/range/anchor/kind", json!(0)),
+        ("/range/focus/affinity", json!({"after":null})),
+        ("/range/focus", json!({"kind":"edge","node":leaf,"side":1})),
+        ("/range", json!([a, b])),
+    ] {
+        let mut payload = slash.clone();
+        *payload.pointer_mut(path).unwrap() = value;
+        osr356_refused(&mut s, ACCEPT_SLASH, payload, "sdk.invalid_dto");
+        assert_eq!(state(&mut s), before);
+        assert_eq!(snapshot(&mut s), source);
+    }
+    osr356_refused(
+        &mut s,
+        OSR185_INSERT,
+        json!({"kind":"insert_block","target":{"kind":0}}),
+        "sdk.invalid_dto",
+    );
+    assert_eq!(state(&mut s), before);
+    assert_eq!(snapshot(&mut s), source);
+}
+
 const OSR185_INSERT: &str = "org.klenwriter.kwdj/command/insert-block";
 const OSR185_BACKSPACE: &str = "org.klenwriter.kwdj/command/delete-backward";
 

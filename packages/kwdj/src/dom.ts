@@ -220,6 +220,12 @@ function coveredTarget(value: unknown): boolean {
   if (value.kind === 'code_block') return closed(value, ['kind', 'language']) && (value.language === null || smallString(value.language));
   return value.kind === 'ordered_list' && closed(value, ['kind', 'start']) && start(value.start);
 }
+function coveredInsertion(value: unknown): boolean {
+  return coveredTarget(value)
+    || closed(value, ['kind']) && (value.kind === 'verse' || value.kind === 'table')
+    || closed(value, ['kind', 'literary_kind']) && value.kind === 'literary_block' && value.literary_kind === 'author_note'
+    || closed(value, ['kind', 'warning_kind']) && value.kind === 'warning' && warningKind(value.warning_kind);
+}
 function coveredTableTarget(value: unknown, tableCaptions: boolean): boolean {
   if (!object(value) || value.kind !== 'table') return false;
   const { headers, caption } = value;
@@ -354,12 +360,11 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'set-link': return closed(payload, ['kind', 'href', 'title']) && safeHref(payload.href) && (payload.title === null || smallString(payload.title));
     case 'transform-block': return closed(payload, ['kind', 'target']) && (coveredTarget(payload.target)
       || closed(payload.target, ['kind']) && payload.target.kind === 'poetry');
-    case 'insert-block': return closed(payload, ['kind', 'target']) && (coveredTarget(payload.target)
+    case 'insert-block': return closed(payload, ['kind', 'target']) && (coveredInsertion(payload.target)
       || coveredTableTarget(payload.target, tableCaptions)
       || closed(payload.target, ['kind', 'locale'])
         && (payload.target.kind === 'spoiler' || payload.target.kind === 'disclosure')
-        && (payload.target.locale === 'ru' || payload.target.locale === 'en')
-      || closed(payload.target, ['kind', 'warning_kind']) && payload.target.kind === 'warning' && warningKind(payload.target.warning_kind));
+        && (payload.target.locale === 'ru' || payload.target.locale === 'en'));
     case 'toggle-list': return closed(payload, ['kind', 'list']) && coveredList(payload.list);
     case 'insert-row-above': case 'insert-row-below': case 'delete-row':
       return closed(payload, ['kind','row']) && typeof payload.row==='string';
@@ -374,7 +379,7 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
     case 'move': return closed(payload, ['kind', 'node', 'parent', 'before_index']);
     case 'duplicate': return closed(payload, ['kind', 'node', 'parent', 'index']);
     case 'remove': return closed(payload, ['kind', 'node']);
-    case 'accept-slash': return closed(payload, ['kind', 'target', 'range', 'literal']) && coveredTarget(payload.target);
+    case 'accept-slash': return closed(payload, ['kind', 'target', 'range', 'literal']) && coveredInsertion(payload.target);
     default: return false;
   }
 }

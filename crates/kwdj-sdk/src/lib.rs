@@ -221,19 +221,39 @@ impl KwdjAdapter {
         Ok(())
     }
 }
-// Serde also accepts positional arrays for internally tagged commands.
-// Reject those before either SDK interprets the target. Arrays *inside*
-// an object target (e.g. table headers) still go through the typed decoder.
+// Serde can interpret positional arrays and numeric enum indices in a nested
+// tagged value. Require the wire's string tags before trying either catalog.
+// The typed decoder still owns the allowed fields and values.
 fn require_insert_objects(command: &CommandDto) -> Result<(), DiagnosticDto> {
-    if command.id == editor_kwdj::commands::KWDJ_COMMANDS[9].id
-        && command.payload_json.contains('[')
-    {
-        let payload: serde_json::Value = decode(&command.payload_json)?;
-        if !payload.is_object() || !payload["target"].is_object() {
-            return Err(diagnostic("sdk.invalid_dto", ""));
+    let slash = command.id == editor_kwdj::commands::KWDJ_COMMANDS[13].id;
+    if !slash && command.id != editor_kwdj::commands::KWDJ_COMMANDS[9].id {
+        return Ok(());
+    }
+    let payload: serde_json::Value = decode(&command.payload_json)?;
+    if !payload["kind"].is_string() || !payload["target"]["kind"].is_string() {
+        return Err(diagnostic("sdk.invalid_dto", ""));
+    }
+    if slash {
+        for end in ["anchor", "focus"] {
+            let point = &payload["range"][end];
+            let valid = match point["kind"].as_str() {
+                Some("edge") => point["side"].is_string(),
+                Some("text" | "child") => point["affinity"].is_string(),
+                _ => false,
+            };
+            if !valid {
+                return Err(diagnostic("sdk.invalid_dto", ""));
+            }
         }
     }
     Ok(())
+}
+
+fn decode_legacy_intent(
+    key: SessionKey,
+    command: &CommandDto,
+) -> Result<editor_kwdj::commands::KwdjIntent<NodeId>, DiagnosticDto> {
+    intent_in(decode::<KwdjIntentDto>(&command.payload_json)?, key)
 }
 
 impl BridgeAdapter<KwdjProfile<'static>> for KwdjAdapter {
@@ -272,7 +292,7 @@ impl BridgeAdapter<KwdjProfile<'static>> for KwdjAdapter {
         command: &CommandDto,
     ) -> Result<editor_kwdj::commands::KwdjIntent<NodeId>, DiagnosticDto> {
         require_insert_objects(command)?;
-        intent_in(decode::<KwdjIntentDto>(&command.payload_json)?, key)
+        decode_legacy_intent(key, command)
     }
     fn profile_error(error: &editor_kwdj::KwdjProfileError) -> DiagnosticDto {
         profile_error(error)

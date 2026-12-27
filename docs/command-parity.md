@@ -22,7 +22,7 @@ implemented authoring remain distinct.
 | Quote wrap/unwrap; bullet/ordered toggle | Lossless typed recipes; mixed incompatible selected contexts refused as a whole | Block menu42/43 |
 | Scene break, code block insertion | Typed InsertBlock/TransformBlock where lossless and admitted | Slash/block chrome42/43 |
 | Slash paragraph/H2/H3/quote/bullet/ordered/scene/code | Exact frozen9-candidate catalog (includes new task candidate); atomic literal-query cut/insertion, prefix/suffix/layout/caret | Search/anchors/Russian labels/keyboard/Escape/focus42/43 |
-| Slash image/gallery/table/callout/verse | No false success: future media/table/poetry targets refuse; host/callout providers not registered in35 | Containers50, poetry51, tables52, host media68, descriptors64 |
+| Slash image/gallery/table/callout/verse | Original provider refuses these targets. [SDK2](#sdk2-insertion-menu) adds table, verse, author note and both warnings. | The host owns image and gallery selection. |
 | Root move/duplicate/delete, keyboard reorder | Explicit structural target/destination, pre-op index; move IDs retained, duplicate fresh; remove legal fallback | DnD/keyboard/chrome44 and42/43; native drop ownership41 |
 | Markdown prefixes and typography | No implicit text rewriting in command engine | Typography48, clipboard47, input41, legacy72 |
 | Verse Enter/stanza/terminal exit/Shift+Enter | Existing payload preserved; specialized verse authoring is unavailable, never flattened | Poetry51, stage parity45 |
@@ -44,6 +44,35 @@ literal mismatch, future provider, invalid mark/URL/identity, stale tokens,
 read-only and resource/journal/counter limits. `query_command` executes the same
 full preparation as execution; a row's UI owner is not replaced by a static hint.
 New public providers/descriptors must preserve this architecture in OSR-64.
+
+## SDK2 insertion menu
+
+`createKwdjUiProfile(editor)` exposes all 14 choices in both Add and slash.
+Custom hosts can iterate the generated `kwdjSlashCandidatesV2` from
+`@klenwriter/editor-kwdj`. Its first nine entries are the original
+`kwdjSlashCandidates`, which remains available to hosts with fixed translations.
+
+| Short ID | Target for `insert_block` and `accept_slash` |
+| --- | --- |
+| `table` | `{ kind: 'table' }` |
+| `verse` | `{ kind: 'verse' }` in poetry documents |
+| `author-note` | `{ kind: 'literary_block', literary_kind: 'author_note' }` |
+| `warning` | `{ kind: 'warning', warning_kind: 'general' }` |
+| `content-warning` | `{ kind: 'warning', warning_kind: 'content' }` |
+
+Use `accept_slash` with the exact current range and literal including the
+leading slash. A single transaction removes that literal and inserts the
+chosen block. Undo restores the text and selection. The five choices keep
+nonempty text on either side, replace an exhausted source paragraph or
+heading, and place the caret inside the new block. This also applies to
+Add at a text selection, including notes and warnings which used to leave
+the caret in a trailing paragraph. Verse starts with one empty line.
+The `poetry` transform target retains its original meaning.
+
+Run a fresh availability query before executing. A mismatch, unsupported
+parent or denied host request leaves the query intact. Keep image and
+gallery pickers in the host. A submitted command still needs a successful
+completion before the host reports a change.
 
 ## Media block parity
 
@@ -155,7 +184,8 @@ cells and two empty data cells. Supply `headers` as two plain strings in
 the host's language. Each cell contains one paragraph. The optional
 `caption` is a separate string available in 1.1.0 only. Omit it for
 1.0.0. The command accepts no fragment, markup structure or cell payload.
-Clipboard admission and the slash catalog keep their existing rules.
+Slash always uses the empty table template. Headers and captions are
+options for `insert_block` only. Clipboard admission is unchanged.
 
 Query with `query_command` and the current stamp before submitting the
 command with `history_hint: { kind: 'isolated' }`. Use a valid block gap

@@ -3,7 +3,7 @@
 import type { DragDestination, DragNodeHeader, MountedEditor } from '@klenwriter/editor-dom';
 import type { CommandDto, DeepReadonly, NodeViewDto, SelectionDto, StampDto } from '@klenwriter/editor-sdk';
 import { kwdjCommand, kwdjTableToolbar } from './commands.js';
-import { kwdjSlashCandidates, kwdjSlashTextBlockTypes } from './slash-candidates.generated.js';
+import { kwdjSlashCandidatesV2, kwdjSlashTextBlockTypes } from './slash-candidates.generated.js';
 
 type Label = Readonly<{ ru: string; en: string }>;
 type ModelNode = DeepReadonly<NodeViewDto>;
@@ -65,6 +65,14 @@ const blocks = {
   'code-block': ['Блок кода', 'Code block'],
   'scene-break': ['Разделитель сцен', 'Scene break'],
 } as const;
+const insertionLabels = {
+  ...blocks,
+  table: ['Таблица', 'Table'],
+  verse: ['Стих', 'Verse'],
+  'author-note': ['Примечание автора', 'Author note'],
+  warning: ['Предупреждение', 'Warning'],
+  'content-warning': ['О содержании', 'Content warning'],
+} as const;
 const headingLevels = [1, 2, 3, 4, 5, 6] as const;
 const headings = (level: number) => label('Заголовок ' + level, 'Heading ' + level);
 const tableIds = [
@@ -92,7 +100,7 @@ const directions = {
   unnest: ['Наружу', 'Unnest'],
 } as const;
 type Direction = keyof typeof directions;
-type CandidateId = (typeof kwdjSlashCandidates)[number]['id'] extends `org.klenwriter.kwdj/slash/${infer K}`
+type CandidateId = (typeof kwdjSlashCandidatesV2)[number]['id'] extends `org.klenwriter.kwdj/slash/${infer K}`
   ? K
   : never;
 const keywords: Record<CandidateId, readonly [readonly string[], readonly string[]]> = {
@@ -114,6 +122,11 @@ const keywords: Record<CandidateId, readonly [readonly string[], readonly string
     ['сцена', 'разделитель'],
     ['separator', 'scene'],
   ],
+  table: [['ячейки'], ['cells']],
+  verse: [['поэзия', 'строфа'], ['poetry', 'stanza']],
+  'author-note': [['заметка', 'выноска'], ['callout', 'note']],
+  warning: [['внимание'], ['alert']],
+  'content-warning': [['предупреждение'], ['sensitive']],
 };
 
 export interface KwdjUiProfileOptions {
@@ -170,22 +183,22 @@ function toolbarActions(): Action[] {
     kind: 'transform_block',
     target: { kind: 'poetry' },
   });
-  add('author-note', label('Примечание автора', 'Author note'), {
+  add('author-note', pair(insertionLabels['author-note']), {
     kind: 'wrap_literary_block',
     literary_kind: 'author_note',
   });
-  add('warning', label('Предупреждение', 'Warning'), { kind: 'wrap_warning', warning_kind: 'general' });
-  add('content-warning', label('О содержании', 'Content warning'), { kind: 'wrap_warning', warning_kind: 'content' });
+  add('warning', pair(insertionLabels.warning), { kind: 'wrap_warning', warning_kind: 'general' });
+  add('content-warning', pair(insertionLabels['content-warning']), { kind: 'wrap_warning', warning_kind: 'content' });
   return actions;
 }
 
 function insertionActions(allowed?: readonly CandidateId[]) {
   const insertions: Action[] = [],
     choices: Choice[] = [];
-  for (const { id, target } of kwdjSlashCandidates) {
+  for (const { id, target } of kwdjSlashCandidatesV2) {
     const key = id.slice('org.klenwriter.kwdj/slash/'.length) as CandidateId;
     if (allowed && !allowed.includes(key)) continue;
-    const text = key === 'heading2' || key === 'heading3' ? headings(Number(key.at(-1))) : pair(blocks[key]);
+    const text = key === 'heading2' || key === 'heading3' ? headings(Number(key.at(-1))) : pair(insertionLabels[key]);
     const [ru, en] = keywords[key];
     const insert = kwdjCommand({ kind: 'insert_block', target });
     insertions.push({ id: key, label: text, kind: 'command', command: context => catalogCommand(context, insert) });
