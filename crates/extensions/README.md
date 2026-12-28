@@ -1,4 +1,18 @@
-# Typed finite recipes
+# klenwriter-editor-extensions
+
+Add bounded, declarative commands to a registry-backed profile using
+`Recipes<P>`. The engine validates and publishes the resulting transaction.
+
+Follow the [recipe guide](https://github.com/artemklen/klenwriter-editor/blob/main/docs/extensions.md#exact-registration-and-finite-recipes)
+or [insert a callout in Generic Notes](https://github.com/artemklen/klenwriter-editor/blob/main/docs/extension-tutorial.md#use-the-published-bundle)
+to see a descriptor-defined command participate in Undo and Redo.
+
+**Stable Rust API** · Rust 1.89.0 or later · [Version matrix](https://github.com/artemklen/klenwriter-editor/blob/main/docs/versioning.md#rust-package-matrix)
+
+- [Native Rust with crates.io](https://github.com/artemklen/klenwriter-editor/blob/main/docs/quickstart-rust.md#run-with-cratesio) — open, edit and export a KWDJ document.
+- [Browser with npm](https://github.com/artemklen/klenwriter-editor/blob/main/docs/quickstart-vanilla.md#start-with-npm) — run the prebuilt WASM and SDK v2 without a Rust toolchain.
+
+## Typed finite recipes
 
 `Recipes<P>` composes an existing `CommandProvider + RegistryProfile`. It keeps
 that profile's concrete Context, Admitted and GAT Cache types. Normalization,

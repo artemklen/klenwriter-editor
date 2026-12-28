@@ -8,9 +8,10 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { checkCrateLicense, projectLicenseRef } from './licenses.mjs';
+import { checkCrateReadme } from './crate-readme.mjs';
 
 const registrySource = 'registry+https://github.com/rust-lang/crates.io-index';
-const licenseFiles = ['LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json'];
+const trackedFiles = ['LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json', 'README.md'];
 const run = (cwd, program, args) => execFileSync(program, args, {
   cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024,
 });
@@ -180,7 +181,8 @@ function inspectArchive(scratch, pkg, archive, unpacked, locked, packageMap, fix
   for (const identity of registryLocks(lock)) {
     assert(locked.has(identity), pkg.name + ' resolved a dependency outside the pinned lock: ' + identity);
   }
-  for (const filename of licenseFiles) {
+  checkCrateReadme(normalized, root);
+  for (const filename of trackedFiles) {
     const path = join(root, filename);
     assert(statSync(path).isFile() && realpathSync(path) === path, pkg.name + ' must contain regular ' + filename);
     assert(readFileSync(path).equals(readFileSync(join(dirname(pkg.manifest_path), filename))),
