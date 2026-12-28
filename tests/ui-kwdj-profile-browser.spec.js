@@ -14,14 +14,14 @@ async function mount(
   path,
   options,
   select = false,
-  { mode = 'prose', hostPolicy = false, modern = false, icons } = {},
+  { mode = 'prose', hostPolicy = false, modern = false, icons, addFallback } = {},
 ) {
   errors.set(page, []);
   page.on('pageerror', e => errors.get(page).push(e.message));
   await page.goto('/ui');
   await page.waitForFunction(() => !!window.ui42);
   await page.evaluate(
-    async ({ content, path, options, select, mode, hostPolicy, registry, icons }) => {
+    async ({ content, path, options, select, mode, hostPolicy, registry, icons, addFallback }) => {
       const [wasm, dom, kwdj, ui, render, packet] = await Promise.all([
         import('@klenwriter/editor-wasm'),
         import('@klenwriter/editor-dom'),
@@ -67,13 +67,15 @@ async function mount(
       }
       const state = () => editor.read({ kind: 'state' }).value.state;
       const node = id => editor.read({ kind: 'node', node: id, stamp: editor.capture() }).value.node;
-      const target = path.reduce((n, index) => node(n.children[index]), node(state().root));
-      const focus = { kind: 'text', node: target.id, offset: target.text.length, affinity: 'after' };
-      await submit({
-        kind: 'set_selection',
-        stamp: editor.capture(),
-        selection: { anchor: select ? { ...focus, offset: 0 } : focus, focus },
-      });
+      if (path !== null) {
+        const target = path.reduce((n, index) => node(n.children[index]), node(state().root));
+        const focus = { kind: 'text', node: target.id, offset: target.text.length, affinity: 'after' };
+        await submit({
+          kind: 'set_selection',
+          stamp: editor.capture(),
+          selection: { anchor: select ? { ...focus, offset: 0 } : focus, focus },
+        });
+      }
       const events = [];
       const policy = { refused: false };
       if (icons) {
@@ -100,6 +102,7 @@ async function mount(
         editorElement: element,
         slots: { toolbar, gutter, entry },
         locale: 'en',
+        ...(addFallback !== undefined && { addFallback }),
         ...(icons && { icons, find: true, outline: true }),
         profile: () => {
           const profile = kwdj.createKwdjUiProfile(editor, options);
@@ -162,7 +165,7 @@ async function mount(
           section.remove();
         },
       };
-      await window.host.focus();
+      if (path !== null) await window.host.focus();
     },
     {
       content,
@@ -172,6 +175,7 @@ async function mount(
       mode,
       hostPolicy,
       icons,
+      addFallback,
       registry: modern ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : null,
     },
   );
@@ -526,6 +530,188 @@ test('OSR-357 a reduced profile limits both Add and slash, Move and toolbar', as
 const settled = page =>
   expect.poll(() => page.evaluate(() => window.host.controls.resources().animationFrames)).toBe(0);
 const emptyParagraph = { type: 'paragraph', content: [] };
+const addConfig = { toolbar: [], insertions: ['heading2'] };
+const appendPolicy = { addFallback: 'document-end' };
+const editorState = page => page.evaluate(() => window.host.editor.read({ kind: 'state' }).value.state);
+
+for (const [scenario, mode, content] of [
+  ['empty', 'prose', [emptyParagraph]],
+  ['nested tail', 'poetry', [p('A'), { type: 'verse', content: [{ type: 'verse_line', content: [] }] }]],
+]) {
+  for (const gesture of ['pointer', 'Enter', 'Space', 'accessible click']) {
+    test(`OSR-417 Add appends at the root on ${gesture}, ${scenario}`, async ({ page }) => {
+      await mount(page, content, null, addConfig, false, { ...appendPolicy, mode });
+      await settled(page);
+      const before = await editorState(page);
+      expect(before).toMatchObject({ selection: null, dirty: false, history: { undo_entries: '0' } });
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      const button = action(page, 'add');
+      if (gesture === 'pointer') await button.click();
+      else if (gesture === 'accessible click') await button.evaluate(b => b.click());
+      else await button.press(gesture);
+      const option = page.getByRole('option', { name: 'Heading 2' });
+      await expect(option).toBeFocused();
+      await expect(option).toHaveAttribute('aria-disabled', 'false');
+      const end = { kind: 'child', parent: before.root, index: content.length, affinity: 'after' };
+      expect(await editorState(page)).toMatchObject({
+        selection: { anchor: end, focus: end },
+        stamp: { revision: before.stamp.revision, selection_epoch: '1' },
+        dirty: false,
+        history: before.history,
+      });
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => (await snapshot(page)).content).toEqual([
+        ...content,
+        { type: 'heading', attrs: { level: 2 }, content: [] },
+      ]);
+      expect((await editorState(page)).history.undo_entries).toBe('1');
+      await history(page, 'undo');
+      expect((await snapshot(page)).content).toEqual(content);
+    });
+  }
+}
+
+test('OSR-417 no implicit selection without opt-in', async ({ page }) => {
+  await mount(page, [emptyParagraph], null, addConfig);
+  const before = await editorState(page);
+  await action(page, 'add').click();
+  await expect(page.getByRole('option')).toHaveAttribute('aria-disabled', 'true');
+  expect(await editorState(page)).toEqual(before);
+});
+
+test('OSR-417 Add without slash supports the same policy and Escape does not edit', async ({ page }) => {
+  await mount(page, [p('A')], null, { ...addConfig, slash: false }, false, appendPolicy);
+  await action(page, 'add').press('Space');
+  await expect(page.getByRole('option')).toBeFocused();
+  await expect(page.getByRole('option')).toHaveAttribute('aria-disabled', 'false');
+  await page.keyboard.press('Escape');
+  await settled(page);
+  expect(await editorState(page)).toMatchObject({
+    selection: { focus: { kind: 'child', index: 1 } },
+    dirty: false,
+    history: { undo_entries: '0' },
+  });
+});
+
+for (const range of [false, true]) {
+  test(`OSR-417 Add respects an existing ${range ? 'range' : 'caret'}`, async ({ page }) => {
+    await mount(page, [p('A'), p('B')], [0, 0], addConfig, range, appendPolicy);
+    const before = await editorState(page);
+    await action(page, 'add').click();
+    await expect(page.getByRole('option')).toBeVisible();
+    expect(await editorState(page)).toEqual(before);
+  });
+}
+
+for (const blocker of ['readOnly', 'disabled', 'pending', 'composition', 'modified click']) {
+  test(`OSR-417 no implicit end during ${blocker} or replay afterwards`, async ({ page }) => {
+    await mount(page, [p('A')], null, addConfig, false, appendPolicy);
+    const before = await editorState(page);
+    const result = await page.evaluate(blocker => {
+      const { editor, element, controls } = window.host;
+      const add = document.querySelector('.ui-fixture [data-editor-ui-control="add"]');
+      let release = () => {};
+      if (blocker === 'pending') {
+        const held = editor.hostRequests.capture();
+        if (held.status !== 'captured') throw Error(JSON.stringify(held));
+        release = () => {
+          if (!editor.hostRequests.release(held.request)) throw Error('Lost host request');
+        };
+      } else if (blocker === 'composition') {
+        element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        release = () => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      } else if (blocker !== 'modified click') {
+        if (editor.setInteractionMode(blocker).status !== 'updated') throw Error('Mode');
+        release = () => editor.setInteractionMode('editable');
+      }
+      const blocked = editor.hostRequests.status().status;
+      if (blocker === 'modified click') add.dispatchEvent(new MouseEvent('click', { ctrlKey: true, bubbles: true }));
+      else add.click();
+      const expanded = add.getAttribute('aria-expanded');
+      release();
+      controls.refresh();
+      return { blocked, expanded };
+    }, blocker);
+    expect(result.expanded).toBe('false');
+    if (['readOnly', 'disabled', 'composition'].includes(blocker)) expect(result.blocked).toBe('dom_refused');
+    await settled(page);
+    expect(await editorState(page)).toEqual(before);
+    await expect(page.getByRole('option')).toHaveCount(0);
+    expect(await page.evaluate(() => window.host.editor.resources().hostRequests.pending)).toBe(0);
+  });
+}
+
+test('OSR-417 a newer selection during or after preparation invalidates the gesture', async ({ page }) => {
+  await mount(page, [p('A')], null, addConfig, false, appendPolicy);
+  const button = action(page, 'add');
+  await button.hover();
+  await page.mouse.down();
+  expect((await editorState(page)).selection?.focus).toMatchObject({ kind: 'child', index: 1 });
+  const clear = () => {
+    const { editor } = window.host;
+    return editor.submit({ kind: 'set_selection', stamp: editor.capture(), selection: null }).status;
+  };
+  expect(await page.evaluate(clear)).toBe('completed');
+  await page.mouse.up();
+  await settled(page);
+  await expect(page.getByRole('option')).toHaveCount(0);
+  expect((await editorState(page)).selection).toBeNull();
+
+  // A subscriber can also submit a newer stamp synchronously during set_selection.
+  await page.evaluate(() => {
+    const { editor } = window.host;
+    let once = true;
+    editor.subscribe(() => {
+      if (!once) return;
+      once = false;
+      window.raced = editor.submit({ kind: 'set_selection', stamp: editor.capture(), selection: null }).status;
+    });
+  });
+  await button.evaluate(b => b.click());
+  await settled(page);
+  expect(await page.evaluate(() => window.raced)).toBe('queued');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  expect(await editorState(page)).toMatchObject({ selection: null, dirty: false, history: { undo_entries: '0' } });
+  expect(await page.evaluate(() => window.host.editor.resources().hostRequests.pending)).toBe(0);
+});
+
+test('OSR-417 Tab from the empty editor must not pin a missing position for Add', async ({ page }) => {
+  await mount(page, [emptyParagraph], null, addConfig, false, appendPolicy);
+  const button = action(page, 'add');
+  await page.evaluate(() => {
+    const { element, editor } = window.host;
+    element.focus();
+    editor.submit({ kind: 'set_selection', stamp: editor.capture(), selection: null });
+    window.getSelection().removeAllRanges();
+  });
+  await expect(page.locator('.ui-fixture-editor')).toBeFocused();
+  for (let i = 0; i < 6 && !(await button.evaluate(b => b === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(button).toBeFocused();
+  // Chromium may establish a caret in the paragraph as the editor loses focus.
+  const before = await editorState(page);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option')).toHaveAttribute('aria-disabled', 'false');
+  const end = { kind: 'child', parent: before.root, index: 1, affinity: 'after' };
+  expect((await editorState(page)).selection).toEqual(before.selection ?? { anchor: end, focus: end });
+});
+
+test('OSR-417 a composing key on Add cannot select the end', async ({ page }) => {
+  await mount(page, [emptyParagraph], null, addConfig, false, appendPolicy);
+  const button = action(page, 'add');
+  await button.focus();
+  for (const key of ['Enter', ' ']) await button.dispatchEvent('keydown', { key, isComposing: true });
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect((await editorState(page)).selection).toBeNull();
+});
+
+test('OSR-417 rejects an ambiguous fallback', async ({ page }) => {
+  await expect(mount(page, [emptyParagraph], null, addConfig, false, { addFallback: true })).rejects.toThrow(
+    'ui.invalid_options',
+  );
+});
+
 const row = type => ({
   type: 'table_row',
   content: Array.from({ length: 2 }, () => ({ type, content: [{ type: 'paragraph', content: [] }] })),

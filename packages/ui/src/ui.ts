@@ -27,6 +27,8 @@ interface Options {
   readonly locale: UiLocale; readonly profile: (context: DeepReadonly<SessionContextV2>) => UiProfile | UiUnavailable;
   readonly onResult?: (result: UiResult) => void;
   readonly textStats?: UiTextStats;
+  /** Explicit Add with no selection may target the gap after the last root child. */
+  readonly addFallback?: 'document-end';
   /** Host opt-in. Absent: no find chrome and no find shortcut. */
   readonly find?: true | UiFindOptions;
   /** Host opt-in. Absent: no focus control and no dimming. `enabled` starts it on. */
@@ -56,6 +58,7 @@ function observeProjection(request: CountRequest, reply: Promise<unknown>): void
 }
 type Pending = {
   request: MountedHostRequest; context: UiActionContext; scope: HTMLElement;
+  emptyTab?: true;
   action: string | null; claimed: boolean; abort: AbortController | null;
   close: ((reason: UiCloseReason) => void) | null; closed: boolean;
 };
@@ -180,7 +183,8 @@ function typewriterOption(value: unknown): { readonly enabled: boolean } {
   return Object.freeze({ enabled: source.enabled === true });
 }
 function options(value: UiOptions): Options {
-  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline', 'icons']);
+  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline', 'icons', 'addFallback']);
+  if (f.addFallback !== undefined && f.addFallback !== 'document-end') throw new UiError('ui.invalid_options');
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
     || f.onResult !== undefined && typeof f.onResult !== 'function') throw new UiError('ui.invalid_options');
@@ -196,6 +200,7 @@ function options(value: UiOptions): Options {
   return { editor, editorElement, slots: Object.freeze({ toolbar: roots.toolbar as HTMLElement, gutter: roots.gutter as HTMLElement, entry: roots.entry as HTMLElement }),
     locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}),
     icons: actionIcons(f.icons, editorElement.ownerDocument),
+    ...(f.addFallback !== undefined ? { addFallback: f.addFallback } : {}),
     ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}),
     ...(f.find !== undefined ? { find: findOption(f.find) } : {}),
     ...(f.focusMode !== undefined ? { focusMode: focusModeOption(f.focusMode) } : {}),
@@ -348,7 +353,8 @@ class Ui implements EditorUi {
       const event = e as KeyboardEvent;
       if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && !this.#destroyed) {
         const scope = event.shiftKey ? configuration.slots.toolbar : configuration.slots.entry;
-        this.#capture(scope);
+        const pending = this.#capture(scope);
+        if (configuration.addFallback && pending?.context.state.selection === null) pending.emptyTab = true;
       }
     }, true);
     this.#listen(configuration.editorElement, 'pointermove', e => {
@@ -495,7 +501,7 @@ class Ui implements EditorUi {
     if (!this.#pending && !this.#tasks.size && !this.#rendering && !this.#callbackDepth) this.#update();
     if (!control.availability.available || this.#tasks.size) { event.preventDefault(); this.#showControl(control); return; }
     if (this.#popup && control.scope === 'popup') { gesture.request = this.#popup.pending.request; gesture.admitted = true; return; }
-    const capture = this.#capture(this.#scope(control));
+    const capture = control.scope === 'add' ? this.#captureAdd() : this.#capture(this.#scope(control));
     gesture.request = capture?.request ?? null; gesture.admitted = !!capture;
     if (!capture) event.preventDefault();
   }
@@ -505,6 +511,7 @@ class Ui implements EditorUi {
     this.#scheduleRefresh(); // Resume current placement next frame, including a refused click.
     if (!control || this.#destroyed) return;
     event.preventDefault();
+    if (control.scope === 'add' && this.#options?.addFallback && (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey)) return;
     const pointerId = (event as PointerEvent).pointerId;
     const pending = this.#popup && control.scope === 'popup' ? this.#popup.pending : this.#pending;
     if (event.detail > 0 && (!gesture?.admitted || !gesture.request || pending?.request !== gesture.request || Number.isSafeInteger(pointerId) && pointerId >= 0 && pointerId !== gesture.pointerId)) return;
@@ -513,6 +520,7 @@ class Ui implements EditorUi {
   #key(event: KeyboardEvent): void {
     if (this.#destroyed) return;
     const control = this.#find(event.target);
+    if (control?.scope === 'add' && this.#options?.addFallback && event.isComposing) return;
     const menuOwned = !!this.#popup && this.#popup.element.contains(this.#document.activeElement);
     const moveOwned = this.#document.activeElement === this.#move.button || menuOwned && this.#popup?.kind === 'move';
     if (event.altKey && !event.ctrlKey && !event.metaKey && moveOwned && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
@@ -631,6 +639,45 @@ class Ui implements EditorUi {
     return same(pending.context.context, context.context) && same(pending.context.state.stamp, context.state.stamp)
       && same(pending.context.state.selection, context.state.selection)
       && this.#options?.editor.hostRequests.status(pending.request).status === 'available';
+  }
+  #captureAdd(): Pending | null {
+    const options = this.#options;
+    if (!options || this.#destroyed) return null;
+    const { editor, slots } = options, context = this.#pending?.context ?? this.#add.context;
+    if (!options.addFallback || context?.state.selection !== null) return this.#capture(slots.entry);
+    if (this.#callbackDepth || this.#rendering || this.#tasks.size) return null;
+    // Only Tab can have saved a missing position for keyboard navigation.
+    // A click after pointerdown must reuse (or reject) that exact request.
+    if (this.#pending) {
+      const old = this.#pending;
+      if (old.action || old.abort || old.claimed) return null;
+      if (!old.emptyTab || this.#popup) return this.#capture(slots.entry);
+      const valid = editor.hostRequests.status(old.request).status === 'available';
+      this.#releasePending('cancelled');
+      if (!valid) { this.#showStale(); return null; }
+    }
+    const current = (stamp: DeepReadonly<StampDto>) => {
+      const status = editor.hostRequests.status(), resources = editor.resources();
+      return !this.#destroyed && !this.#pending && !resources.hostRequests.pending && !resources.clipboard.pending
+        && status.status === 'available' && same(status.stamp, stamp) && same(status.context, context.context);
+    };
+    const { state } = context;
+    if (!current(state.stamp)) { this.#showStale(); return null; }
+    const root = this.#readNode(state.root, state);
+    if ('status' in root) { this.#show(root); return null; }
+    // Verify bookmark capacity and browser/SDK agreement before changing selection.
+    const check = editor.hostRequests.capture({ focusScope: slots.entry });
+    if (check.status !== 'captured') { this.#show(check); return null; }
+    if (!editor.hostRequests.release(check.request) || root.id !== state.root || root.primitive !== 'root'
+      || !same(root.stamp, state.stamp) || !current(state.stamp)) { this.#showStale(); return null; }
+    const end = { kind: 'child', parent: root.id, index: root.children.length, affinity: 'after' } as const;
+    const selection = { anchor: end, focus: end };
+    const submitted = this.#callback(() => editor.submit({ kind: 'set_selection', stamp: state.stamp, selection }));
+    // Subscribers can publish a new selection or dispose the UI before submit returns.
+    const result = submitted.status === 'completed' && submitted.response.status === 'ok' ? submitted.response.value : null;
+    if (result?.kind !== 'mutation' || result.effect !== 'state_changed' || !same(result.state.selection, selection)
+      || !current(result.state.stamp)) { this.#showStale(); return null; }
+    return this.#capture(slots.entry, true);
   }
   #capture(scope: HTMLElement, preferSelection = false): Pending | null {
     if (this.#destroyed || !this.#initialized || this.#tasks.size) return null;
@@ -1027,13 +1074,13 @@ class Ui implements EditorUi {
     if (this.#popup) { this.#cancelPopup(true); return; }
     if (kind === 'add' && this.#profile?.slash) {
       if (this.#slash?.closeAdd()) { this.#releasePending('cancelled'); return; }
-      const pending = this.#capture(this.#options!.slots.entry);
+      const pending = this.#captureAdd();
       if (pending && this.#slash) { this.#pending = null; pending.claimed = true; this.#slash.openAdd(pending.request,pending.context); }
       return;
     }
     this.#slash?.retire();
     const trigger = initiating ?? (kind === 'add' ? this.#add.button : this.#move.button);
-    const pending = this.#capture(kind === 'add' ? this.#options!.slots.entry : this.#options!.slots.gutter, preferSelection); if (!pending) return;
+    const pending = kind === 'add' ? this.#captureAdd() : this.#capture(this.#options!.slots.gutter, preferSelection); if (!pending) return;
     // Normal keyboard Move names and positions the captured caret block. The
     // explicitly hovered Drag handle keeps its own source and existing request.
     if (preferSelection && (this.#update() || this.#pending !== pending)) return;
