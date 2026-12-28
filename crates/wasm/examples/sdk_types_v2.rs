@@ -49,6 +49,8 @@ fn main() {
         TableBlockTargetV2,
         KwdjTableInsertIntentV2,
         KwdjReferenceLinkIntentV2,
+        ParagraphAlignV2,
+        KwdjParagraphLayoutIntentV2,
         KwdjTableCaptionIntentV2,
         KwdjTableCellAlignIntentV2,
         KwdjTableColumnIntentV2,

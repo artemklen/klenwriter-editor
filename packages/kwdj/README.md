@@ -33,7 +33,7 @@ opening a document. See [KWDJ commands](https://github.com/artemklen/klenwriter-
 
 With 1.6.0, install the matching `@klenwriter/editor-ui` and use the same mounted
 KWDJ editor for the profile and the UI. The factory supplies English and Russian
-labels. Omit the second argument to enable the full toolbar and Add catalog.
+labels. Omit the second argument to enable the standard toolbar and Add catalog.
 
 ```ts
 import { createKwdjUiProfile } from '@klenwriter/editor-kwdj';
@@ -47,6 +47,12 @@ const ui = createEditorUi({
   }),
 });
 ```
+
+To enable paragraph layout controls, add `align-default`, `align-left`,
+`align-center`, `align-right`, `align-justify` and `first-line-indent` to your
+toolbar list. The combined toolbar supports up to 32 actions including table
+controls. [Paragraph layout](https://github.com/artemklen/klenwriter-editor/blob/main/docs/command-parity.md#paragraph-layout)
+applies to paragraphs and headings, including an empty paragraph at the caret.
 
 The insertion list applies to both Add and slash. The full SDK2 catalog
 (`kwdjSlashCandidatesV2`) adds `table`, `verse`, `author-note`, `warning`

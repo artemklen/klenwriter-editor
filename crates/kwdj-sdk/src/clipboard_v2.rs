@@ -137,6 +137,36 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
         command: &CommandDto,
     ) -> Result<clipboard::SdkIntent<NodeId>, DiagnosticDto> {
         super::require_insert_objects(command)?;
+        if command.id == KWDJ_COMMANDS[6].id {
+            use crate::wire_v2::{KwdjParagraphLayoutIntentV2 as Layout, ParagraphAlignV2};
+            use editor_kwdj::model::Align;
+            let payload: serde_json::Value = editor_bridge::decode(&command.payload_json)?;
+            // Keep the original transform payload on the existing decoder.
+            // Require object tags and reject numeric enum aliases before Serde.
+            if payload["kind"] != "transform_block" {
+                if !payload["kind"].is_string()
+                    || !(payload["align"].is_string() || payload["align"].is_null())
+                {
+                    return Err(diagnostic("sdk.invalid_dto", ""));
+                }
+                return Ok(match editor_bridge::decode(&command.payload_json)? {
+                    Layout::SetParagraphAlign { align } => {
+                        clipboard::SdkIntent::set_paragraph_align(align.map(|a| match a {
+                            ParagraphAlignV2::Left => Align::Left,
+                            ParagraphAlignV2::Center => Align::Center,
+                            ParagraphAlignV2::Right => Align::Right,
+                            ParagraphAlignV2::Justify => Align::Justify,
+                        }))
+                    }
+                    Layout::SetFirstLineIndent { enabled } => {
+                        clipboard::SdkIntent::set_first_line_indent(enabled)
+                    }
+                    Layout::ToggleFirstLineIndent {} => {
+                        clipboard::SdkIntent::toggle_first_line_indent()
+                    }
+                });
+            }
+        }
         if command.id == KWDJ_COMMANDS[3].id {
             // An internally tagged Serde enum also accepts positional arrays.
             // Require an object with a string tag before decoding either form.

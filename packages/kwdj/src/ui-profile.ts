@@ -73,6 +73,13 @@ const insertionLabels = {
   warning: ['Предупреждение', 'Warning'],
   'content-warning': ['О содержании', 'Content warning'],
 } as const;
+const paragraphAlignments = {
+  default: ['По умолчанию', 'Default alignment'],
+  left: ['По левому краю', 'Align left'],
+  center: ['По центру', 'Center'],
+  right: ['По правому краю', 'Align right'],
+  justify: ['По ширине', 'Justify'],
+} as const;
 const headingLevels = [1, 2, 3, 4, 5, 6] as const;
 const headings = (level: number) => label('Заголовок ' + level, 'Heading ' + level);
 const tableIds = [
@@ -86,6 +93,8 @@ const tableIds = [
 ] as const;
 type ToolbarId =
   | keyof typeof marks
+  | `align-${keyof typeof paragraphAlignments}`
+  | 'first-line-indent'
   | Exclude<keyof typeof blocks, 'scene-break'>
   | `heading${(typeof headingLevels)[number]}`
   | 'author-note'
@@ -130,7 +139,7 @@ const keywords: Record<CandidateId, readonly [readonly string[], readonly string
 };
 
 export interface KwdjUiProfileOptions {
-  /** Allowlists keep the catalog order. An empty list removes the corresponding actions. */
+  /** Allowlists keep catalog order. Paragraph layout buttons require explicit IDs. An empty list hides all actions. */
   readonly toolbar?: readonly ToolbarId[];
   /** Short IDs shared by Add and slash, e.g. paragraph, heading2, bullet-list. */
   readonly insertions?: readonly CandidateId[];
@@ -141,7 +150,7 @@ export interface KwdjUiProfileOptions {
   readonly drag?: boolean;
 }
 
-function toolbarActions(): Action[] {
+function toolbarActions(selected?: ReadonlySet<string>): Action[] {
   const actions: Action[] = [];
   function add(id: ToolbarId, text: Label, intent: Intent, kind: Action['kind'] = 'command') {
     const command = kwdjCommand(intent);
@@ -189,6 +198,19 @@ function toolbarActions(): Action[] {
   });
   add('warning', pair(insertionLabels.warning), { kind: 'wrap_warning', warning_kind: 'general' });
   add('content-warning', pair(insertionLabels['content-warning']), { kind: 'wrap_warning', warning_kind: 'content' });
+  // The standard toolbar plus its contextual table controls already uses 31 of 32 slots.
+  if (selected) {
+    for (const align of Object.keys(paragraphAlignments) as (keyof typeof paragraphAlignments)[]) {
+      if (selected.has('align-' + align)) {
+        add(`align-${align}`, pair(paragraphAlignments[align]), {
+          kind: 'set_paragraph_align', align: align === 'default' ? null : align,
+        }, 'toggle');
+      }
+    }
+    if (selected.has('first-line-indent')) {
+      add('first-line-indent', label('Красная строка', 'First-line indent'), { kind: 'toggle_first_line_indent' }, 'toggle');
+    }
+  }
   return actions;
 }
 
@@ -406,7 +428,7 @@ export function createKwdjUiProfile(editor: MountedEditor, options: KwdjUiProfil
   const enabled = (action: { id: string }) => !selected || selected.has(action.id);
   const tables = !selected || tableIds.some(id => selected.has(id));
   return {
-    toolbar: toolbarActions().filter(enabled),
+    toolbar: toolbarActions(selected).filter(enabled),
     insertions,
     blockActions: [] as const,
     contextualToolbar: (context: Context): readonly Action[] =>

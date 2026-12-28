@@ -81,6 +81,21 @@ kwdjCommand({...reference,href:'/profile'});
 // @ts-expect-error SDK1 retains its original link authoring shape.
 const legacyReference:KwdjIntentDto=reference;
 const indent:KwdjVerseIndentIntentV2={kind:'increase_verse_indent'};
+const layout:import(${JSON.stringify(kwdj)}).KwdjParagraphLayoutIntentV2={kind:'set_paragraph_align',align:'justify'};
+kwdjCommand(layout);
+kwdjCommand({kind:'set_paragraph_align',align:null});
+kwdjCommand({kind:'set_first_line_indent',enabled:false});
+kwdjCommand({kind:'toggle_first_line_indent'});
+// @ts-expect-error Default alignment must be explicit.
+kwdjCommand({kind:'set_paragraph_align'});
+// @ts-expect-error Paragraph alignment accepts four directions or null.
+kwdjCommand({kind:'set_paragraph_align',align:'full'});
+// @ts-expect-error A verse indent step is not a first-line boolean.
+kwdjCommand({kind:'set_first_line_indent',enabled:1});
+// @ts-expect-error A toggle takes no arguments.
+kwdjCommand({kind:'toggle_first_line_indent',enabled:true});
+// @ts-expect-error SDK1 retains the original transform contract.
+const legacyLayout:KwdjIntentDto=layout;
 declare const slash:import(${JSON.stringify(kwdj)}).KwdjAcceptSlashIntentV2;
 const verse:import(${JSON.stringify(kwdj)}).KwdjVerseInsertIntentV2={kind:'insert_block',target:{kind:'verse'}};
 kwdjCommand(verse);

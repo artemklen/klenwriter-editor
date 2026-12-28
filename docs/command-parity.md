@@ -46,6 +46,37 @@ read-only and resource/journal/counter limits. `query_command` executes the same
 full preparation as execution; a row's UI owner is not replaced by a static hint.
 New public providers/descriptors must preserve this architecture in OSR-64.
 
+## Paragraph layout
+
+The SDK2 `transform-block` command also accepts three layout intents. Build
+them with `kwdjCommand` from `@klenwriter/editor-kwdj`. Query with the current
+stamp before submitting with isolated history.
+
+```ts
+kwdjCommand({ kind: 'set_paragraph_align', align: 'justify' });
+kwdjCommand({ kind: 'set_paragraph_align', align: null });
+kwdjCommand({ kind: 'set_first_line_indent', enabled: true });
+kwdjCommand({ kind: 'toggle_first_line_indent' });
+```
+
+Choose `left`, `center`, `right` or `justify`. An explicit `null` removes
+alignment and restores inheritance. The cell's own alignment remains intact.
+Setting `enabled: false` removes the indent attribute. A toggle indents all
+selected paragraphs and headings unless they are all indented, in which case
+it clears indentation. The native query reports `on`, `mixed` or `off` for
+the requested value. A toggle reports the current indent state.
+
+The selection can be a caret in an empty block or a range in either direction.
+An endpoint inside a text block includes that block even at offset zero.
+A gap in the parent before that block excludes it at the end of the range.
+Non-text separators are preserved. A code block, verse line, or rectangular
+cell selection makes the command unavailable. Text, marks and heading levels
+are preserved. A single operation can change up to 256 blocks subject to
+the usual work limits. A refusal leaves the entire selection unchanged.
+
+Enable the controls explicitly in the [KWDJ toolbar](ui.md).
+Existing profiles keep their default controls.
+
 ## SDK2 insertion menu
 
 `createKwdjUiProfile(editor)` exposes all 14 choices in both Add and slash.

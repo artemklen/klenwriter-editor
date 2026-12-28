@@ -319,6 +319,7 @@ impl Endpoint for KwdjEndpoint {
 
 #[cfg(test)]
 mod tests {
+    mod paragraph_layout;
     mod reference_link;
     mod replace_ranges;
     use super::*;

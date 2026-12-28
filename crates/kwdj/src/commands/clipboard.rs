@@ -322,6 +322,7 @@ pub enum SdkSlashTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SdkCommand<I> {
+    ParagraphLayout(super::ParagraphLayout),
     SetReferenceLink(String),
     InsertVerse,
     AcceptSlash {
@@ -343,6 +344,27 @@ pub(super) enum SdkCommand<I> {
 }
 
 impl<I> SdkIntent<I> {
+    /// Apply explicit alignment to paragraphs and headings, or restore inheritance.
+    pub fn set_paragraph_align(align: Option<crate::model::Align>) -> Self {
+        Self {
+            command: SdkCommand::ParagraphLayout(super::ParagraphLayout::Align(align)),
+        }
+    }
+
+    /// Set first-line indentation without changing alignment or heading level.
+    pub fn set_first_line_indent(enabled: bool) -> Self {
+        Self {
+            command: SdkCommand::ParagraphLayout(super::ParagraphLayout::FirstLineIndent(enabled)),
+        }
+    }
+
+    /// Enable for the whole range unless every selected block is already indented.
+    pub fn toggle_first_line_indent() -> Self {
+        Self {
+            command: SdkCommand::ParagraphLayout(super::ParagraphLayout::ToggleFirstLineIndent),
+        }
+    }
+
     /// Mark one existing text range using a host-verified reference identity.
     pub fn set_reference_link(reference_entity_id: String) -> Self {
         Self {
