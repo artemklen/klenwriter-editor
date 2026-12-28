@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto, DeepReadonly, NodeViewDto, SessionContextV2, StampDto, StateDto } from '@klenwriter/editor-sdk';
 import type { CssRect, HostFocus, InteractionMode, MountedEditor, MountedHostRequest, TableNavigationExit } from '@klenwriter/editor-dom';
-import type { EditorUi, UiFindOptions, UiAction, UiActionContext, UiActionIcons, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
+import type { EditorUi, UiFindOptions, UiAction, UiActionContext, UiActionIcons, UiBlockContext, UiCloseReason, UiCommandAction, UiDragProfile, UiFailure, UiHostAction, UiJson, UiLocale, UiMoveChoice, UiPanelPlacement, UiProfile, UiResult, UiText, UiUnavailable } from './types.js';
 import { command, element, fields, host, id, json, list, text, UiError, unavailable } from './data.js';
 import { label } from './strings.js';
 import { documentCountUnavailable, documentCountsFromReply, formatDocumentCounts } from './text-stats.js';
@@ -24,6 +24,7 @@ interface Options {
   readonly icons: ReadonlyMap<string, string>;
   readonly editor: MountedEditor; readonly editorElement: HTMLElement;
   readonly slots: Readonly<{ toolbar: HTMLElement; gutter: HTMLElement; entry: HTMLElement }>;
+  readonly placement?: UiPanelPlacement;
   readonly locale: UiLocale; readonly profile: (context: DeepReadonly<SessionContextV2>) => UiProfile | UiUnavailable;
   readonly onResult?: (result: UiResult) => void;
   readonly textStats?: UiTextStats;
@@ -182,8 +183,13 @@ function typewriterOption(value: unknown): { readonly enabled: boolean } {
   if (source.enabled !== true && source.enabled !== false) throw new UiError('ui.invalid_options');
   return Object.freeze({ enabled: source.enabled === true });
 }
+function placementOption(value: unknown): UiPanelPlacement {
+  const { toolbar = 'auto', gutter = 'auto' } = fields(value, [], ['toolbar', 'gutter']);
+  if ((toolbar !== 'auto' && toolbar !== 'flow') || (gutter !== 'auto' && gutter !== 'flow')) throw new UiError('ui.invalid_options');
+  return Object.freeze({ toolbar, gutter });
+}
 function options(value: UiOptions): Options {
-  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline', 'icons', 'addFallback']);
+  const f = fields(value, ['editor', 'editorElement', 'slots', 'locale', 'profile'], ['onResult', 'textStats', 'find', 'focusMode', 'typewriter', 'outline', 'icons', 'addFallback', 'placement']);
   if (f.addFallback !== undefined && f.addFallback !== 'document-end') throw new UiError('ui.invalid_options');
   const roots = fields(f.slots, ['toolbar', 'gutter', 'entry']);
   if (!element(f.editorElement) || !f.editorElement.isConnected || !['ru', 'en'].includes(String(f.locale)) || typeof f.profile !== 'function'
@@ -200,6 +206,7 @@ function options(value: UiOptions): Options {
   return { editor, editorElement, slots: Object.freeze({ toolbar: roots.toolbar as HTMLElement, gutter: roots.gutter as HTMLElement, entry: roots.entry as HTMLElement }),
     locale: f.locale as UiLocale, profile: f.profile as Options['profile'], ...(f.onResult ? { onResult: f.onResult as Options['onResult'] } : {}),
     icons: actionIcons(f.icons, editorElement.ownerDocument),
+    ...(f.placement !== undefined ? { placement: placementOption(f.placement) } : {}),
     ...(f.addFallback !== undefined ? { addFallback: f.addFallback } : {}),
     ...(f.textStats !== undefined ? { textStats: textStatsOption(f.textStats) } : {}),
     ...(f.find !== undefined ? { find: findOption(f.find) } : {}),
@@ -249,6 +256,7 @@ class Ui implements EditorUi {
     this.#document = configuration.editorElement.ownerDocument; this.#window = this.#document.defaultView!;
     this.#onResult = configuration.onResult;
     this.#toolbar = this.#node('div', 'kw-ui-toolbar'); this.#toolbar.setAttribute('role', 'toolbar');
+    if (configuration.placement?.toolbar === 'flow') this.#toolbar.classList.add('kw-ui-toolbar-flow');
     this.#toolbar.hidden = true; this.#toolbar.tabIndex = -1;
     this.#gutter = this.#node('div', 'kw-ui-gutter'); this.#entry = this.#node('div', 'kw-ui-entry');
     this.#status = this.#node('div', 'kw-ui-status'); this.#status.setAttribute('role', 'status'); this.#status.setAttribute('aria-live', 'polite');
@@ -910,12 +918,15 @@ class Ui implements EditorUi {
     return { x, y };
   }
   #position(context: UiActionContext): void {
+    const placement = this.#options!.placement;
+    const toolbar = placement?.toolbar !== 'flow', gutter = placement?.gutter !== 'flow';
+    if (!toolbar && !gutter) return;
     if (this.#placementHeld()) return; // Presentation only; native action guards remain separate.
     // A gutter slot before the editor can move the caret when it enters or
     // leaves flow. Resolve it before measuring the selection for the toolbar.
-    this.#clearToolbarPlacement();
-    this.#positionGutter(context);
-    this.#positionToolbar(context);
+    if (toolbar) this.#clearToolbarPlacement();
+    if (gutter) this.#positionGutter(context);
+    if (toolbar) this.#positionToolbar(context);
   }
   #positionGutter(context: UiActionContext): void {
     const clear = () => { this.#gutter.classList.remove('kw-ui-floating'); this.#gutter.style.removeProperty('left'); this.#gutter.style.removeProperty('top'); };
@@ -1008,7 +1019,7 @@ class Ui implements EditorUi {
   #disable(result: UiFailure, show = true, owner: 'availability' | 'feedback' = 'feedback'): void {
     this.#drag?.cancel();
     this.#slash?.retire();
-    this.#clearToolbarPlacement();
+    if (this.#options?.placement?.toolbar !== 'flow') this.#clearToolbarPlacement();
     for (const control of [...this.#toolbarControls.values(), ...this.#blockControls.values(), this.#add, this.#move]) {
       control.availability = { available: false, active: null, failure: result, reason: this.#reason(result) }; this.#drawAvailability(control);
     }

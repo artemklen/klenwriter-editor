@@ -14,14 +14,14 @@ async function mount(
   path,
   options,
   select = false,
-  { mode = 'prose', hostPolicy = false, modern = false, icons, addFallback } = {},
+  { mode = 'prose', hostPolicy = false, modern = false, icons, addFallback, placement, tracePlacement } = {},
 ) {
   errors.set(page, []);
   page.on('pageerror', e => errors.get(page).push(e.message));
   await page.goto('/ui');
   await page.waitForFunction(() => !!window.ui42);
   await page.evaluate(
-    async ({ content, path, options, select, mode, hostPolicy, registry, icons, addFallback }) => {
+    async ({ content, path, options, select, mode, hostPolicy, registry, icons, addFallback, placement, tracePlacement }) => {
       const [wasm, dom, kwdj, ui, render, packet] = await Promise.all([
         import('@klenwriter/editor-wasm'),
         import('@klenwriter/editor-dom'),
@@ -97,12 +97,31 @@ async function mount(
           },
         });
       }
+      const trace = { reads: [], writes: [] };
+      let observer;
+      if (tracePlacement) {
+        const geometry = editor.geometry;
+        editor.geometry = {
+          read: request => {
+            trace.reads.push(request.kind);
+            return geometry.read(request);
+          },
+        };
+        observer = new MutationObserver(records => {
+          for (const { target } of records) {
+            if (target.classList.contains('kw-ui-toolbar')) trace.writes.push('toolbar');
+            if (target.classList.contains('kw-ui-gutter')) trace.writes.push('gutter');
+          }
+        });
+        observer.observe(section, { subtree: true, attributes: true, attributeFilter: ['style'] });
+      }
       const controls = ui.createEditorUi({
         editor,
         editorElement: element,
         slots: { toolbar, gutter, entry },
         locale: 'en',
         ...(addFallback !== undefined && { addFallback }),
+        ...(placement !== undefined && { placement }),
         ...(icons && { icons, find: true, outline: true }),
         profile: () => {
           const profile = kwdj.createKwdjUiProfile(editor, options);
@@ -120,8 +139,10 @@ async function mount(
       });
       const status = await controls.ready;
       if (status?.status !== 'ready') throw Error('profile ' + JSON.stringify(status ?? controls));
+      if (tracePlacement && placement) Object.assign(placement, { toolbar: 'auto', gutter: 'auto' });
       if (icons) icons.up = null; // A later popup must still use the mounted map.
       window.host = {
+        trace,
         policy,
         events,
         controls,
@@ -160,6 +181,7 @@ async function mount(
           };
         },
         async destroy() {
+          observer?.disconnect();
           await controls.destroy().settled;
           await editor.destroy().settled;
           section.remove();
@@ -176,6 +198,8 @@ async function mount(
       hostPolicy,
       icons,
       addFallback,
+      placement,
+      tracePlacement,
       registry: modern ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : null,
     },
   );
@@ -529,6 +553,103 @@ test('OSR-357 a reduced profile limits both Add and slash, Move and toolbar', as
 
 const settled = page =>
   expect.poll(() => page.evaluate(() => window.host.controls.resources().animationFrames)).toBe(0);
+const panelConfig = { toolbar: ['strong', 'emphasis'], moves: ['up', 'down'] };
+const bothInFlow = { toolbar: 'flow', gutter: 'flow' };
+const placementTrace = page => page.evaluate(() => window.host.trace);
+
+for (const [name, placement] of [
+  ['omitted', undefined],
+  ['explicit auto', { toolbar: 'auto', gutter: 'auto' }],
+  ['toolbar in flow', { toolbar: 'flow' }],
+  ['gutter in flow', { gutter: 'flow' }],
+  ['both in flow', bothInFlow],
+]) {
+  test(`OSR-418 independent panel placement, ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1720, height: 940 });
+    const before = await mount(page, [p('First'), p('Middle'), p('Last')], [1, 0], panelConfig, true, {
+      placement,
+      tracePlacement: true,
+    });
+    await settled(page);
+    const toolbar = page.getByRole('toolbar');
+    const gutter = page.locator('.ui-fixture .kw-ui-gutter');
+    await expect(toolbar).toBeVisible();
+    await expect(gutter).toBeVisible();
+    const trace = await placementTrace(page);
+    for (const [panel, locator, geometry, floating] of [
+      ['toolbar', toolbar, 'selection', 'kw-ui-toolbar-floating'],
+      ['gutter', gutter, 'block', 'kw-ui-floating'],
+    ]) {
+      const auto = placement?.[panel] !== 'flow';
+      expect(trace.reads.includes(geometry)).toBe(auto);
+      expect(trace.writes.includes(panel)).toBe(auto);
+      expect(await locator.evaluate((el, cls) => el.classList.contains(cls), floating)).toBe(auto);
+      if (!auto) {
+        await expect(locator).toHaveCSS('position', 'relative');
+        expect(await locator.evaluate(el => [el.style.top, el.style.left])).toEqual(['', '']);
+      }
+    }
+    expect(await snapshot(page)).toEqual(before);
+    await action(page, 'move').press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(action(page, 'move')).toBeFocused();
+    expect(await snapshot(page)).toEqual(before);
+  });
+}
+
+test('OSR-418 flow panels survive disclosure, resize and keyboard commands without positioning reads', async ({ page }) => {
+  const before = await mount(page, [p('First'), p('Last')], [0, 0], panelConfig, true, {
+    placement: bothInFlow,
+    tracePlacement: true,
+  });
+  await page.evaluate(() => {
+    const section = window.host.element.parentElement;
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Tools';
+    section.prepend(details);
+    details.append(summary, ...['toolbar', 'gutter'].map(name => section.querySelector('.kw-ui-' + name).parentElement));
+  });
+  const summary = page.locator('.ui-fixture summary');
+  const toolbar = page.getByRole('toolbar');
+  for (const width of [390, 1690]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(toolbar).toBeHidden();
+    await summary.press('Enter');
+    await expect(toolbar).toBeVisible();
+    await action(page, 'strong').press('ArrowRight');
+    await expect(action(page, 'emphasis')).toBeFocused();
+    await action(page, 'move').press('Space');
+    await expect(page.getByRole('menuitem', { name: 'Move down' })).toHaveAttribute('aria-disabled', 'false');
+    await page.keyboard.press('Escape');
+    await summary.press('Enter');
+    await settled(page);
+    await expect(toolbar).toBeHidden();
+  }
+  expect(await snapshot(page)).toEqual(before);
+  await summary.press('Enter');
+  await page.locator('.ui-fixture-editor p').nth(1).hover();
+  await expect(page.locator('.kw-ui-context')).toContainText('Block 2');
+  await action(page, 'move').click();
+  await action(page, 'up').click();
+  await expect.poll(async () => (await snapshot(page)).content).toEqual([p('Last'), p('First')]);
+  await settled(page);
+  const trace = await placementTrace(page);
+  expect(trace.reads).toContain('block_at_point');
+  expect(trace.reads).not.toContain('block');
+  expect(trace.reads).not.toContain('selection');
+  expect(trace.writes).toEqual([]);
+});
+
+for (const invalid of [null, 'flow', { toolbar: true }, { gutter: 'static' }, { entry: 'flow' }]) {
+  test(`OSR-418 rejects invalid placement ${JSON.stringify(invalid)}`, async ({ page }) => {
+    await expect(mount(page, [p('A')], [0, 0], panelConfig, false, { placement: invalid })).rejects.toThrow(
+      'ui.invalid_options',
+    );
+  });
+}
+
 const emptyParagraph = { type: 'paragraph', content: [] };
 const addConfig = { toolbar: [], insertions: ['heading2'] };
 const appendPolicy = { addFallback: 'document-end' };

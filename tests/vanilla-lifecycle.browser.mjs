@@ -587,7 +587,11 @@ async function mountLocaleUi(page, locale, withDialog = false) {
     const mountOptions = {
       ...options,
       locale,
-      ui: { slots, addFallback: 'document-end', icons: { add: '#plus' }, profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }) },
+      ui: {
+        slots, addFallback: 'document-end', icons: { add: '#plus' },
+        ...(withDialog && { placement: { toolbar: 'flow' } }),
+        profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }),
+      },
     };
     const editor = api.mount(mountOptions);
     const ready = await editor.ready;
@@ -710,6 +714,9 @@ test('public vanilla locale refused duplicate does not allocate shared slot UI',
 
 test('public vanilla locale destroy retires native editing before closing the attached host dialog', async ({ page }) => {
   await mountLocaleUi(page, 'en', true);
+  const toolbar = page.getByRole('toolbar');
+  await expect(toolbar).toHaveClass(/\bkw-ui-toolbar-flow\b/);
+  await expect(toolbar).toHaveCSS('position', 'relative');
   const initial = await documentCheckpoint(page);
   expect(initial).toMatchObject({ exported: { status: 'exported', canonicalJson: initialCanonical, revision: '0' }, sameRoot: true });
   const selected = await page.evaluate(async () => {
