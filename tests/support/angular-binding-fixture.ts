@@ -4,7 +4,7 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
-import { KlenwriterEditorDirective } from '@klenwriter/editor-angular';
+import { createKlenwriterEditorOptions, KlenwriterEditorDirective } from '@klenwriter/editor-angular';
 import type { KlenwriterEditorOptions, KlenwriterEditorRevision } from '@klenwriter/editor-angular';
 import type { InteractionMode, MountedEditor, MountedReady } from '@klenwriter/editor-dom';
 import { kwdjCommand } from '@klenwriter/editor-kwdj';
@@ -83,21 +83,27 @@ export async function runAngularBindingProbe(load: LazyWasmLoaderV2 = () => load
   ]);
   const { promise: mountLoader, resolve: releaseMount } = deferred<typeof wasm>();
   const nativeSessions = () => (JSON.parse(wasm.resourceCounts()) as { sessions: number }).sessions;
-  const options: KlenwriterEditorOptions = {
+  const options: KlenwriterEditorOptions = createKlenwriterEditorOptions({
     renderers: kwdjBasicRenderers,
     editor: {
       input: documentBytes('Angular'),
       loader: () => mountLoader,
       options: {
-        abi: 'editor-sdk/2', build_id: sdkBuildId, profile: {
-          ...kwdjBasicRenderers.definition.binding.profile,
-          extensions: [...kwdjBasicRenderers.definition.binding.profile.extensions],
-        },
+        abi: 'editor-sdk/2', build_id: sdkBuildId,
+        profile: kwdjBasicRenderers.definition.binding.profile,
         registry_json: registryJson, admission: 'validate', access: 'editable',
         profile_options_json: '{"identities":{"media":[],"references":[]},"limits":null}',
       },
     },
-  };
+  });
+  const original = kwdjBasicRenderers.definition.binding.profile;
+  const adapted = options.editor.options.profile;
+  check(adapted !== original && adapted.extensions !== original.extensions
+    && adapted.extensions[0] !== original.extensions[0], 'Shared mutable profile data with the renderer');
+  const version = adapted.extensions[0].version;
+  adapted.extensions[0].version = 'test';
+  check(original.extensions[0].version === version, 'The original renderer changed');
+  adapted.extensions[0].version = version;
 
   TestBed.initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
   try {

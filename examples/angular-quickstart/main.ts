@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { KlenwriterEditorDirective } from '@klenwriter/editor-angular';
+import { createKlenwriterEditorOptions, KlenwriterEditorDirective } from '@klenwriter/editor-angular';
 import type { KlenwriterEditorOptions, KlenwriterEditorRevision, KlenwriterEditorUiContext } from '@klenwriter/editor-angular';
 import type { MountedEditor, MountedSubmission } from '@klenwriter/editor-dom';
 import { createKwdjUiProfile } from '@klenwriter/editor-kwdj';
@@ -63,7 +63,7 @@ class QuickstartApp {
   protected readonly revision = signal<string | null>(null);
   protected readonly canonical = signal('');
   protected readonly busy = signal(false);
-  protected readonly options: KlenwriterEditorOptions = {
+  protected readonly options: KlenwriterEditorOptions = createKlenwriterEditorOptions({
     renderers: kwdjBasicRenderers,
     editor: {
       input: encoder.encode(JSON.stringify({
@@ -73,15 +73,12 @@ class QuickstartApp {
       loader: () => loadSdkV2(),
       options: {
         abi: sdkAbiV2, build_id: sdkBuildId,
-        profile: {
-          ...kwdjBasicRenderers.definition.binding.profile,
-          extensions: [...kwdjBasicRenderers.definition.binding.profile.extensions],
-        },
+        profile: kwdjBasicRenderers.definition.binding.profile,
         registry_json: JSON.stringify(registry), admission: 'validate', access: 'editable',
         profile_options_json: '{"identities":{"media":[],"references":[]},"limits":null}',
       },
     },
-  };
+  });
 
   protected readonly createUi = (context: KlenwriterEditorUiContext) => createEditorUi({
     ...context,

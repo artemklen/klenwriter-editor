@@ -77,6 +77,18 @@ export async function openDocument(element, input) {
 }
 ```
 
+Starting with 1.6.0, TypeScript hosts can pass
+`renderers.definition.binding.profile` directly to `mountEditor`, Vanilla
+`mount` and SDK `createEditor`. For a separate options object, use
+`satisfies CreateEditorInputV2['options']` from `@klenwriter/editor-sdk`.
+Use `MountEditorInput` or `VanillaMountInput` for the corresponding mount
+configuration. Angular has a [configuration helper](quickstart-angular.md#let-the-angular-directive-own-the-toolbar).
+Existing `*Options` types and `Parameters<typeof mountEditor>` keep their
+original mutable profile for hosts that forward it to other APIs.
+The input accepts readonly extensions. The generated `OpenOptionsV2` wire
+type still describes a mutable array. Use a matching registry and profile
+options for the selected extensions.
+
 Call `mounted.destroy()` when closing the editor. For KWDJ 1.0.0, change
 both the renderer option to `profileVersion: '1.0.0'` and the registry import
 to `@klenwriter/editor-kwdj/registry.json`.

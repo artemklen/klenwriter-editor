@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import { mountEditor, refuseInvalidMount } from '@klenwriter/editor-dom';
 import type {
-  DomRefusal, InteractionMode, MountEditorOptions, MountedEditor, MountedMutation, MountedSubmission,
+  DomRefusal, InteractionMode, MountEditorInput, MountEditorOptions, MountedEditor, MountedMutation, MountedSubmission,
 } from '@klenwriter/editor-dom';
 import { createEditorUi } from '@klenwriter/editor-ui';
 import type { EditorUi, UiFailure, UiLocale } from '@klenwriter/editor-ui';
@@ -13,10 +13,12 @@ export interface VanillaInteractionOptions {
   readonly disabled?: boolean | undefined;
 }
 export type VanillaUiOptions = Omit<Parameters<typeof createEditorUi>[0], 'editor' | 'editorElement' | 'locale'>;
-export type VanillaMountOptions = MountEditorOptions & VanillaInteractionOptions & {
+type VanillaOptions = VanillaInteractionOptions & {
   readonly locale?: UiLocale | undefined;
   readonly ui?: VanillaUiOptions | undefined;
 };
+export type VanillaMountOptions = MountEditorOptions & VanillaOptions;
+export type VanillaMountInput = MountEditorInput & VanillaOptions;
 export type VanillaEditor = MountedEditor & { readonly uiReady?: EditorUi['ready'] };
 export type VanillaInteractionUpdate =
   (VanillaInteractionOptions & { readonly locale?: never }) &
@@ -142,14 +144,14 @@ function applyMode(
 }
 
 interface PreparedMount {
-  readonly options: MountEditorOptions;
+  readonly options: MountEditorInput;
   readonly flags: InteractionFlags;
   readonly locale: UiLocale;
   readonly ui: unknown;
   readonly allowedNodeTypes: readonly string[];
 }
 
-function prepareMount(options: VanillaMountOptions): PreparedMount {
+function prepareMount(options: VanillaMountInput): PreparedMount {
   const {
     readOnly: readOnlyOption, disabled: disabledOption, locale: localeDescriptor, ui: uiDescriptor, ...descriptors
   } = Object.getOwnPropertyDescriptors(options);
@@ -243,7 +245,10 @@ function attachChrome(editor: MountedEditor, state: InteractionState, prepared: 
   Object.defineProperty(editor, 'uiReady', { value: uiReady });
 }
 
-export function mount(options: VanillaMountOptions): VanillaEditor {
+export function mount(options: VanillaMountInput): VanillaEditor;
+// Keep the mutable options shape for existing Parameters<typeof mount> wrappers.
+export function mount(options: VanillaMountOptions): VanillaEditor;
+export function mount(options: VanillaMountInput): VanillaEditor {
   let prepared: PreparedMount;
   try {
     prepared = prepareMount(options);

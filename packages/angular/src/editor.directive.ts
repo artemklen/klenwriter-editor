@@ -5,10 +5,25 @@ import {
 import type { OnChanges, OutputEmitterRef, SimpleChanges } from '@angular/core';
 import { mountEditor } from '@klenwriter/editor-dom';
 import type {
-  DomRefusal, InteractionMode, MountedEditor, MountedReady, MountEditorOptions, SelectionReadFailure,
+  DomRefusal, InteractionMode, MountedEditor, MountedReady, MountEditorInput, MountEditorOptions, SelectionReadFailure,
 } from '@klenwriter/editor-dom';
 
 export type KlenwriterEditorOptions = Omit<MountEditorOptions, 'element' | 'mode'>;
+export type KlenwriterEditorInput = Omit<MountEditorInput, 'element' | 'mode'>;
+
+/** Adapt a plain configuration once. Keep kwEditor and existing view queries typed as before. */
+export function createKlenwriterEditorOptions(input: KlenwriterEditorInput): KlenwriterEditorOptions {
+  const { editor } = input;
+  const { options } = editor;
+  const { profile } = options;
+  // Existing bindings expose a mutable profile, including each extension descriptor.
+  const extensions = profile.extensions.map(extension => ({ ...extension }));
+  return {
+    ...input,
+    editor: { ...editor, options: { ...options, profile: { ...profile, extensions } } },
+  };
+}
+
 export type KlenwriterEditorRevision = Parameters<Parameters<MountedEditor['subscribe']>[0]>[0];
 
 // Structural subset of editor-ui. A canvas-only Angular app needs no UI package, even for type checking.

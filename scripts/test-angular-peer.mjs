@@ -130,6 +130,27 @@ try {
   for (const name of Object.keys(editorDeps)) {
     assert.equal(json(join(app, 'node_modules', name, 'package.json')).version, identity.versions.packageSemver);
   }
+  // A generic directive can infer a wider configuration from DI and view queries
+  // even if reading an explicitly annotated directive looks compatible.
+  writeFileSync(join(app, 'legacy.ts'), `
+import { inject, viewChild } from '@angular/core';
+import { KlenwriterEditorDirective, type KlenwriterEditorOptions } from '@klenwriter/editor-angular';
+declare function save(binding: KlenwriterEditorDirective): void;
+declare const instance: InstanceType<typeof KlenwriterEditorDirective>;
+const injected = inject(KlenwriterEditorDirective);
+const queried = viewChild.required(KlenwriterEditorDirective)();
+save(injected);
+save(queried);
+save(instance);
+const options: KlenwriterEditorOptions = injected.kwEditor();
+options.editor.options.profile.extensions.push({ id: 'example', version: '1.0.0' });
+`);
+  writeFileSync(join(app, 'tsconfig.legacy.json'), JSON.stringify({
+    extends: './tsconfig.json', compilerOptions: { noEmit: true, exactOptionalPropertyTypes: true }, files: ['legacy.ts'],
+  }));
+  const legacy = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.legacy.json'],
+    { cwd: app, encoding: 'utf8' });
+  assert.equal(legacy.status, 0, legacy.stdout + legacy.stderr);
   const built = npm(app, ['run', 'build', '--', '--aot']);
   assert.equal(built.status, 0, built.stdout + built.stderr);
   await checkApp();
