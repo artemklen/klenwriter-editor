@@ -27,7 +27,7 @@
     "test:deltas": "node scripts/test-deltas.mjs",
     "perf:deltas": "node scripts/benchmark-deltas.mjs",
     "test:workspace:browser": "playwright test --config playwright.workspace.config.js",
-    "check:metadata": "node scripts/check-package-metadata.mjs && node --test tests/release-license.node.mjs",
+    "check:metadata": "node scripts/check-package-metadata.mjs && node --test tests/release-license.node.mjs tests/release-readme.node.mjs",
     "sync:provenance": "node scripts/sync-package-provenance.mjs",
     "test:canonical": "node --test tests/canonical.node.mjs",
     "test:codec": "node --test tests/codec.node.mjs",

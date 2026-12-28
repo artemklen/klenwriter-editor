@@ -12,6 +12,28 @@ pins the editor crates to `1.5.0`.
 cargo +1.97.1 run --manifest-path examples/native-quickstart/Cargo.toml --example quickstart
 ```
 
+### Run with just the example files
+
+With Bash, curl and Rust `1.97.1`, you can run the same published example in
+a fresh directory. Cargo downloads the three pinned editor crates and their
+dependencies, including `klenwriter-editor-registry`, from crates.io.
+
+```bash
+work="$(mktemp -d)" && cd "$work" && mkdir examples || exit 1
+base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/native-quickstart
+for file in Cargo.toml examples/quickstart.rs; do
+  curl -fsSL "$base/$file" -o "$file" || exit 1
+done
+cargo +1.97.1 run --example quickstart || exit 1
+cargo +1.97.1 run --locked --offline --example quickstart
+```
+
+Both runs print a document containing `Hello!` and then
+`kwdj.unsupported_schema at /schema`. Keep the generated `Cargo.lock` to
+repeat the exact dependency resolution. Check the [Rust package matrix](versioning.md#rust-package-matrix)
+for compiler versions. For the browser, the [npm quickstart](quickstart-vanilla.md#start-with-npm)
+loads the prebuilt WASM and SDK v2 without Cargo.
+
 ## Package and run
 
 To test a local candidate, use the [example](../examples/native-quickstart/Cargo.toml)

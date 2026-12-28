@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { identity } from './package-identity.mjs';
+import { checkCrateReadme } from './release/crate-readme.mjs';
 import { checkCrateLicense, npmLicense, projectLicenseRef } from './release/licenses.mjs';
 
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -55,6 +56,7 @@ for (const [kind, entries] of Object.entries({ rust: identity.rust, web: identit
       assert.equal(pkg.version, identity.versions.packageSemver);
       assert(pkg.description?.trim(), `Cargo package description missing: ${entry.name}`);
       checkCrateLicense(pkg);
+      checkCrateReadme(pkg, entry.path);
       assert.equal(pkg.repository, identity.repository);
       assert.deepEqual(pkg.publish, [], 'Registry publication needs OSR-71');
       const policy = pkg.metadata['klenwriter-editor'];
@@ -66,7 +68,7 @@ for (const [kind, entries] of Object.entries({ rust: identity.rust, web: identit
       const listing = spawnSync('cargo', ['package', '--list', '--allow-dirty', '--offline', '--locked', '-p', entry.name], { encoding: 'utf8' });
       assert.equal(listing.status, 0, listing.stderr);
       const files = listing.stdout.trim().split('\n');
-      for (const file of ['LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json']) {
+      for (const file of ['LICENSE', 'NOTICE', 'SOURCE-PROVENANCE.json', 'README.md']) {
         assert(files.includes(file), `${entry.name}: missing source-package ${file}`);
       }
       assert(!files.includes('LICENSE-MIT') && !files.includes('LICENSE-APACHE'), entry.name);

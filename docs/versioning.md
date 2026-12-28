@@ -41,6 +41,28 @@ the default for existing session and renderer integrations. Both profiles use
 codec wire revision 1 and document schema 1. The optional typing extension
 retains version `1.0.0`.
 
+## Rust package matrix
+
+The supported Rust API of all eleven crates is stable under the SemVer policy
+above. Keep all `klenwriter-editor-*` dependencies at the same release.
+Each row gives the minimum Rust version for that group. A project that combines
+groups needs the higher version. The toolchain for building the complete
+distribution is Rust `1.97.1`.
+
+| Crate suffix | Rust | Start here |
+| --- | --- | --- |
+| `core`, `kwdj` | 1.89.0 | Document types and the KWDJ v1 codec |
+| `engine` | 1.97.1 | [Open, edit and export a native document](quickstart-rust.md#run-with-cratesio) with `core` and `kwdj` |
+| `registry`, `extensions`, `notes` | 1.89.0 | [Frozen schemas and recipes](extensions.md#exact-registration-and-finite-recipes) and the independent Notes profile |
+| `protocol` | 1.89.0 | Shared SDK data types for `editor-sdk/1` and `editor-sdk/2` |
+| `bridge`, `kwdj-sdk`, `notes-sdk` | 1.97.1 | [Compile an SDK distribution](extensions.md#a-compiled-rust-module) with selected profile factories |
+| `wasm` | 1.97.1 | Build a custom WebAssembly module. For the [prebuilt module on npm](quickstart-vanilla.md#start-with-npm), no Rust toolchain is needed. |
+
+For an existing integration, use the release manifest matching the installed
+packages. The [compatibility matrix](support.md) lists maintained releases and
+desktop environments. The low-level [`kwdj-codec/1` transport](codec-v1.md)
+is experimental. Use the public session SDK for application code.
+
 ## Coordinate a release
 
 1. Classify API changes in Rust, TypeScript and WASM using

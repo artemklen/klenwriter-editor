@@ -27,6 +27,13 @@ compilation. Package manifests are staged in scratch space for archive creation.
 Rust archive staging also copies referenced public test fixtures and adjusts
 their paths so the packaged tests and examples can run outside the checkout.
 
+Run `npm run check:metadata` for a quick check of the Cargo package lists
+and crate guides. The candidate builder also opens each `.crate`, checks
+that Cargo selects the packaged `README.md` and compares its bytes with the
+source. Each guide links to the [Rust package matrix](versioning.md#rust-package-matrix)
+and both quickstarts. Use inline Markdown links with full HTTPS URLs so
+readers can follow them from crates.io. The checks run without publication.
+
 For reproducibility, run the same commands from two independent clean checkouts
 of the exact revision on the same build platform. Verify both output directories
 together.
