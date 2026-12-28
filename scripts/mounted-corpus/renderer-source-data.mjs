@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import {createHash} from 'node:crypto';
 export const descriptorPath = 'contracts/mounted-e2e/v1.6/renderer-source.json';
-export const descriptorPin = Object.freeze({path:descriptorPath,bytes:514637,sha256:'8735c7b98abb4633900f4bd8fdde8d0e46bc6436ba342873e284adbbfc585cbf'});
+export const descriptorPin = Object.freeze({path:descriptorPath,bytes:514637,sha256:'d8f2869d551068170ad212c94b88cba6c69f906050ec20e8de827b122e275322'});
 export const selfPath = 'scripts/mounted-corpus/renderer-source-data.mjs';
 export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export function requireSource(ok, message) {

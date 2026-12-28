@@ -2,19 +2,20 @@
 
 Build a plain JavaScript editor for a site served at `/` or a path such as
 `/cms/`. This example uses Node.js 24.22.0, npm 11.14.0, Vite `8.3.8` and
-the prebuilt editor packages from npm. All six editor dependencies in the
-[example manifest](package.json) are pinned to `1.5.0`.
+the prebuilt editor packages. All six editor dependencies in the
+[local manifest](package.json) are pinned to the `1.6.0` candidate.
 
-To test a [local candidate](../../docs/release-candidate.md) instead, run
+To test a [local candidate](../../docs/release-candidate.md), run
 `node scripts/test-vite.mjs --candidate /absolute/path/to/candidate` from
 the repository root.
 
 ## Run the example
 
-Copy [package.json](package.json), [index.html](index.html),
-[app.mjs](app.mjs) and [vite.config.mjs](vite.config.mjs) into an empty
-directory outside any workspace. Install the pinned dependencies from npm
-and start Vite.
+For the published `1.5.0` packages, copy `package.json`, `index.html`,
+`app.mjs` and `vite.config.mjs` from the
+[1.5.0 example directory](https://github.com/artemklen/klenwriter-editor/tree/v1.5.0/examples/vite-quickstart)
+into an empty directory outside any workspace. Install the pinned
+dependencies from npm and start Vite.
 
 ```sh
 npm install --ignore-scripts || exit 1

@@ -1180,8 +1180,8 @@
     },
     {
       "path": "packages/kwdj/src/commands.ts",
-      "bytes": 8279,
-      "sha256": "297509d1f77bf352d394b4876b25b235fd213db2d6ec93dac249f1976bf2ceda"
+      "bytes": 8307,
+      "sha256": "58a2b6d02fab1fbb3cd3514d65f04034c7c7b9c7c30ce5894b45d2de433561e1"
     },
     {
       "path": "packages/kwdj/src/ui-profile.ts",

@@ -35,7 +35,7 @@ the peer, compiler pins, example or release checks.
 
 ## Test a local build
 
-To test a local build, follow the
+To test the local `1.6.0` build, follow the
 [candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
 with the example from the same checkout. The instructions below use the
 published release and its matching example files.

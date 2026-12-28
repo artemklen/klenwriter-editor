@@ -1,5 +1,13 @@
 # Roadmap
 
+## 1.6.0 candidate
+
+The [candidate](release-candidate.md) adds [manual references](command-parity.md#manual-references)
+and [paragraph layout](command-parity.md#paragraph-layout). It also improves
+[search in long chapters](find.en.md), [copy and paste](clipboard.md)
+and [reopening mixed chapters in Vanilla](quickstart-vanilla.md#test-a-local-build).
+See the [upgrade notes](versioning.md#testing-160) before testing a host.
+
 ## Released
 
 The editor ships as a coordinated set of Rust crates, npm packages and

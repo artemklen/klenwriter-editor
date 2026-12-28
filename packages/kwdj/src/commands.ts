@@ -14,7 +14,8 @@ type KwdjWireIntent = KwdjIntentDto | KwdjLiteraryIntentV2 | KwdjWarningIntentV2
 // between the legacy and SDK2 forms of each of these two commands.
 type InsertionIntent<K extends 'insert_block' | 'accept_slash'> = Omit<Extract<KwdjWireIntent, {kind: K}>, 'target'>
   & { target: Extract<KwdjWireIntent, {kind: K}>['target'] };
-type KwdjCommandIntent = Exclude<KwdjWireIntent, {kind:'insert_block' | 'accept_slash'}>
+// Keep the individual wire variants for hosts that extract one target type.
+type KwdjCommandIntent = KwdjWireIntent
   | InsertionIntent<'insert_block'> | InsertionIntent<'accept_slash'>;
 const commandNames: Record<KwdjCommandIntent['kind'], string> = {
   enter: 'enter', shift_enter: 'shift-enter', toggle_mark: 'toggle-mark',

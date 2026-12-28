@@ -104,7 +104,7 @@ to `@klenwriter/editor-kwdj/registry.json`.
 
 <!-- npm-map:start -->
 
-All `@klenwriter/` packages and their internal dependencies in this checkout use `1.5.0`.
+All `@klenwriter/` packages and their internal dependencies in this checkout use `1.6.0`.
 
 | Package | Direct runtime dependencies | Peer |
 | --- | --- | --- |

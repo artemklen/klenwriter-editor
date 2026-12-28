@@ -15,6 +15,33 @@ final version numbers in its [package map](../package-map.json) becomes a
 published release only after authorized publication and registry readback. Existing
 local bootstrap and alpha artifacts keep their own versions and hashes.
 
+## Testing 1.6.0
+
+The [local package map](../package-map.json) pins the `1.6.0` candidate.
+Upgrade the Rust crates, web packages and prebuilt WASM together. Refresh
+the [application lockfile](workspace.md#check-the-clipboard-parser-after-an-upgrade).
+The SDK ABI offers, KWDJ profiles, document schema, codec and corpus retain
+their versions. Existing documents need no migration.
+
+- For mixed chapters in Vanilla, choose [`mountKwdj`](quickstart-vanilla.md#test-a-local-build).
+  The original `mount` still accepts its smaller set of nodes. A table caption
+  requires the [1.1.0 renderer and registry](workspace.md#open-a-table-with-a-caption).
+- When enabling [Angular UI](quickstart-angular.md), give one owner responsibility
+  for creating and destroying the controls. Remove a separate host call to
+  `createEditorUi` if the directive builds those same controls.
+- If a host passes functions directly to `map` or `then`, use the wrappers
+  below when upgrading from 1.5.0. The codec now accepts optional copy
+  settings and `status` can check a specific captured request. Passing the
+  array index or readiness result into those slots fails validation.
+
+```ts
+const codecs = policies.map(policy => kwdjClipboardCodec(policy));
+const availability = editor.ready.then(() => editor.hostRequests.status());
+```
+
+See the [changelog](../CHANGELOG.md#160) for changes to insertion, search
+and clipboard behavior.
+
 ## Five versioned surfaces
 
 | Surface | Version and identity | When to advance it |
