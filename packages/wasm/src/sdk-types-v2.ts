@@ -65,6 +65,10 @@ export type KwdjTableInsertIntentV2 = { "kind": "insert_block", target: TableBlo
 
 export type KwdjReferenceLinkIntentV2 = { "kind": "set_reference_link", reference_entity_id: string, };
 
+export type ParagraphAlignV2 = "left" | "center" | "right" | "justify";
+
+export type KwdjParagraphLayoutIntentV2 = { "kind": "set_paragraph_align", align: ParagraphAlignV2 | null, } | { "kind": "set_first_line_indent", enabled: boolean, } | { "kind": "toggle_first_line_indent", };
+
 export type KwdjTableCaptionIntentV2 = { "kind": "set_table_caption", node: string, caption: string | null, };
 
 export type KwdjTableCellAlignIntentV2 = { "kind": "set_table_cell_align", align: TableCellAlignV2, };

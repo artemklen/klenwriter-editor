@@ -2373,6 +2373,84 @@ pub(super) fn insert_labeled_container<V: CandidateRead>(
     insert_block_node(view, state, container, None, plan)
 }
 
+fn layout_blocks<V: CandidateRead>(
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    plan: &mut PlanBuilder<'_, V::Id>,
+) -> Result<Vec<V::Id>, KwdjError> {
+    let selected = selection(state)?;
+    if selected.anchor == selected.focus {
+        // Avoid scanning the entire document for the common caret case.
+        let block = inline::text_point(view, selected.focus, plan.work())?.block;
+        bytes(plan, size_of::<V::Id>())?;
+        Ok(vec![block])
+    } else {
+        selected_blocks(view, state, plan)
+    }
+}
+
+pub(super) fn paragraph_layout<V: CandidateRead>(
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    change: super::ParagraphLayout,
+    plan: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    use super::ParagraphLayout;
+    use crate::model::Align;
+
+    let blocks = layout_blocks(view, state, plan)?;
+    let (name, mut target) = match change {
+        ParagraphLayout::Align(align) => {
+            let value = align.map(|a| match a {
+                Align::Left => "left",
+                Align::Center => "center",
+                Align::Right => "right",
+                Align::Justify => "justify",
+            });
+            (
+                "align",
+                value
+                    .map(|s| key(s, plan).map(Attribute::String))
+                    .transpose()?,
+            )
+        }
+        ParagraphLayout::FirstLineIndent(false) => ("first_line_indent", None),
+        ParagraphLayout::FirstLineIndent(true) | ParagraphLayout::ToggleFirstLineIndent => {
+            ("first_line_indent", Some(Attribute::Boolean(true)))
+        }
+    };
+    // Check the whole range before choosing the direction of a mixed toggle.
+    let mut matching = 0;
+    for &id in &blocks {
+        let node = get(view, id, plan)?;
+        if !matches!(kind(node.type_id), "paragraph" | "heading") {
+            return Err(unsupported());
+        }
+        matching += usize::from(node.attributes.get(name) == target.as_ref());
+    }
+    let active = inline::active(blocks.len(), matching);
+    if change == ParagraphLayout::ToggleFirstLineIndent && active == ActiveState::On {
+        target = None;
+    }
+    for (index, &id) in blocks.iter().enumerate() {
+        let node = get(view, id, plan)?;
+        // Only changed blocks consume operation slots. A single equal op on
+        // a no-op still enforces write access without creating history.
+        if node.attributes.get(name) != target.as_ref()
+            || (plan.is_empty() && index + 1 == blocks.len())
+        {
+            let value = match &target {
+                Some(Attribute::String(s)) => Some(Attribute::String(key(s, plan)?)),
+                other => other.clone(),
+            };
+            attr(plan, id.into(), name, value)?;
+        }
+    }
+    Ok(CommandPresentation {
+        active: Some(active),
+    })
+}
+
 pub(super) fn shift_verse_indent<V: CandidateRead>(
     view: &V,
     state: CommandState<'_, V::Id>,
@@ -2382,15 +2460,7 @@ pub(super) fn shift_verse_indent<V: CandidateRead>(
     use super::VerseIndent;
     use crate::model::MAX_VERSE_LINE_INDENT;
 
-    let selected = selection(state)?;
-    let lines = if selected.anchor == selected.focus {
-        // Avoid scanning the entire document for the common caret case.
-        let line = inline::text_point(view, selected.focus, plan.work())?.block;
-        bytes(plan, size_of::<V::Id>())?;
-        vec![line]
-    } else {
-        selected_blocks(view, state, plan)?
-    };
+    let lines = layout_blocks(view, state, plan)?;
     for (index, &id) in lines.iter().enumerate() {
         let node = get(view, id, plan)?;
         if kind(node.type_id) != "verse_line" {

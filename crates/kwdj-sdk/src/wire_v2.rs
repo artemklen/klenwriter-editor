@@ -607,6 +607,36 @@ pub enum TableCellAlignV2 {
     all(feature = "sdk-types", not(target_arch = "wasm32")),
     derive(ts_rs::TS)
 )]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ParagraphAlignV2 {
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjParagraphLayoutIntentV2 {
+    SetParagraphAlign {
+        #[serde(deserialize_with = "Option::deserialize")]
+        align: Option<ParagraphAlignV2>,
+    },
+    SetFirstLineIndent {
+        enabled: bool,
+    },
+    ToggleFirstLineIndent {},
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TableBlockTargetV2 {

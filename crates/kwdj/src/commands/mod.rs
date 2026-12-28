@@ -9,7 +9,7 @@ mod selection;
 pub mod typing;
 pub use selection::{SelectionText, SelectionTextError, selected_text};
 
-use binding::{Binding, Parts, VerseIndent};
+use binding::{Binding, ParagraphLayout, Parts, VerseIndent};
 use editor_core::candidate::CandidateRead;
 use editor_core::commands::{
     CommandDescriptor, CommandPresentation, CommandProvider, CommandState, PlanBuilder,
@@ -401,7 +401,15 @@ mod binding {
         Decrease,
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ParagraphLayout {
+        Align(Option<crate::model::Align>),
+        FirstLineIndent(bool),
+        ToggleFirstLineIndent,
+    }
+
     pub enum Parts<'a, I> {
+        ParagraphLayout(ParagraphLayout),
         SetReferenceLink(&'a str),
         InsertBlock(SdkSlashTarget, Option<(&'a super::Selection<I>, &'a str)>),
         VerseIndent(VerseIndent),
@@ -431,6 +439,7 @@ mod binding {
         type Request<I> = SdkIntent<I>;
         fn parts<I>(request: &SdkIntent<I>) -> Parts<'_, I> {
             match &request.command {
+                SdkCommand::ParagraphLayout(change) => Parts::ParagraphLayout(*change),
                 SdkCommand::SetReferenceLink(id) => Parts::SetReferenceLink(id),
                 SdkCommand::InsertVerse => Parts::InsertBlock(SdkSlashTarget::Verse, None),
                 SdkCommand::AcceptSlash {
@@ -474,6 +483,7 @@ where
     fn command_id<I: Copy + Eq + Ord>(intent: &Self::Intent<I>) -> &'static str {
         let intent = match Self::parts(intent) {
             Parts::Native(intent, _) => intent,
+            Parts::ParagraphLayout(_) => return KWDJ_COMMANDS[6].id,
             Parts::SetReferenceLink(_) => return KWDJ_COMMANDS[3].id,
             Parts::VerseIndent(VerseIndent::Increase) => return INCREASE_VERSE_INDENT_COMMAND_ID,
             Parts::VerseIndent(VerseIndent::Decrease) => return DECREASE_VERSE_INDENT_COMMAND_ID,
@@ -547,6 +557,13 @@ where
     ) -> Result<CommandPresentation, Self::Error> {
         let (intent, captions) = match Self::parts(intent) {
             Parts::Native(intent, captions) => (intent, captions),
+            Parts::ParagraphLayout(change) => {
+                if !self.clipboard_v2() || table_selection(view, state.selection.copied()).is_some()
+                {
+                    return Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into());
+                }
+                return block::paragraph_layout(view, state, change, plan).map_err(Into::into);
+            }
             Parts::SetReferenceLink(id) => {
                 if !self.clipboard_v2() || table_selection(view, state.selection.copied()).is_some()
                 {

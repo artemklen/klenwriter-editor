@@ -56,11 +56,14 @@ function start(value: unknown): value is string {
   // HTML's signed long presentation cannot faithfully represent every native u64.
   return typeof value === 'string' && /^(0|[1-9][0-9]{0,9})$/.test(value) && BigInt(value) <= 2147483647n;
 }
+function paragraphAlign(value: unknown): boolean {
+  return value === 'left' || value === 'center' || value === 'right' || value === 'justify';
+}
 function textBlock(node: DeepReadonly<NodeViewDto>, tag: DomPresentation['tag']): DomPresentation | DomRefusal {
   const classes: string[] = [];
   if (Object.hasOwn(node.attributes, 'align')) {
     const align = attrString(node.attributes.align);
-    if (align === undefined || !['left', 'center', 'right', 'justify'].includes(align)) return refused(node.type_id, node);
+    if (!paragraphAlign(align)) return refused(node.type_id, node);
     classes.push(`editor-align-${align}`);
   }
   if (Object.hasOwn(node.attributes, 'first_line_indent')) {
@@ -326,6 +329,16 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
   if (name === 'media') return coveredMedia(payload);
   if (name === 'set-link' && payload.kind === 'set_reference_link') {
     return closed(payload, ['kind', 'reference_entity_id']) && isReferenceId(payload.reference_entity_id);
+  }
+  if (name === 'transform-block') {
+    switch (payload.kind) {
+      case 'set_paragraph_align':
+        return closed(payload, ['kind', 'align']) && (payload.align === null || paragraphAlign(payload.align));
+      case 'set_first_line_indent':
+        return closed(payload, ['kind', 'enabled']) && typeof payload.enabled === 'boolean';
+      case 'toggle_first_line_indent':
+        return closed(payload, ['kind']);
+    }
   }
   if (payload.kind !== name.replaceAll('-', '_')) return false;
   switch (name) {

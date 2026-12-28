@@ -460,7 +460,7 @@ fn scan_metadata(
     work.charge_bytes(usage.payload_bytes.saturating_mul(2))
         .map_err(KwdjError::operational)
 }
-fn active(total: usize, matching: usize) -> ActiveState {
+pub(super) fn active(total: usize, matching: usize) -> ActiveState {
     if matching == 0 {
         ActiveState::Off
     } else if matching == total {

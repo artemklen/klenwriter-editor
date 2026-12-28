@@ -36,6 +36,34 @@ test('OSR-393 snapshot only bounded local fragments and same-origin sprite data'
   assert.equal(actionIcons(new Proxy({}, { ownKeys() { throw Error('refused'); } }), doc).size, 0);
 });
 
+test('OSR-362 paragraph layout is explicit and keeps the default toolbar within its bound',()=>{
+  const ids=['align-default','align-left','align-center','align-right','align-justify','first-line-indent'];
+  const stamp={session:'s',generation:'1',revision:'0',selection_epoch:'1',history_epoch:'0'};
+  const editor={selection:{tableCell:()=>({table:'t',row:'r',column:0,stamp})}};
+  const tableIds=['insert-row-above','insert-row-below','delete-row','insert-column-left','insert-column-right','delete-column','set-table-cell-align'];
+  const context={state:{stamp},catalog:tableIds.map(name=>'org.klenwriter.kwdj/command/'+name)};
+  const profile=createKwdjUiProfile(editor);
+  const standard=profile.toolbar;
+  assert.equal(standard.length,24);
+  assert(!standard.some(action=>ids.includes(action.id)));
+  const inCell=profile=>[...profile.toolbar,...profile.contextualToolbar(context)].map(row=>row.id);
+  assert.equal(inCell(profile).length,31);
+  const withIndent=createKwdjUiProfile(editor,{toolbar:[...inCell(profile),'first-line-indent']});
+  assert.equal(new Set(inCell(withIndent)).size,32);
+  assert.deepEqual(inCell(withIndent).slice(-7),tableIds);
+  const optIn=createKwdjUiProfile({},{toolbar:[...ids].reverse()}).toolbar;
+  assert.deepEqual(optIn.map(row=>row.id),ids);
+  const id='org.klenwriter.kwdj/command/transform-block';
+  for (const row of optIn) {
+    assert.equal(row.kind,'toggle');
+    assert.equal(row.command({catalog:[]}).status,'unavailable');
+    const command=row.command({catalog:[id]});
+    assert.equal(command.id,id);
+    assert.deepEqual(JSON.parse(command.payload_json),row.id==='first-line-indent'
+      ? {kind:'toggle_first_line_indent'} : {kind:'set_paragraph_align',align:row.id==='align-default'?null:row.id.slice(6)});
+  }
+});
+
 test('OSR-357 paired Add and slash metadata, current ranges and explicit opt-outs',()=>{
   const profile=createKwdjUiProfile({});
   const context={catalog:['insert-block','accept-slash'].map(name=>'org.klenwriter.kwdj/command/'+name)};
@@ -186,6 +214,7 @@ type Geometry = Assert<Compatible<ActualDom.MountedGeometry,ExpectedDom.MountedG
 declare const ui:ActualUi.EditorUi;
 declare const editor:ActualDom.MountedEditor;
 const full:ActualUi.UiProfile = createKwdjUiProfile(editor);
+const layoutProfile:ActualUi.UiProfile = createKwdjUiProfile(editor,{toolbar:['align-default','align-left','align-center','align-right','align-justify','first-line-indent']});
 const compact:KwdjUiProfileOptions = {
   toolbar:['strong','heading6','insert-row-above'], insertions:['paragraph'], moves:['nest','unnest'], drag:true,
 };

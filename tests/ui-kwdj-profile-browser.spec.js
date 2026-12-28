@@ -195,6 +195,24 @@ async function mount(
         controls,
         editor,
         element,
+        async selectBlocks(anchor, focus) {
+          const ids = node(state().root).children;
+          const point = (index, end) => {
+            const leaf = node(node(ids[index]).children[0]);
+            return { kind: 'text', node: leaf.id, offset: end ? leaf.text.length : 0, affinity: 'after' };
+          };
+          await submit({
+            kind: 'set_selection', stamp: editor.capture(),
+            selection: { anchor: point(anchor, anchor > focus), focus: point(focus, anchor < focus) },
+          });
+          controls.refresh();
+          await this.focus();
+        },
+        async canonical() {
+          const value = await submit({ kind: 'snapshot', stamp: editor.capture(), max_bytes: 2097152 });
+          await submit({ kind: 'release_snapshot', handle: value.handle });
+          return value.canonical_json;
+        },
         async replace(content) {
           const next = new TextEncoder().encode(JSON.stringify({ ...source, content }));
           const replaced = await editor.replace(next);
@@ -218,10 +236,8 @@ async function mount(
         },
         async snapshot() {
           const s = state();
-          const result = await submit({ kind: 'snapshot', stamp: s.stamp, max_bytes: 2097152 });
-          await submit({ kind: 'release_snapshot', handle: result.handle });
           return {
-            content: JSON.parse(result.canonical_json).content,
+            content: JSON.parse(await this.canonical()).content,
             selection: s.selection,
             history: s.history,
             revision: s.stamp.revision,
@@ -407,6 +423,96 @@ test('OSR-357 locale updates a native toolbar refusal in the live region', async
   const code = (await status.textContent()).match(/\(kwdj\.[^)]+\)/)[0];
   await page.evaluate(() => window.host.controls.setLocale('ru'));
   await expect(status).toHaveText('Недоступно в этом документе. ' + code);
+});
+
+const paragraphButtons = ['align-default', 'align-left', 'align-center', 'align-right', 'align-justify', 'first-line-indent'];
+
+for (const reversed of [false, true]) test('OSR-362 mixed paragraph layout, keyboard and Undo ' + (reversed ? 'backwards' : 'forwards'), async ({ page }) => {
+  const content = [
+    { ...p('Title', [{ type: 'strong' }]), type: 'heading', attrs: { level: 6, align: 'right', first_line_indent: true } },
+    { type: 'paragraph', content: [] },
+    { ...p('End'), attrs: { align: 'center' } },
+    p('Next'),
+  ];
+  await mount(page, content, [0, 0], { toolbar: paragraphButtons }, false, { modern: reversed });
+  await page.evaluate(reversed => reversed ? window.host.selectBlocks(2, 0) : window.host.selectBlocks(0, 2), reversed);
+  const before = await snapshot(page);
+  const align = action(page, 'align-center'), indent = action(page, 'first-line-indent');
+  await expect(align).toHaveAttribute('aria-pressed', 'mixed');
+  await expect(indent).toHaveAttribute('aria-pressed', 'mixed');
+  await expect(indent).toHaveAccessibleName('First-line indent');
+  await align.click();
+  await expect(align).toHaveAttribute('aria-pressed', 'true');
+  const centered = structuredClone(content);
+  for (const block of centered.slice(0, 3)) block.attrs = { ...block.attrs, align: 'center' };
+  expect((await snapshot(page)).content).toEqual(centered);
+  await indent.focus();
+  await page.keyboard.press('Space');
+  await expect(indent).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.ui-fixture-editor')).toBeFocused();
+  const after = await snapshot(page);
+  const expected = structuredClone(centered);
+  for (const block of expected.slice(0, 3)) block.attrs.first_line_indent = true;
+  expect(after.content).toEqual(expected);
+  expect(after.selection).toEqual(before.selection);
+  expect(after.history.undo_entries).toBe('2');
+  await expect(page.locator('.ui-fixture-editor .editor-first-line-indent.editor-align-center')).toHaveCount(3);
+  const rendered = await page.locator('.ui-fixture-editor p').nth(1).evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.textAlign, parseFloat(css.textIndent) / parseFloat(css.fontSize)];
+  });
+  expect(rendered).toEqual(['center', 2]);
+  await test.info().attach('paragraph-layout-kwdj', {
+    contentType: 'application/json', body: await page.evaluate(() => window.host.canonical()),
+  });
+  await history(page, 'undo');
+  expect((await snapshot(page)).content).toEqual(centered);
+  await history(page, 'undo');
+  expect((await snapshot(page)).content).toEqual(content);
+  await history(page, 'redo');
+  await history(page, 'redo');
+  expect((await snapshot(page)).content).toEqual(expected);
+  await page.evaluate(() => window.host.controls.setLocale('ru'));
+  await expect(align).toHaveAccessibleName('По центру');
+  await expect(indent).toHaveAccessibleName('Красная строка');
+  await indent.click();
+  await expect(indent).toHaveAttribute('aria-pressed', 'false');
+  await action(page, 'align-default').click();
+  await expect(action(page, 'align-default')).toHaveAttribute('aria-pressed', 'true');
+  expect((await snapshot(page)).content).toEqual([
+    { ...content[0], attrs: { level: 6 } }, content[1], p('End'), content[3],
+  ]);
+});
+
+for (const type of ['code_block', 'verse_line']) test('OSR-362 layout refuses in ' + type, async ({ page }) => {
+  const line = { ...p('Line'), type };
+  const verse = type === 'verse_line';
+  const before = await mount(page, verse ? [{ type: 'verse', content: [line] }] : [line],
+    verse ? [0, 0, 0] : [0, 0], { toolbar: paragraphButtons }, false, { mode: verse ? 'poetry' : 'prose' });
+  for (const id of paragraphButtons) await expect(action(page, id)).toHaveAttribute('aria-disabled', 'true');
+  await action(page, 'first-line-indent').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('kwdj.command_unsupported_context');
+  expect(await snapshot(page)).toEqual(before);
+});
+
+test('OSR-362 paragraph alignment and cell alignment stay independent', async ({ page }) => {
+  const table = { type: 'table', content: [
+    { type: 'table_row', content: [{ type: 'table_header', content: [p('Head')] }] },
+    { type: 'table_row', content: [{ type: 'table_cell', attrs: { align: 'center' }, content: [p('Cell')] }] },
+  ] };
+  await mount(page, [table], [0, 1, 0, 0, 0], { toolbar: [...paragraphButtons, 'set-table-cell-align'] });
+  const expected = structuredClone(table);
+  for (const align of ['left', 'right', 'justify']) {
+    const button = action(page, 'align-' + align);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    expected.content[1].content[0].content[0].attrs = { align };
+    expect((await snapshot(page)).content).toEqual([expected]);
+  }
+  await action(page, 'align-default').click();
+  await expect(action(page, 'align-default')).toHaveAttribute('aria-pressed', 'true');
+  expect((await snapshot(page)).content).toEqual([table]);
 });
 
 test('OSR-357 full KWDJ profile exposes all mark toggles, H1–H6 and wrapping with native undo', async ({ page }) => {
