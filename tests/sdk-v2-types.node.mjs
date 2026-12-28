@@ -12,7 +12,7 @@ for (const [module, moduleResolution] of [['NodeNext', 'NodeNext'], ['ESNext', '
     const directory = mkdtempSync(resolve('node_modules/.renderer-profile-'));
     try {
       writeFileSync(join(directory, 'fixture.mts'), `
-import { mount, type VanillaMountInput, type VanillaMountOptions } from '@klenwriter/editor';
+import { mount, mountKwdj, type VanillaMountInput, type VanillaMountOptions } from '@klenwriter/editor';
 import { mountEditor, type MountEditorInput, type MountEditorOptions } from '@klenwriter/editor-dom';
 import { createKwdjTypingRenderers } from '@klenwriter/editor-kwdj/dom';
 import { createEditor, EditorController, type CreateEditorInputV2, type CreateEditorOptionsV2, type OpenOptionsV2 } from '@klenwriter/editor-sdk';
@@ -24,6 +24,7 @@ const options = {
   registry_json, profile_options_json,
 } satisfies CreateEditorInputV2['options'];
 mount({ element, renderers, editor: { input, options } } satisfies VanillaMountInput);
+mountKwdj({ element, renderers, editor: { input, options } } satisfies VanillaMountInput);
 mountEditor({ element, renderers, editor: { input, options } } satisfies MountEditorInput);
 createEditor({ input, options }).context();
 declare const wire: OpenOptionsV2;
@@ -35,6 +36,8 @@ forward(vanilla.editor);
 declare const oldDom: Parameters<typeof mountEditor>[0], oldVanilla: Parameters<typeof mount>[0];
 forward(oldDom.editor);
 forward(oldVanilla.editor);
+declare const full: Parameters<typeof mountKwdj>[0];
+forward(full.editor);
 declare const sdk: Parameters<typeof createEditor>[0], ctor: ConstructorParameters<typeof EditorController>[0];
 const legacyDto: OpenOptionsV2 | import('@klenwriter/editor-sdk').OpenOptions = sdk.options;
 const legacyConstructor: typeof legacyDto = ctor.options;

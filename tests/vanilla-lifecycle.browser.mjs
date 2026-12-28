@@ -515,9 +515,9 @@ test('public vanilla stylesheet supports a host focus theme without remounting',
   await disposeMode(page);
 });
 
-async function mountLocaleUi(page, locale, withDialog = false) {
+async function mountLocaleUi(page, locale, withDialog = false, entryPoint = 'mount') {
   await page.addStyleTag({ url: '/ui-style.css' });
-  const initial = await page.evaluate(async ({ locale, withDialog }) => {
+  const initial = await page.evaluate(async ({ locale, withDialog, entryPoint }) => {
     const api = await import('@klenwriter/editor');
     const { defineUiHostAction } = await import('@klenwriter/editor-ui');
     const { options, kwdjCommand } = window.vanillaFixture;
@@ -576,7 +576,7 @@ async function mountLocaleUi(page, locale, withDialog = false) {
           return reason => {
             dialogCloses.push({
               reason, lifecycle: editor.lifecycle, capture: editor.capture(),
-              attemptedRevision: request.stamp.revision, result: api.update(editor, request),
+              attemptedRevision: request.stamp.revision, result: reason === 'destroyed' ? api.update(editor, request) : null,
             });
             scope.hidden = true;
           };
@@ -593,7 +593,7 @@ async function mountLocaleUi(page, locale, withDialog = false) {
         profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }),
       },
     };
-    const editor = api.mount(mountOptions);
+    const editor = api[entryPoint](mountOptions);
     const ready = await editor.ready;
     const uiReady = await editor.uiReady;
     const add = slots.entry.querySelector('[data-editor-ui-control="add"]');
@@ -602,7 +602,7 @@ async function mountLocaleUi(page, locale, withDialog = false) {
       listenerAdditions: () => listenerAdditions, dialogCloses,
     };
     return { ready, uiReady, slotListenerCount: slotListeners.length };
-  }, { locale, withDialog });
+  }, { locale, withDialog, entryPoint });
   expect(initial.ready).toMatchObject({ status: 'ready' });
   expect(initial.uiReady).toMatchObject({ status: 'ready' });
   expect(initial.slotListenerCount).toBeGreaterThan(0);
@@ -748,8 +748,8 @@ test('public vanilla locale destroy retires native editing before closing the at
   }]);
 });
 
-const tableFixture = JSON.parse(readFileSync(new URL('../contracts/kwdj/v1/fixtures/positive.json', import.meta.url), 'utf8'))
-  .fixtures.find(fixture => fixture.id === 'DOC-010').cases.find(item => item.name === 'rectangular_table');
+const { fixtures } = JSON.parse(readFileSync(new URL('../contracts/kwdj/v1/fixtures/positive.json', import.meta.url), 'utf8'));
+const tableFixture = fixtures.find(fixture => fixture.id === 'DOC-010').cases.find(item => item.name === 'rectangular_table');
 const tableCanonical = canonicalizeRaw(JSON.stringify(tableFixture.kwdj));
 
 async function observeAlphaInput(page, canonical, duplicateRootChild = false) {
@@ -1100,10 +1100,205 @@ for (const { id, profile, canonical } of alphaDocuments) {
   });
 }
 
+const mixedKwdj = {
+  schema: 'klenwriter.document', schema_version: 1, profile: 'poetry',
+  content: ['DOC-011', 'DOC-019', 'DOC-015', 'DOC-016', 'DOC-017', 'DOC-006', 'DOC-027']
+    .flatMap(id => fixtures.find(fixture => fixture.id === id).cases[0].kwdj.content),
+};
+const mixedCanonical = canonicalizeRaw(JSON.stringify(mixedKwdj));
+
+test('OSR-355 full Vanilla edits a mixed chapter, undoes, replaces and reopens without loss', async ({ page }) => {
+  await page.addStyleTag({ url: '/ui-style.css' });
+  const open = (canonical, access = 'editable') => page.evaluate(async ({ canonical, access }) => {
+    const api = await import('@klenwriter/editor');
+    const { createKwdjUiProfile } = await import('@klenwriter/editor-kwdj');
+    const { options } = window.vanillaFixture;
+    const { element } = options;
+    const slots = Object.fromEntries(['toolbar', 'gutter', 'entry'].map(name => {
+      const slot = document.createElement('div');
+      element.after(slot);
+      return [name, slot];
+    }));
+    const identities = {
+      media: [{ id: '550e8400-e29b-41d4-a716-446655440027', status: 'exists' }],
+      references: [{ id: '550e8400-e29b-41d4-a716-446655440006', status: 'exists' }],
+    };
+    const editor = api.mountKwdj({
+      ...options, disabled: access === 'editable', readOnly: true,
+      editor: {
+        input: new TextEncoder().encode(canonical),
+        options: { ...options.editor.options, access, profile_options_json: JSON.stringify({ identities, limits: null }) },
+      },
+      ui: { slots, addFallback: 'document-end', profile: () => createKwdjUiProfile(editor, { toolbar: ['strong'] }) },
+    });
+    const ready = await editor.ready;
+    const ui = await editor.uiReady;
+    const revisions = [];
+    if (ready.status === 'ready') api.subscribe(editor, event => {
+      if (event.change.kind === 'document') revisions.push(event.after.revision);
+    });
+    window.vanillaMode = { api, editor, element, slots, revisions, root: element.firstElementChild };
+    return { ready, ui };
+  }, { canonical, access });
+  expect(await open(mixedCanonical)).toMatchObject({ ready: { status: 'ready' }, ui: { status: 'ready' } });
+  const surface = page.locator('#editor');
+  await expect(surface).toHaveAttribute('aria-disabled', 'true');
+  const observers = () => page.evaluate(() => window.vanillaMode.editor.resources().inputObservations.subscribers);
+  expect(await observers()).toBe(0);
+  await changeMode(page, { disabled: false }, 'readOnly');
+  await expect(surface).toHaveAttribute('aria-readonly', 'true');
+  expect(await observers()).toBe(0);
+  await changeMode(page, { readOnly: false }, 'editable');
+  await expect.poll(observers).toBe(1);
+  expect(await page.evaluate(() => {
+    const { api, editor } = window.vanillaMode;
+    return api.update(editor, { locale: 'ru' });
+  })).toEqual({ status: 'updated', locale: 'ru' });
+  const add = page.getByRole('button', { name: addLabels.ru, exact: true });
+  await expect(add).toHaveText(addLabels.ru);
+  await add.click();
+  await expect(page.getByRole('option')).toHaveCount(14);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await expect(surface.locator('th[colspan="2"]')).toHaveText('AB');
+  await expect(surface.locator('td[rowspan="2"]')).toHaveText('A');
+  await expect(surface.locator('.editor-stanza-break').first()).toHaveAttribute('data-blank-lines', '2');
+  await expect(surface.locator('section[role="group"][aria-label] p')).toContainText(['Author', 'Общее', 'Тайна', 'Справка']);
+  await expect(surface.locator('.editor-reference-placeholder')).toHaveText('Имя');
+  await expect(surface.locator('.editor-media-placeholder')).toHaveAttribute('aria-label', 'Ночной лес');
+  const snapshot = async () => (await documentCheckpoint(page)).exported.canonicalJson;
+  expect(await snapshot()).toBe(mixedCanonical);
+  const expected = structuredClone(mixedKwdj);
+  for (const [selector, leaf] of [
+    ['th p', expected.content[0].content[0].content[0].content[0].content[0]],
+    ['.editor-verse-line', expected.content[1].content[0].content[0]],
+  ]) {
+    const before = await snapshot();
+    await surface.locator(selector).first().click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('X');
+    leaf.text = 'X' + leaf.text;
+    const edited = canonicalizeRaw(JSON.stringify(expected));
+    expect(await snapshot()).toBe(edited);
+    for (const [direction, target] of [['undo', before], ['redo', edited]]) {
+      expect(await page.evaluate(async direction => {
+        const { api, editor } = window.vanillaMode;
+        const ticket = api.update(editor, { kind: 'history', stamp: editor.capture(), direction });
+        return ticket.status === 'queued' ? ticket.completion : ticket.response;
+      }, direction)).toMatchObject({ status: 'ok', value: { kind: 'mutation' } });
+      expect(await snapshot()).toBe(target);
+    }
+  }
+  expect(await page.evaluate(() => window.vanillaMode.revisions)).toEqual(['1', '2', '3', '4', '5', '6']);
+  const saved = await snapshot();
+  await disposeMode(page);
+  expect(await page.evaluate(() => Object.values(window.vanillaMode.slots).every(slot => !slot.hasChildNodes()))).toBe(true);
+  expect(await open(saved)).toMatchObject({ ready: { status: 'ready' }, ui: { status: 'ready' } });
+  expect(await snapshot()).toBe(saved);
+  await changeMode(page, { disabled: false, readOnly: false }, 'editable');
+  expect(await page.evaluate(async () => {
+    const { editor } = window.vanillaMode;
+    const bad = new Uint8Array([0xc3, 0x28]);
+    const refused = await editor.replace(bad);
+    bad.fill(0);
+    return { refused, original: [...editor.originalInput()] };
+  })).toMatchObject({
+    refused: { status: 'dom_refused', diagnostic: { code: 'dom.invalid_utf8', phase: 'replace', publication: 'none' } },
+    original: [0xc3, 0x28],
+  });
+  expect(await snapshot()).toBe(saved);
+  await expect(surface).toHaveAttribute('contenteditable', 'true');
+  expect(await page.evaluate(input => window.vanillaMode.editor.replace(new TextEncoder().encode(input)), tableCanonical))
+    .toMatchObject({ status: 'completed', response: { status: 'ok', value: { kind: 'mutation' } } });
+  expect(await snapshot()).toBe(tableCanonical);
+  await disposeMode(page);
+
+  expect(await open(saved, 'read_only')).toMatchObject({ ready: { status: 'ready' }, ui: { status: 'ready' } });
+  expect(await observers()).toBe(0);
+  expect(await page.evaluate(() => window.vanillaMode.editor.setInteractionMode('editable')))
+    .toMatchObject({ status: 'dom_refused', diagnostic: { code: 'dom.native_read_only' } });
+  expect(await snapshot()).toBe(saved);
+  await disposeMode(page);
+});
+
+test('OSR-355 attached Vanilla UI retires a host dialog after a failed or successful replacement', async ({ page }) => {
+  await mountLocaleUi(page, 'en', true, 'mountKwdj');
+  const dialog = page.getByRole('dialog', { name: 'Host dialog', includeHidden: true });
+  for (const input of [null, tableCanonical]) {
+    await page.locator('#editor p').first().click();
+    await page.getByRole('button', { name: 'Open dialog', exact: true }).click();
+    await expect(dialog).toBeVisible();
+    const result = await page.evaluate(async input => {
+      const { editor } = window.vanillaMode;
+      // Drain refreshes caused by the selection and focus transfer before replacing.
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      if (!editor.resources().hostRequests.pending) throw Error('Dialog lost its request before replace');
+      return editor.replace(input === null ? Uint8Array.of(255) : new TextEncoder().encode(input));
+    }, input);
+    if (input === null) expect(result).toMatchObject({ status: 'dom_refused', diagnostic: { code: 'dom.invalid_utf8' } });
+    else expect(result).toMatchObject({ status: 'completed', response: { status: 'ok' } });
+    await expect(dialog).toBeHidden();
+    expect((await documentCheckpoint(page)).exported.canonicalJson).toBe(input ?? initialCanonical);
+  }
+  expect(await page.evaluate(() => window.vanillaMode.dialogCloses.map(close => close.reason)))
+    .toEqual(['invalidated', 'invalidated']);
+  await disposeLocaleUi(page, 'vanilla');
+});
+
+test('OSR-355 full Vanilla requires KWDJ options and catalog, binding and identity validation', async ({ page }) => {
+  const registry11 = readFileSync(new URL('../packages/kwdj/dist/registry-1.1.json', import.meta.url), 'utf8');
+  const result = await page.evaluate(async ({ registry11, mixedCanonical }) => {
+    const api = await import('@klenwriter/editor');
+    const { notesD0Renderers } = await import('/notes-dom.mjs');
+    const { createKwdjRenderers } = await import('@klenwriter/editor-kwdj/dom');
+    const { options, wasm, packet } = window.vanillaFixture;
+    const before = options.element.outerHTML;
+    let loads = 0, reads = 0;
+    const loader = async () => { loads++; return wasm; };
+    const editor = { ...options.editor, loader };
+    const config = { ...options, editor };
+    const foreign = { ...editor, options: { ...editor.options, profile: notesD0Renderers.definition.binding.profile,
+      registry_json: packet.registryJson.D0 } };
+    const invalid = [];
+    for (const bad of [
+      { ...config, editor: foreign, renderers: notesD0Renderers },
+      { ...config, editor: foreign }, { ...config, renderers: notesD0Renderers },
+      { ...config, get renderers() { reads++; return options.renderers; } },
+      { ...config, editor: { ...editor, options: { ...editor.options, get profile() { reads++; return editor.options.profile; } } } },
+      { ...config, readOnly: 'false' },
+    ]) {
+      const host = api.mountKwdj(bad);
+      const ready = await host.ready;
+      invalid.push([ready.status, ready.diagnostic?.code, options.element.outerHTML === before, loads, reads]);
+      api.destroy(host);
+    }
+    const profile = createKwdjRenderers({ profileVersion: '1.1.0' }).definition.binding.profile;
+    const failures = [];
+    for (const settings of [
+      { ...editor, options: { ...editor.options, profile, registry_json: registry11 } },
+      { ...editor, input: new TextEncoder().encode(mixedCanonical) },
+    ]) {
+      const host = api.mountKwdj({ ...config, editor: settings });
+      const ready = await host.ready;
+      const original = ready.recovery?.originalInput;
+      failures.push({ status: ready.status, code: ready.diagnostic?.code, cause: ready.response?.diagnostic?.code,
+        preserved: original?.length === settings.input.length && original.every((byte, i) => byte === settings.input[i]) });
+      api.destroy(host);
+    }
+    return { invalid, failures, resources: JSON.parse(wasm.resourceCounts()) };
+  }, { registry11, mixedCanonical });
+  expect(result.invalid).toEqual(Array(6).fill(['dom_refused', 'dom.invalid_options', true, 0, 0]));
+  expect(result.failures).toMatchObject([
+    { status: 'dom_refused', code: 'dom.renderer_binding_mismatch', preserved: true },
+    { status: 'sdk_failure', cause: 'kwdj.identity_resolution_failed', preserved: true },
+  ]);
+  expect(result.resources).toEqual(nativeEmpty);
+});
+
 test('OSR-396 package guide uses the right entry point for each KWDJ document', async ({ page }) => {
   const registry11 = readFileSync(new URL('../packages/kwdj/dist/registry-1.1.json', import.meta.url), 'utf8');
   const results = await page.evaluate(async registry11 => {
-    const { mount } = await import('@klenwriter/editor');
+    const { mount, mountKwdj } = await import('@klenwriter/editor');
     const { mountEditor } = await import('@klenwriter/editor-dom');
     const { createKwdjRenderers } = await import('@klenwriter/editor-kwdj/dom');
     const { options, wasm } = window.vanillaFixture;
@@ -1131,7 +1326,7 @@ test('OSR-396 package guide uses the right entry point for each KWDJ document', 
         registry_json: modern ? registry11 : options.editor.options.registry_json,
       };
       results[name] = [];
-      for (const open of [mount, mountEditor]) {
+      for (const open of [mount, mountEditor, mountKwdj]) {
         const host = open({ element: options.element, renderers, editor: { input, options: settings, loader: () => wasm } });
         try {
           const ready = await host.ready;
@@ -1144,9 +1339,9 @@ test('OSR-396 package guide uses the right entry point for each KWDJ document', 
     return results;
   }, registry11);
   expect(results).toEqual({
-    plain: ['Текст', 'Текст'],
-    verse: ['dom.renderer_missing', 'Текст'],
-    table: ['dom.renderer_missing', 'Текст'],
-    caption: ['dom.renderer_missing', 'ПримерТекст'],
+    plain: ['Текст', 'Текст', 'Текст'],
+    verse: ['dom.renderer_missing', 'Текст', 'Текст'],
+    table: ['dom.renderer_missing', 'Текст', 'Текст'],
+    caption: ['dom.renderer_missing', 'ПримерТекст', 'ПримерТекст'],
   });
 });

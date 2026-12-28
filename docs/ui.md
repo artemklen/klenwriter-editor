@@ -348,6 +348,8 @@ scope можно создать заранее. Копия descriptor не по�
 даже если новые данные отклонены и версия документа осталась прежней.
 После `await editor.replace(bytes)` вызовите `ui.refresh()` в `finally`, чтобы
 закрыть меню с отозванным запросом. В Angular для этого есть `binding.refreshUi()`.
+В Vanilla 1.6.0 оба способа открытия с параметром `ui` обновляют подключённую
+панель автоматически после каждой попытки замены.
 
 `complete(request, command, {focus:'native_result' | 'none'})` — одна terminal
 попытка. Старый bookmark не восстанавливается перед SDK completion. Original

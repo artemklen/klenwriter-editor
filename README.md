@@ -15,11 +15,12 @@ local document handling.
 | If your document contains | Start with |
 | --- | --- |
 | Simple paragraphs | [Vanilla `mount`](docs/quickstart-vanilla.md) or the DOM adapter |
-| Verse or a table without a caption | [DOM `mountEditor` with KWDJ](docs/workspace.md) |
-| A table with a caption | [DOM with the KWDJ 1.1.0 renderer and registry](docs/workspace.md#open-a-table-with-a-caption) |
+| Verse, tables or mixed chapters | [Vanilla `mountKwdj` (1.6.0) or DOM `mountEditor`](docs/workspace.md) |
+| A table with a caption | [Either full entry point with the KWDJ 1.1.0 renderer and registry](docs/workspace.md#open-a-table-with-a-caption) |
 
 In Angular, use the [`kwEditor` directive](docs/quickstart-angular.md) with the
-same DOM profile. Vanilla has a [smaller set of nodes](packages/vanilla/README.md#alpha-node-types).
+same DOM profile. The original Vanilla `mount` keeps its [smaller set of nodes](packages/vanilla/README.md#alpha-node-types).
+On 1.5.0, use the DOM adapter for full KWDJ.
 See the [package guide](docs/workspace.md) for public imports, the optional
 toolbar and the versioned dependency table.
 

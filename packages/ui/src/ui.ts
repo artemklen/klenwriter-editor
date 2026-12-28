@@ -848,7 +848,7 @@ class Ui implements EditorUi {
         },
       }, this.#locale);
       this.#drag.configure(this.#profile!.drag ?? null, this.#locale);
-      if (this.#profile!.slash && !this.#slash) this.#slash = new SlashOwner({
+      if (this.#profile!.slash && !this.#slash && !this.#inputModeBlocked()) this.#slash = new SlashOwner({
         icons: this.#options.icons,
         editor:this.#options.editor,element:this.#options.editorElement,entry:this.#entry,add:this.#add.button,prefix:this.#prefix,
         snapshot:()=>this.#snapshot(true),invoke:callback=>this.#callback(callback),
@@ -1660,6 +1660,13 @@ class Ui implements EditorUi {
   #disposeDrag(): void {
     const owner = this.#drag; this.#drag = null;
     if (owner) this.#track(owner.destroy(), () => {}, () => {});
+  }
+  // A host can attach the UI before enabling editing. Subscribe on the first
+  // editable refresh, keeping the toolbar available in read-only views.
+  #inputModeBlocked(): boolean {
+    const status = this.#options!.editor.hostRequests.status();
+    return status.status === 'dom_refused'
+      && (status.diagnostic.code === 'dom.mode_blocked' || status.diagnostic.code === 'dom.native_read_only');
   }
   #disposeSlash(): void {
     const owner = this.#slash; this.#slash = null;

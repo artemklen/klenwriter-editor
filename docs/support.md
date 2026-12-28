@@ -38,8 +38,10 @@ for the distinction between automated checks and installed applications.
 The [DOM editor](dom.md) uses fixed selectors for the eight indent steps
 and a validated line count for the height of stanza breaks. Both the DOM
 and Vanilla stylesheets work without typed CSS `attr()`. Use the DOM editor
-with KWDJ renderers for verse. The [Vanilla wrapper](../packages/vanilla/README.md#alpha-node-types)
-has a smaller set of admitted nodes.
+with KWDJ renderers for verse. Starting with 1.6.0, Vanilla also accepts verse
+through [`mountKwdj`](../packages/vanilla/README.md#full-kwdj).
+The original [`mount`](../packages/vanilla/README.md#alpha-node-types)
+keeps its smaller set of admitted nodes.
 
 The [verse layout regression](../tests/dom-workspace-browser.spec.js) ran in
 Playwright Chromium 156.0.8078.4, Firefox 157.0 and WebKit 27.2 on Linux.

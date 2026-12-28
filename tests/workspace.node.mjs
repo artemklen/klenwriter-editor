@@ -84,6 +84,9 @@ test('all packed JS boundaries install in an external project with no checkout/t
       assert.equal(wasm.buildInfo().stage, 'workspace-bootstrap');
       assert.match(readFileSync(new URL(import.meta.resolve('@klenwriter/editor-dom/style.css')), 'utf8'), /:focus-visible/);
       assert.match(readFileSync(new URL(import.meta.resolve('@klenwriter/editor-ui/style.css')), 'utf8'), /:focus-visible/);
+      const vanilla = await import('@klenwriter/editor');
+      assert.equal(typeof vanilla.mountKwdj, 'function');
+      assert.equal(typeof vanilla.mount, 'function');
       const ui = await import('@klenwriter/editor-ui');
       assert.equal(typeof ui.createEditorUi, 'function');
       assert.equal(typeof ui.defineUiHostAction, 'function');
