@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { CommandDto } from '@klenwriter/editor-sdk';
-import type { UiActionContext, UiCloseReason, UiHostAction, UiJson, UiText, UiUnavailable } from './types.js';
+import type { UiActionContext, UiCloseReason, UiHostAction, UiHostConnection, UiJson, UiText, UiUnavailable } from './types.js';
 
 export class UiError extends Error {
   constructor(readonly code: 'ui.invalid_options' | 'ui.callback_failed' | 'ui.limit') { super(code); }
@@ -104,14 +104,14 @@ export function json(value: unknown): UiJson {
 
 export interface HostDefinition {
   readonly scope: HTMLElement;
-  readonly open: (connection: { readonly context: UiActionContext; readonly signal: AbortSignal; accept(value: UiJson): void; cancel(): void }) => (reason: UiCloseReason) => void;
+  readonly open: (connection: UiHostConnection<UiJson>) => (reason: UiCloseReason) => void;
   readonly command: (context: UiActionContext, result: UiJson) => CommandDto | UiUnavailable;
 }
 const hosts = new WeakMap<UiHostAction, HostDefinition>();
 export function host(action: UiHostAction): HostDefinition | undefined { return hosts.get(action); }
 export function defineUiHostAction<T extends UiJson>(options: {
   readonly id: string; readonly label: UiText; readonly scope: HTMLElement;
-  readonly open: (connection: { readonly context: UiActionContext; readonly signal: AbortSignal; accept(value: T): void; cancel(): void }) => (reason: UiCloseReason) => void;
+  readonly open: (connection: UiHostConnection<T>) => (reason: UiCloseReason) => void;
   readonly command: (captured: UiActionContext, result: T) => CommandDto | UiUnavailable;
 }): UiHostAction {
   try {

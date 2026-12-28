@@ -256,6 +256,54 @@ fetch/auth и освобождением своих ресурсов. UiJson —
 Предел результата: 64KiB UTF8 JSON, depth32,4096values; labels256/id128 UTF16 units.
 В каждой группе максимум32actions; одновременно один popup/request/RAF/observer.
 
+### Кнопка вызова внешнего меню
+
+С 1.6.0 в `open` доступен необязательный `connection.trigger` для одного
+открытия меню. Содержимое и размещение меню остаются у хоста. Например,
+хост может закрывать меню по Escape и возвращать фокус исходной кнопке.
+
+```ts
+import type { UiHostConnection } from '@klenwriter/editor-ui';
+
+// menu находится внутри заранее подключённого scope хоста.
+function open({ trigger, cancel, signal }: UiHostConnection<'remove'>) {
+  function position() {
+    const box = trigger?.bounds();
+    if (!box) return; // Сохраняем обычное размещение меню в слоте.
+    menu.style.left = box.left + 'px';
+    menu.style.top = box.bottom + 6 + 'px';
+  }
+  menu.hidden = false;
+  position(); // Для position: fixed, в координатах окна.
+  window.addEventListener('resize', () => cancel(), { signal });
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    if (trigger) trigger.cancelAndFocus();
+    else cancel();
+  }, { signal });
+  firstItem.focus({ preventScroll: true });
+  return () => { menu.hidden = true; };
+}
+```
+
+Каждый вызов `bounds()` измеряет кнопку заново и возвращает снимок
+`left, top, right, bottom, width, height` в CSS-пикселях окна. Если кнопка
+скрыта, удалена или запрос утратил силу, результат равен `null`. При прокрутке,
+изменении размеров или локали хост сам выбирает, обновлять позицию или закрыть
+меню. В примере изменение размеров закрывает меню. Если хотите оставить его
+открытым, измеряйте кнопку после обновления панелей в кадре отрисовки.
+Не полагайтесь на CSS-классы, текст, значок или внутренние узлы UI.
+
+Вызывайте `cancelAndFocus()` до скрытия немодального меню. Фокус вернётся
+к кнопке без прокрутки, только пока фокус находится в `scope`, исходный
+запрос действителен и восстановление позиции прошло синхронно. Возврат
+происходит до уведомления хоста и очистки меню. Повторных попыток нет.
+После закрытия, замены документа или уничтожения UI старый вызов не сможет
+перевести фокус. Прежний `cancel()` сохраняет правила возврата в текст.
+
+### Запросы и восстановление позиции
+
 Mounted `hostRequests.capture({focusScope})` захватывает genuine SDK request,
 exact bookmark, полный stamp/context и intent до ухода focus. Scope — connected
 HTMLElement того же документа, вне editing root и не содержащий его. Hidden

@@ -14,14 +14,14 @@ async function mount(
   path,
   options,
   select = false,
-  { mode = 'prose', hostPolicy = false, modern = false, icons, addFallback, placement, tracePlacement } = {},
+  { mode = 'prose', hostPolicy = false, modern = false, icons, addFallback, placement, tracePlacement, hostMenu } = {},
 ) {
   errors.set(page, []);
   page.on('pageerror', e => errors.get(page).push(e.message));
   await page.goto('/ui');
   await page.waitForFunction(() => !!window.ui42);
   await page.evaluate(
-    async ({ content, path, options, select, mode, hostPolicy, registry, icons, addFallback, placement, tracePlacement }) => {
+    async ({ content, path, options, select, mode, hostPolicy, registry, icons, addFallback, placement, tracePlacement, hostMenu }) => {
       const [wasm, dom, kwdj, ui, render, packet] = await Promise.all([
         import('@klenwriter/editor-wasm'),
         import('@klenwriter/editor-dom'),
@@ -115,6 +115,50 @@ async function mount(
         });
         observer.observe(section, { subtree: true, attributes: true, attributeFilter: ['style'] });
       }
+      const menu = { connections: [], closed: [], focus: [] };
+      if (hostMenu) {
+        const scope = document.createElement('div');
+        scope.hidden = true;
+        scope.setAttribute('role', 'menu');
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('role', 'menuitem');
+        item.textContent = 'Remove';
+        scope.append(item);
+        const outside = document.createElement('input');
+        outside.setAttribute('aria-label', 'Outside');
+        section.append(scope, outside);
+        menu.outside = outside;
+        section.addEventListener('focusin', event => {
+          menu.focus.push(event.target === outside ? 'outside' : event.target.dataset.editorUiAction ?? event.target.tagName);
+        });
+        menu.action = ui.defineUiHostAction({
+          id: 'host-block',
+          label: { ru: 'Действия с блоком', en: 'Block actions' },
+          scope,
+          open(connection) {
+            menu.connections.push(connection);
+            if (hostMenu !== 'legacy') menu.bounds = connection.trigger?.bounds();
+            const escape = event => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              if (hostMenu === 'legacy') connection.cancel();
+              else connection.trigger.cancelAndFocus();
+            };
+            scope.addEventListener('keydown', escape);
+            scope.hidden = false;
+            item.focus({ preventScroll: true });
+            if (hostMenu === 'immediate') connection.trigger.cancelAndFocus();
+            return reason => {
+              menu.closed.push(reason);
+              scope.removeEventListener('keydown', escape);
+              scope.hidden = true;
+              menu.onClose?.();
+            };
+          },
+          command: context => kwdj.kwdjCommand({ kind: 'remove', node: context.block.node.id }),
+        });
+      }
       const controls = ui.createEditorUi({
         editor,
         editorElement: element,
@@ -125,6 +169,8 @@ async function mount(
         ...(icons && { icons, find: true, outline: true }),
         profile: () => {
           const profile = kwdj.createKwdjUiProfile(editor, options);
+          if (hostMenu === 'toolbar') return { ...profile, toolbar: [...profile.toolbar, menu.action] };
+          if (hostMenu) return { ...profile, blockActions: [menu.action] };
           if (!hostPolicy) return profile;
           const choices = profile.slash.choices.map(choice => ({
             ...choice,
@@ -142,6 +188,7 @@ async function mount(
       if (tracePlacement && placement) Object.assign(placement, { toolbar: 'auto', gutter: 'auto' });
       if (icons) icons.up = null; // A later popup must still use the mounted map.
       window.host = {
+        menu,
         trace,
         policy,
         events,
@@ -200,6 +247,7 @@ async function mount(
       addFallback,
       placement,
       tracePlacement,
+      hostMenu,
       registry: modern ? readFileSync('packages/kwdj/dist/registry-1.1.json', 'utf8') : null,
     },
   );
@@ -553,6 +601,139 @@ test('OSR-357 a reduced profile limits both Add and slash, Move and toolbar', as
 
 const settled = page =>
   expect.poll(() => page.evaluate(() => window.host.controls.resources().animationFrames)).toBe(0);
+async function openBlockMenu(page, gutter = 'flow', input = 'Enter', hostMenu = 'block') {
+  await page.setViewportSize({ width: 1780, height: 940 });
+  const before = await mount(page, [p('One'), p('Two')], [0, 0], { toolbar: [] }, true, {
+    hostMenu,
+    icons: { 'host-block': '#ink' },
+    placement: { gutter },
+  });
+  await settled(page);
+  const trigger = page.getByRole('button', { name: 'Block actions' });
+  await expect(trigger.locator('svg use')).toHaveCount(1);
+  await expect(page.locator('.ui-fixture .kw-ui-gutter')).toHaveCSS('position', gutter === 'auto' ? 'fixed' : 'relative');
+  if (input === 'pointer') await trigger.click();
+  else await trigger.press(input);
+  await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeFocused();
+  return before;
+}
+
+const hostBounds = page => page.evaluate(() => window.host.menu.connections[0].trigger.bounds());
+const actualButtonBounds = locator => locator.evaluate(button => {
+  const { left, top, right, bottom, width, height } = button.getBoundingClientRect();
+  return { left, top, right, bottom, width, height };
+});
+
+for (const gutter of ['flow', 'auto']) {
+  for (const input of ['pointer', 'Enter', 'Space']) {
+    test(`OSR-428 ${input} in ${gutter} gutter gives a live anchor and Escape returns to its exact button`, async ({ page }) => {
+      const before = await openBlockMenu(page, gutter, input);
+      const original = page.getByRole('button', { name: 'Block actions' });
+      const first = await actualButtonBounds(original);
+      expect(await page.evaluate(() => window.host.menu.bounds)).toEqual(first);
+      expect(await page.evaluate(() => Object.isFrozen(window.host.menu.bounds))).toBe(true);
+      await page.setViewportSize({ width: 1520, height: 880 });
+      await page.evaluate(() => window.host.controls.setLocale('ru'));
+      await settled(page);
+      const localized = page.getByRole('button', { name: 'Действия с блоком' });
+      const next = await actualButtonBounds(localized);
+      expect(next).not.toEqual(first);
+      expect(await hostBounds(page)).toEqual(next);
+      await page.keyboard.press('Escape');
+      await expect(localized).toBeFocused();
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      expect(await hostBounds(page)).toBeNull();
+      expect(await snapshot(page)).toEqual(before);
+      expect(await page.evaluate(() => window.host.menu.closed)).toEqual(['cancelled']);
+      expect(await page.evaluate(() => window.host.editor.resources().hostRequests.pending)).toBe(0);
+    });
+  }
+}
+
+test('OSR-428 toolbar trigger restores the tab stop and follows keyboard navigation', async ({ page }) => {
+  await mount(page, [p('One')], [0, 0], { toolbar: ['strong'] }, true, { hostMenu: 'toolbar' });
+  const trigger = page.getByRole('button', { name: 'Block actions' });
+  await trigger.click();
+  await expect(page.getByRole('menuitem')).toBeFocused();
+  expect(await hostBounds(page)).toEqual(await actualButtonBounds(trigger));
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('tabindex', '0');
+  await page.keyboard.press('ArrowLeft');
+  await expect(action(page, 'strong')).toBeFocused();
+});
+
+test('OSR-428 synchronous cancellation during open closes once with the original reason', async ({ page }) => {
+  await mount(page, [p('One')], [0, 0], { toolbar: [] }, true, { hostMenu: 'immediate' });
+  await action(page, 'host-block').press('Enter');
+  await expect(action(page, 'host-block')).toBeFocused();
+  expect(await page.evaluate(() => window.host.menu.closed)).toEqual(['cancelled']);
+  expect(await hostBounds(page)).toBeNull();
+});
+
+test('OSR-428 legacy cancel still restores editor focus', async ({ page }) => {
+  const before = await openBlockMenu(page, 'flow', 'Enter', 'legacy');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ui-fixture-editor')).toBeFocused();
+  expect(await snapshot(page)).toEqual(before);
+});
+
+for (const transition of ['detach', 'remove node', 'replace', 'refused replace', 'destroy', 'disabled', 'external focus']) {
+  test(`OSR-428 no late focus after ${transition}`, async ({ page }) => {
+    await openBlockMenu(page);
+    const outcome = await page.evaluate(async transition => {
+      const { menu, editor, controls, replace } = window.host;
+      const connection = menu.connections[0];
+      const button = document.querySelector('[data-editor-ui-action="host-block"]');
+      if (transition === 'detach') {
+        const replacement = button.cloneNode(true);
+        button.replaceWith(replacement);
+      }
+      if (transition === 'remove node') connection.accept(null);
+      if (transition === 'replace') await replace([{ type: 'paragraph', content: [{ type: 'text', text: 'New' }] }]);
+      if (transition === 'refused replace') {
+        const previous = editor.capture();
+        const attempt = await editor.replace(new TextEncoder().encode('{}'));
+        const result = attempt.status === 'queued' ? await attempt.completion : attempt.response;
+        if (result?.status === 'ok' || JSON.stringify(previous) !== JSON.stringify(editor.capture())) throw Error('Fixture');
+      }
+      if (transition === 'destroy') await controls.destroy().settled;
+      if (transition === 'disabled') editor.setInteractionMode('disabled');
+      if (transition === 'external focus') menu.outside.focus();
+      const bounds = connection.trigger.bounds();
+      menu.focus.length = 0;
+      connection.trigger.cancelAndFocus();
+      connection.trigger.cancelAndFocus();
+      return { bounds, focus: menu.focus.slice() };
+    }, transition);
+    if (transition !== 'external focus') expect(outcome.bounds).toBeNull();
+    expect(outcome.focus).toEqual([]);
+    if (transition === 'external focus') await expect(page.getByRole('textbox', { name: 'Outside' })).toBeFocused();
+    if (transition === 'remove node') expect((await snapshot(page)).content).toEqual([p('Two')]);
+    await settled(page);
+    expect(await hostBounds(page)).toBeNull();
+    expect(await page.evaluate(() => window.host.menu.closed)).toHaveLength(1);
+    expect(await page.evaluate(() => window.host.editor.resources().hostRequests.pending)).toBe(0);
+  });
+}
+
+test('OSR-428 an expired connection cannot close a newer menu or override host focus', async ({ page }) => {
+  await openBlockMenu(page);
+  await page.evaluate(() => {
+    const { menu } = window.host;
+    menu.onClose = () => menu.outside.focus();
+  });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Outside' })).toBeFocused();
+  await action(page, 'host-block').press('Space');
+  await page.evaluate(() => window.host.menu.connections[0].trigger.cancelAndFocus());
+  await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeFocused();
+  expect(await hostBounds(page)).toBeNull();
+  expect(await page.evaluate(() => window.host.menu.connections[1].trigger.bounds())).not.toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Outside' })).toBeFocused();
+});
+
 const panelConfig = { toolbar: ['strong', 'emphasis'], moves: ['up', 'down'] };
 const bothInFlow = { toolbar: 'flow', gutter: 'flow' };
 const placementTrace = page => page.evaluate(() => window.host.trace);

@@ -162,6 +162,21 @@ type UI = Assert<Compatible<ActualUi.EditorUi,ExpectedUi.EditorUi>>;
 // Independent declarations intentionally have distinct nominal unique-symbol
 // brands. Check descriptors/signatures without equating authority identities.
 type HostAction = Assert<Compatible<Omit<ActualUi.UiHostAction,'__uiHostAction'>,Omit<ExpectedUi.UiHostAction,'__uiHostAction'>>>;
+type BlockMenu = Parameters<typeof ActualUi.defineUiHostAction<'remove'>>[0]['open'];
+const legacy: BlockMenu = ({context, signal, accept, cancel}) => () => cancel();
+const menu: BlockMenu = (connection: ActualUi.UiHostConnection<'remove'>) => {
+  const bounds = connection.trigger?.bounds();
+  if (bounds) {
+    const position = bounds.bottom + bounds.left;
+    // @ts-expect-error Each rectangle is a read-only snapshot.
+    bounds.top = 1;
+  }
+  // @ts-expect-error The trigger is not an editor element.
+  connection.trigger?.focus();
+  // @ts-expect-error Host result values keep the action's declared type.
+  connection.accept('unknown');
+  return () => {};
+};
 type HostDescriptor = Assert<Compatible<Omit<ActualDom.MountedHostRequest,'__mountedHostRequest'>,Omit<ExpectedDom.MountedHostRequest,'__mountedHostRequest'>>>;
 type HostKeys = Assert<Compatible<keyof ActualDom.MountedHostRequests,keyof ExpectedDom.MountedHostRequests>>;
 type CompleteResult = Assert<Compatible<ReturnType<ActualDom.MountedHostRequests['complete']>,ReturnType<ExpectedDom.MountedHostRequests['complete']>>>;
