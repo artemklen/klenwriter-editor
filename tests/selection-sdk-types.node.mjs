@@ -12,7 +12,7 @@ test('selection read types: additive SDK2/mounted overloads preserve narrow lega
     const sdk = resolve('packages/sdk/dist/index.js'), dom = resolve('packages/dom/dist/index.js');
     const ui = resolve('packages/ui/dist/index.js');
     const source = `import type { EditorController, EditorControllerV2, ReadRequestV2, Response, ResponseV2, StampDto, MutationRequestV2, Submission } from ${JSON.stringify(sdk)};
-import type { MountedEditor, MountedSelectionController, DomRefusal, SelectionBookmark, WritingPositionToken } from ${JSON.stringify(dom)};
+import type { MountedEditor, MountedSelectionController, DomRefusal, SelectionBookmark, ShortcutCapture, WritingPositionToken } from ${JSON.stringify(dom)};
 import type { createEditorUi } from ${JSON.stringify(ui)};
 // OSR-405: a 1.4 host can supply only the three required bookmark methods.
 declare const bookmarks: Pick<MountedSelectionController, 'captureBookmark' | 'restoreBookmark' | 'releaseBookmark'>;
@@ -52,6 +52,16 @@ if (saved.status === 'captured') {
 // @ts-expect-error Host revision identity is required even on a fresh mount.
 await mounted.selection.restoreWritingPosition({}, {chapterId:'chapter'});
 const captured=mounted.selection.captureBookmark();
+declare const key: KeyboardEvent, signal: AbortSignal;
+const shortcut: ShortcutCapture | undefined = mounted.selection.captureForShortcut?.(key, { signal });
+if (shortcut?.status === 'captured') {
+ const current: StampDto = shortcut.stamp;
+ const point = shortcut.selection.focus;
+ // @ts-expect-error This snapshot is not a bookmark.
+ mounted.selection.restoreBookmark(shortcut);
+}
+// @ts-expect-error A browser keydown event is required.
+mounted.selection.captureForShortcut?.({ signal });
 if(captured.status==='captured'){
  const b:SelectionBookmark=captured.bookmark;
  mounted.selection.restoreBookmark(b,{policy:'mapped',focus:false});

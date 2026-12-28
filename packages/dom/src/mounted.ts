@@ -126,6 +126,9 @@ class MountedOwner implements MountedEditor {
     context:()=>this.#controller?.context() ?? null,read:request=>this.#nativeRead(request),submit:(request,validate)=>this.#submit(request,true,false,validate),
     canonical:stamp=>this.#writingSnapshot(stamp),
     guard:()=>this.#selectionGuard(),busy:()=>this.#busy(),report:failure=>this.#report(failure),recover:failure=>this.#recover(failure),
+    shortcutGuard:()=> (this.#access==='read_only' ? this.#failure('dom.native_read_only','selection') : null)
+      ?? (this.#mode!=='editable' ? this.#failure('dom.mode_blocked','selection') : null)
+      ?? (this.#replacement || this.#input?.isCommitting() ? this.#failure('dom.busy','selection') : null),
     invalidated:()=>this.#hostOwner?.intentChanged()});
   #hostOwner = new HostRequestOwner({element:()=>this.#element,view:()=>this.#view,controller:()=>this.#controller,
     capture:()=>this.#controller?.capture() ?? null,context:()=>this.#controller?.context() ?? null,selection:this.#selectionOwner,

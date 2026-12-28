@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import type { DeepReadonly, EventDto, InputSubmissionV2, PositionDto, ReadRequest, Response, SelectionDto, SessionContextV2, StampDto, StateDto, Submission } from '@klenwriter/editor-sdk';
 import type { BookmarkCapture, BookmarkRestore, DomRefusal, MountedMutation, MountedMutationV2, MountedSelectionController, SelectionBookmark, SelectionResourceCounts, SelectedTableCell, TableNavigationExit } from './types.js';
-import type { SelectionReadFailure, WritingPositionCapture, WritingPositionKey } from './types.js';
+import type { SelectionReadFailure, ShortcutCapture, WritingPositionCapture, WritingPositionKey } from './types.js';
 import { type WritingLocation, writingKey, writingToken, writingDigest, writingLocation, writingPoint, revealWritingPosition } from './writing-position.js';
 import type { DeletionScroll, DomPoint, DomView } from './view.js';
 import { domRefusal, isDomRefusal } from './refusal.js';
@@ -20,6 +20,7 @@ interface Configuration {
   submit(request:MountedMutation, validate?:()=>DomRefusal|null): Submission|DomRefusal;
   canonical(stamp:DeepReadonly<StampDto>): Promise<string | DomRefusal | SelectionReadFailure>;
   guard(): DomRefusal|null; busy():boolean; report(failure:DomRefusal):unknown;
+  shortcutGuard(): DomRefusal|null;
   recover(failure:DomRefusal):void;
   invalidated?():void;
 }
@@ -29,6 +30,11 @@ export interface ResultFocusPermit { readonly __resultFocusPermit:unique symbol 
 interface SubmissionFrame { readonly own:boolean; readonly eligible:boolean; readonly serial:bigint; readonly before:DeepReadonly<StampDto>|null; readonly context:DeepReadonly<SessionContextV2>|null; events:number; reentrant:boolean; foreign:boolean; publications:number; publication:DeepReadonly<EventDto>|null; knownInvalidations:number; ended:boolean }
 interface FocusEntry { readonly serial:bigint; readonly stamp:DeepReadonly<StampDto>; readonly selection:DeepReadonly<SelectionDto>|null; readonly context:DeepReadonly<SessionContextV2>; readonly publication:DomRefusal['diagnostic']['publication'] }
 interface PointerOwner { readonly id:number; x:number;y:number;anchor:DomPoint|null; tableEligible:boolean }
+type ShortcutRange = Pick<Selection, 'anchorNode' | 'anchorOffset' | 'focusNode' | 'focusOffset'>;
+function sameRange(start: ShortcutRange, now: Selection | null): boolean {
+  return now?.rangeCount === 1 && now.anchorNode === start.anchorNode && now.anchorOffset === start.anchorOffset
+    && now.focusNode === start.focusNode && now.focusOffset === start.focusOffset;
+}
 type InputIntentObserver = (before:bigint,after:bigint,event:Event|null)=>void;
 type TableNavigationObserver = (stamp:DeepReadonly<StampDto>,exit?:TableNavigationExit)=>void;
 /** One per mount: identity, browser correspondence and intent, never document semantics. */
@@ -46,9 +52,13 @@ export class SelectionOwner {
   #writingPending = false;
   #tableEntry:TableSlot|undefined;
   #tableObserver:TableNavigationObserver|null=null;
+  // The owner holds only a scalar. Range endpoints live under the weak event key.
+  readonly #shortcutKeys = new WeakMap<KeyboardEvent, { id: symbol; range: ShortcutRange | null }>();
+  #currentKey: symbol | null = null;
   constructor(readonly configuration:Configuration) {
     this.api=Object.freeze({captureBookmark:()=>this.captureBookmark(),restoreBookmark:(bookmark:SelectionBookmark,options?:{readonly policy?:'exact'|'mapped';readonly focus?:boolean})=>this.restoreBookmark(bookmark,options),releaseBookmark:(bookmark:SelectionBookmark)=>this.releaseBookmark(bookmark),
       captureWritingPosition:(key:WritingPositionKey)=>this.#captureWritingPosition(key),
+      captureForShortcut:(event:KeyboardEvent,options?:{readonly signal?:AbortSignal})=>this.#captureForShortcut(event,options),
       restoreWritingPosition:(token:unknown,key:WritingPositionKey)=>this.#restoreWritingPosition(token,key),
       observeTableNavigation:(observer:TableNavigationObserver)=>this.#observeTableNavigation(observer),
       tableCell:()=>this.#selectedTableCell()});
@@ -103,6 +113,7 @@ export class SelectionOwner {
     }
   }
   cancel():void {
+    this.#currentKey = null;
     this.#cancelDeletionScroll();
     const host=this.configuration.element(),pointer=this.#pointer;this.#pointer=null;
     if(this.#raf!==null){host?.ownerDocument.defaultView?.cancelAnimationFrame(this.#raf);this.#raf=null;}
@@ -350,6 +361,63 @@ export class SelectionOwner {
     if (this.ownsFocus() && !same(view.readSelection(),state.selection)) return this.#refuse('dom.selection_unsynchronized');
     return this.#restore({anchor:point,focus:point},state.stamp,context,true,null);
   }
+  #captureForShortcut(event: KeyboardEvent, options: { readonly signal?: AbortSignal } = {}): ShortcutCapture {
+    const c = this.configuration, host = c.element(), view = c.view();
+    const key = this.#shortcutKeys.get(event);
+    this.#shortcutKeys.delete(event); // Consume before inspecting host-owned options or publishing.
+    if (!key || key.id !== this.#currentKey || !event.eventPhase) return { status: 'cancelled', reason: 'inactive' };
+    if (event.repeat) return { status: 'cancelled', reason: 'repeat' };
+    if (event.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Dead')
+      return this.#failure('dom.composition_conflict');
+    const guard = this.#guard() ?? c.shortcutGuard();
+    if (guard) return guard;
+    if (!host || !view) return this.#failure('dom.not_ready');
+    if (this.#retiredViewImport || this.#rangeWriting || this.#pointer) return this.#failure('dom.stale_selection');
+    const doc = host.ownerDocument, win = doc.defaultView, range = key.range;
+    if (!win || !doc.hasFocus() || !this.ownsFocus() || !range
+      || !host.contains(range.anchorNode) || !host.contains(range.focusNode)) return this.#failure('dom.selection_missing');
+    if (!sameRange(range, doc.getSelection())) return { status: 'cancelled', reason: 'inactive' };
+    const context = c.context(), active = doc.activeElement, focusSerial = this.#focusSerial;
+    let serial = this.#serial;
+    const state = this.#state();
+    if ('status' in state) return { status: 'sdk_failure', response: state };
+    let aborted: () => boolean;
+    try {
+      const data = fields(options);
+      if (Object.keys(data).some(name => name !== 'signal')) throw new TypeError();
+      const get = Object.getOwnPropertyDescriptor(win.AbortSignal.prototype, 'aborted')!.get!;
+      aborted = data.signal === undefined ? () => false : () => get.call(data.signal);
+      if (aborted()) return { status: 'cancelled', reason: 'aborted' };
+    } catch { return this.#failure('dom.invalid_options'); }
+    const validate = (stamp: DeepReadonly<StampDto>) => {
+      return key.id !== this.#currentKey || serial !== this.#serial || focusSerial !== this.#focusSerial
+        || !host.isConnected || !doc.hasFocus() || doc.activeElement !== active || c.view() !== view
+        || !host.contains(range.anchorNode) || !host.contains(range.focusNode) || !sameRange(range, doc.getSelection())
+        || !same(context, c.context()) || !same(stamp, c.capture()) || !same(stamp, view.geometryStamp())
+        || aborted() || this.#guard() || c.shortcutGuard()
+        ? this.#failure('dom.stale_selection') : null;
+    };
+    const initial = validate(state.stamp) ?? view.prepareLayoutSelection?.();
+    if (initial) return initial;
+    const selection = view.readSelection();
+    if (!selection) return this.#failure('dom.selection_missing');
+    if (isDomRefusal(selection)) return selection;
+    const stale = validate(state.stamp);
+    if (stale) return stale;
+    if (same(selection, state.selection)) return Object.freeze({ status: 'captured', selection, stamp: state.stamp });
+
+    this.invalidate();
+    serial++; // Only our own invalidation is expected.
+    const result = this.#publish(selection, () => validate(state.stamp));
+    if (isDomRefusal(result)) return result;
+    if (result.status !== 'completed') return this.#failure('dom.busy');
+    if (result.response.status !== 'ok') return { status: 'sdk_failure', response: result.response };
+    const value = result.response.value;
+    if (value.kind !== 'mutation' || value.effect !== 'state_changed' || !same(selection, value.state.selection)
+      || !same(selection, view.readSelection()) || validate(value.state.stamp))
+      return this.#failure('dom.stale_selection', 'alreadyPublished');
+    return Object.freeze({ status: 'captured', selection, stamp: value.state.stamp });
+  }
   captureBookmark():BookmarkCapture {
     const guard=this.#guard();if(guard)return guard;
     if(this.#live.size>=64)return this.#refuse('dom.selection_limit');
@@ -474,19 +542,40 @@ export class SelectionOwner {
     const host=this.configuration.element(),doc=host?.ownerDocument,win=doc?.defaultView;if(!host || !doc || !win)return;this.#attached=true;
     const listen=(target:EventTarget,type:string,fn:EventListener,capture=false)=>{target.addEventListener(type,fn,capture);this.#removals.push(()=>target.removeEventListener(type,fn,capture));};
     const owned=(target:EventTarget|null)=>target instanceof win.Node && host.contains(target);
+    // Invalidate from window capture, including actions nested in Tab pre-sync
+    // and earlier document handlers. These listeners share the mount lifetime.
+    const interrupt = () => { this.#currentKey = null; };
+    for (const type of ['focusout', 'compositionstart', 'beforeinput', 'paste', 'cut', 'drop'])
+      listen(win, type, interrupt, true);
     // A browser selectionchange may still be queued when Tab leaves the root.
     // Window capture runs before outside UI's bookmark capture. Import only a
     // live user range; a range retired by native publication stays retired.
     // Bookmark/host-request capture itself remains pure and rejects mismatch.
     listen(win,'keydown',event=>{
       const key=event as KeyboardEvent;
+      this.#currentKey = null;
       if(key.isTrusted)this.#cancelDeletionScroll();
-      if(owned(key.target) && key.isTrusted && key.key==='Tab' && !key.altKey && !key.ctrlKey && !key.metaKey
-        && !key.isComposing && !key.defaultPrevented && !this.#retiredViewImport && doc.hasFocus() && this.ownsFocus() && !this.#guard())this.syncFromDom();
+      if (!owned(key.target)) return;
+      if (typeof win.KeyboardEvent === 'function' && key instanceof win.KeyboardEvent) {
+        const start = doc.getSelection();
+        const range = start?.rangeCount === 1 ? {
+          anchorNode: start.anchorNode, anchorOffset: start.anchorOffset,
+          focusNode: start.focusNode, focusOffset: start.focusOffset,
+        } : null;
+        this.#currentKey = Symbol();
+        this.#shortcutKeys.set(key, { id: this.#currentKey, range });
+      }
+      if(key.isTrusted && key.key==='Tab' && !key.altKey && !key.ctrlKey && !key.metaKey
+        && !key.isComposing && !key.defaultPrevented && !this.#retiredViewImport && doc.hasFocus() && this.ownsFocus() && !this.#guard()) {
+        const imported = this.syncFromDom();
+        if (!imported || isDomRefusal(imported) || !same(imported, this.configuration.view()?.readSelection()))
+          this.#shortcutKeys.delete(key);
+      }
     },true);
     // Window capture precedes an outside UI handle's stopped document bubble.
     // Retain only physical identity, not an event, target or selection capability.
     listen(win,'pointerdown',event=>{
+      this.#currentKey = null;
       const p=event as PointerEvent;
       if(p.isTrusted)this.#cancelDeletionScroll();
       if(!p.isTrusted || !p.isPrimary || p.pointerType!=='mouse' || p.button!==0)return;
