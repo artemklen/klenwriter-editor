@@ -36,7 +36,7 @@ loads the prebuilt WASM and SDK v2 without Cargo.
 
 ## Package and run
 
-To test a local candidate, use the [example](../examples/native-quickstart/Cargo.toml)
+To test the local `1.6.0` candidate, use the [example](../examples/native-quickstart/Cargo.toml)
 from the same checkout. The archive helper needs Python 3.12 or later.
 Prepare the locked public Cargo dependencies once with
 `cargo +1.97.1 fetch --locked` from the repository root. The helper runs offline.

@@ -10,7 +10,7 @@ to serve WASM and the JavaScript helpers at the site root or under a path such a
 
 ## Test a local build
 
-To test a local build, follow the
+To test the local `1.6.0` build, follow the
 [candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
 with the example from the same checkout. The
 [1.6.0 example](../examples/vanilla-quickstart/app.mjs) uses `mountKwdj`.

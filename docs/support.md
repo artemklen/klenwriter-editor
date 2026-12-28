@@ -1,5 +1,11 @@
 # Compatibility and limitations
 
+## KlenWriter Editor 1.6.0 candidate
+
+Use the [local archives](release-candidate.md) to test `1.6.0`.
+The [upgrade notes](versioning.md#testing-160) cover host integration.
+Installed-browser results for earlier versions apply only to those builds.
+
 ## KlenWriter Editor 1.5.0
 
 [`1.5.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0)

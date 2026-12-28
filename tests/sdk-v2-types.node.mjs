@@ -124,6 +124,10 @@ kwdjCommand({kind:'insert_block',target:{kind:'spoiler',locale:'ru'}});
 kwdjCommand({kind:'insert_block',target:{kind:'spoiler',locale:'zz'}});
 const table:KwdjTableInsertIntentV2={kind:'insert_block',target:{kind:'table',headers:['Key','Value'],caption:'Lookup'}};
 kwdjCommand(table);
+// A 1.5 host can derive a narrow insertion type from the command parameter.
+type TableInsertion = Extract<Parameters<typeof kwdjCommand>[0], {kind:'insert_block',target:{kind:'table'}}>;
+const derivedTable: TableInsertion = table;
+kwdjCommand(derivedTable);
 kwdjCommand({kind:'insert_block',target:{kind:'table'}});
 // @ts-expect-error The template always has two columns.
 kwdjCommand({kind:'insert_block',target:{kind:'table',headers:['Only one']}});

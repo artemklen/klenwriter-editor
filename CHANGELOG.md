@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.6.0
+
+- [Find](docs/find.en.md) keeps the active match in view on resize
+  and uses the latest selection in the current chapter on close. Long
+  chapters reuse highlight ranges and paint nearby blocks on scroll. Search
+  and replacement still cover the whole chapter. Editing and undoing an
+  edit in WebKit avoid moving thousands of unchanged text fragments.
+- The editor keeps the typing line visible in Chromium, restores the caret
+  after deleting a selection and shows a focus ring for keyboard navigation.
+- [Copy and paste](docs/clipboard.md) preserves intentional empty paragraphs
+  and spaces in rich text. Selecting one reply across paragraph boundaries
+  no longer adds empty lines on each paste. HTML import recognizes a limited
+  set of inline bold and italic styles. WebKit can recover plain text
+  even when a trusted paste event lists no formats. Hosts can register
+  `onPasteRecoveryReady` at mount to learn when a pending capture becomes
+  available.
+- A host can [confirm plain text copy from one verse line](docs/clipboard.md#copy-text-from-a-verse-line).
+  This opt-in leaves Cut unchanged. For a single prose paragraph in a poetry
+  document, the clipboard context now offers only inline insertion.
+  [Refresh the host lockfile](docs/workspace.md#check-the-clipboard-parser-after-an-upgrade)
+  to get the updated HTML parser.
+- Use [`createKwdjUiProfile`](docs/ui.md) for shared commands, contextual
+  table controls and [14 Add and slash choices](docs/command-parity.md#sdk2-insertion-menu).
+  The original nine-choice catalog remains available. Inserting an author
+  note or warning now places the caret inside it and replaces an exhausted
+  source paragraph. Hosts can supply sprite icons, put controls in normal
+  flow, enable Add at document end and return focus to a menu trigger.
+- SDK2 supports [manual references](docs/command-parity.md#manual-references)
+  on selected text and [alignment and first-line indentation](docs/command-parity.md#paragraph-layout)
+  on up to 256 changed blocks per command. Hosts choose the entity and
+  verify new identities. Layout buttons are optional.
+- [Vanilla](docs/quickstart-vanilla.md) adds `mountKwdj` for full chapters.
+  [Angular](docs/quickstart-angular.md) can manage the UI lifecycle. Hosts
+  can pass the renderer's readonly profile directly. The [Rust package
+  matrix](docs/versioning.md#rust-package-matrix) lists each crate's role
+  and minimum compiler version.
+- [Upgrade](docs/versioning.md#testing-160) all 11 crates, seven web packages
+  and the matching WASM together. Review callbacks passed directly to
+  `map` or `then`. SDK ABIs, KWDJ profiles, schema and corpus are unchanged.
+
 ## 1.5.0
 
 - [Find](docs/find.en.md) matches across line breaks and handles final Greek

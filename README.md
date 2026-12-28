@@ -64,8 +64,10 @@ Existing KWDJ documents need no migration.
 See the [1.4.0 changes](CHANGELOG.md#140) for verse indentation, visible
 table captions and updated replacement behavior.
 
-To test a local candidate, [build and check its archives](docs/release-candidate.md)
-from the same revision. Find published bundles and their checksums on
+The [1.6.0 candidate](CHANGELOG.md#160) adds a shared KWDJ toolbar,
+manual references and paragraph layout controls. To try it locally,
+[build and check its archives](docs/release-candidate.md) from the same
+revision. Find published bundles and their checksums on
 [GitHub Releases](https://github.com/artemklen/klenwriter-editor/releases).
 
 The headless SDK supports compatible ABI1 and explicit ABI2 in one prebuilt
