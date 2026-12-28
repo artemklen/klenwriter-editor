@@ -81,6 +81,7 @@ export async function mount(config={}){
   } : undefined);
   r.codec = codec;
   r.confirmations = [];
+  r.recoverySignals = [];
   const configured=Object.freeze({...codec,async decode(input){if(r.platform){check(r.capturedInputs.length<16,'Installed capture observation bound');r.capturedInputs.push(clone(input.capture));}let result=await codec.decode(input);
     if(config.decode==='foreign-profile'&&result.status==='candidate'){const intent=JSON.parse(result.command.payload_json),f=JSON.parse(intent.fragment_json);f.source_profile.profile_id='org.example.notes';result={...result,command:createCommand(result.command.id,{kind:'insert_fragment',fragment_json:JSON.stringify(f)})};}
     if(config.decode==='deferred-once' && !r.didDefer) {
@@ -104,10 +105,17 @@ export async function mount(config={}){
     if(r.platform)observePlatformWrite(r);
     r.editor=mountEditor({element,editor:shared,renderers,onRefusal:failure=>r.failures.push(clone(failure)),clipboard:{codec:configured,...(r.platform?{}:{write,writeText:text=>write({text})}),
       onPasteResult:outcome=>{
+        if (outcome.recovery === 'pending') r.pendingRecovery = outcome;
         r.recovery?.onPasteResult(outcome);
         r.pasteResults.push(clone(outcome));
         if (!r.recovery) document.querySelector('#clipboard-status').textContent=outcome.status==='refused'?'Paste refused; inspect explicit raw-retention receipt.':'Paste '+outcome.status+'.';
         if(r.throwResult)throw Error('Controlled observer throw');
+      },
+      onPasteRecoveryReady:outcome=>{
+        const {pending, retainedRecoveries, retiredParsers} = r.editor.resources().clipboard;
+        r.recoverySignals.push({same: outcome === r.pendingRecovery, pending, retainedRecoveries, retiredParsers});
+        r.pendingRecovery = null;
+        r.recovery?.onPasteRecoveryReady(outcome);
       },onResult:outcome=>r.copyResults.push(clone(outcome))}});
     r.recovery?.bind(r.editor);
     r.ready=await r.editor.ready;check(r.ready.status==='ready','Mounted provider admission failed');
@@ -132,7 +140,10 @@ export function dispatchPaste(id,payload,outside=false){const r=record(id),event
   Object.defineProperty(event,'clipboardData',{value:source(r,payload)});const target=outside?document.querySelector('#clipboard-outside'):r.element;if(outside)target.focus();target.dispatchEvent(event);r.sources.at(-1).retire();
   return{index,defaultPrevented:event.defaultPrevented,isTrusted:event.isTrusted,scope:'CONTROLLED synthetic paste event; no trusted OS clipboard provenance'};}
 export function pasteOutcome(id,index){return clone(record(id).pasteResults[index]??null);}
-export function asyncState(id){const r=record(id);return{deferred:!!r.deferred,writers:r.writePending.length,pasteResults:r.pasteResults.length,reads:r.sources.map(s=>s.calls.slice()),resources:clone(r.editor.resources())};}
+export function asyncState(id){const r=record(id);return{deferred:!!r.deferred,writers:r.writePending.length,pasteResults:r.pasteResults.length,recoverySignals:clone(r.recoverySignals),reads:r.sources.map(s=>s.calls.slice()),resources:clone(r.editor.resources())};}
+export async function replace(id, value) {
+  return clone(await settle(await record(id).editor.replace(encoder.encode(JSON.stringify(value)))));
+}
 export function resolveDecode(id){const r=record(id),deferred=r.deferred;check(deferred,'No deferred decoder');r.deferred=null;deferred.resolve(deferred.result);}
 export async function finish(id){const r=record(id);check(r.operation,'No operation');const result=await r.operation;r.operation=null;return clone(result);}
 export function startCopy(id,action){const r=record(id);check(['copy','cut'].includes(action)&&!r.operation,'Closed copy/cut fixture');r.operation=r.editor.clipboard[action]();return asyncState(id);}
@@ -172,7 +183,7 @@ export async function corpusStage(fixtureId){const fixture=corpus.flatMap(group=
     stages:{conversion:'actual packaged TS clipboard decoder',nativeProfile:decoded.status==='candidate'?'actual packaged SDK2/sealed WASM command':'not_dispatched_conversion_refusal',mountedPresentation:['DOC-029','DOC-030'].includes(fixtureId)?'not_attempted_basic_provider_excludes_verse_or_table':'not_attempted_headless_corpus_stage',OSClipboard:'not_observed_controlled_strings_only'}};
 }
 export function prepareInstalled(nonce){check(typeof nonce==='string'&&/^[a-f0-9]{32}$/.test(nonce),'Closed installed fixture nonce');check(location.href==='http://127.0.0.1:4174/clipboard','Exact installed fixture URL');document.title='KlenWriter Clipboard native '+nonce;return{title:document.title,url:location.href,scope:'Installed foreground fixture, no scripted native edit or clipboard write',metadata:metadata()};}
-window.clipboardHost={prepareInstalled,metadata,mount,select,selectHeadless,inspect,snapshot,paste,startPaste,dispatchPaste,pasteOutcome,asyncState,resolveDecode,finish,startCopy,settleWriter,copy,takeRecovery,history,destroy,dispose,allDisposed,parser,corpusStage};
+window.clipboardHost={prepareInstalled,metadata,mount,select,selectHeadless,inspect,snapshot,paste,startPaste,dispatchPaste,pasteOutcome,asyncState,resolveDecode,finish,startCopy,settleWriter,copy,takeRecovery,replace,history,destroy,dispose,allDisposed,parser,corpusStage};
 if (location.search === '?recovery') await mount({ recoveryLabel: 'Chapter 1' });
 window.clipboardHostReady=true;
 

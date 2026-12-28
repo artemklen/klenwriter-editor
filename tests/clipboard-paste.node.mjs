@@ -17,7 +17,7 @@ function fixture(extra={}){
  const source={types:['text/plain','text/html'],items:[],files:{length:0},getData(format){calls.push(format);return format==='text/plain'?(extra.raw??'e\u0301\r\n\ud800'):'<p>rich</p>';}};
  let decodedInput;
  const owner=attachClipboard({element,view:{readSelection:()=>liveSelection},bindings:{deleteSelection:()=>({id:'delete',payload_json:'{}'})},capture:()=>stamp,context:()=>context,readState:()=>({stamp,selection}),intent:()=>intent,
-  guard:()=>null,report:()=>{},writeText:extra.writeText??(()=>Promise.resolve()),
+  guard:()=>null,report:extra.report??(()=>{}),writeText:extra.writeText??(()=>Promise.resolve()),
   read(request){reads.push(request.kind);if(extra.readThrow&&request.kind==='clipboard_context')throw Error('controlled read exception');if(request.kind==='selection_text')return{status:'ok',value:{kind:'selection_text',stamp,selection,text:'selected',empty:false,selected_atoms:[],projection_id:'fixture'}};
     if(request.kind==='selection_fragment')return{status:'ok',value:{kind:'selection_fragment',stamp,selection,format_id:'fragment/1',fragment_json:'{}',empty:false}};
     return{status:'ok',value:{kind:'clipboard_context',stamp,selection,format_id:'context/1',context_json:'{}'}};},
@@ -25,7 +25,8 @@ function fixture(extra={}){
   submit(request,validate){extra.submitGate?.();const refusal=validate?.();if(refusal)return refusal;submissions.push(request);return extra.submit?.(request)??{status:'completed',response:ok()};},
   codec:{contextFormat:'context/1',fragmentFormat:'fragment/1',decode(input){decodedInput=input;return extra.decode?.(input)??decode.promise;},...(extra.encode?{encode:extra.encode}:{}),
     ...(extra.confirmPlainCopy ? {confirmPlainCopy:extra.confirmPlainCopy} : {})},
-  ...(extra.write?{write:extra.write}:{}),onResult:extra.onResult,onPasteResult:r=>notifications.push(r)});
+  ...(extra.write?{write:extra.write}:{}),onResult:extra.onResult,
+  onPasteResult:r=>{notifications.push(r);extra.onPasteResult?.(r);},onPasteRecoveryReady:extra.onPasteRecoveryReady});
  return{owner,decode,source,calls,queries,submissions,notifications,reads,timers,input:()=>decodedInput,
    elapse(units){clock+=units;},expire(){const active=[...timers.values()];timers.clear();active.forEach(fn=>fn());},
    mutate(kind){if(kind==='intent')intent++;else if(kind==='context')context={...context,capability_digest:'c'.repeat(64)};else if(kind==='live')liveSelection={...selection,focus:{...selection.focus,offset:3}};else stamp={...stamp,[kind]:String(BigInt(stamp[kind])+1n)};},doc};
@@ -63,6 +64,205 @@ test('PASTE10 deadline retires actual decoder, blocks new capture and never appl
  const f=fixture();const promise=f.owner.paste(f.source);f.expire();const r=await promise;assert.equal(r.failure.diagnostic.code,'dom.clipboard_timeout');assert.equal(r.recovery,'pending');assert.equal(f.owner.resources().retiredParsers,1);assert.equal(f.owner.takeRecovery(),null);assert.equal((await f.owner.paste(f.source)).failure.diagnostic.code,'dom.busy');
  f.decode.resolve(candidate());await next();assert.equal(f.submissions.length,0);assert.equal(f.owner.resources().retiredParsers,0);assert.equal(f.owner.resources().retainedRecoveries,1);assert.equal(f.owner.takeRecovery().reason,'dom.clipboard_timeout');f.owner.destroy();
 });
+for (const late of ['candidate', 'refusal', 'rejection']) {
+  test('OSR-420 one readiness signal for the pending outcome after late ' + late, async () => {
+    const signals = [], order = [];
+    const f = fixture({
+      onPasteResult(result) { order.push(result.recovery); throw Error('observer'); },
+      onPasteRecoveryReady(result) {
+        order.push('ready');
+        signals.push({ result, resources: f.owner.resources() });
+        throw Error('readiness observer');
+      },
+    });
+    const pending = f.owner.paste(f.source);
+    f.expire();
+    const outcome = await pending;
+    expectPending(outcome);
+    assert.deepEqual(order, ['pending']);
+    assert.equal(f.owner.resources().pending, 1);
+    assert.equal(f.owner.takeRecovery(), null);
+    assert.equal(f.owner.releaseRecovery(), false);
+    assert.equal((await f.owner.paste(f.source)).failure.diagnostic.code, 'dom.busy');
+    assert.deepEqual(signals, []);
+    if (late === 'rejection') f.decode.reject(Error('decoder'));
+    else f.decode.resolve(late === 'candidate' ? candidate() : { status:'refused', diagnostics:['late'] });
+    await next();
+    assert.equal(signals.length, 1);
+    assert.strictEqual(signals[0].result, outcome);
+    assert.deepEqual(signals[0].resources, { ...zero, retainedRecoveries: 1, retainedUtf16Units: f.input().capture.retainedUtf16Units });
+    assert.equal((await f.owner.paste(f.source)).failure.diagnostic.code, 'dom.clipboard_recovery_pending');
+    assert.deepEqual(order, ['pending', 'none', 'ready', 'none']);
+    assert.equal(f.notifications.filter(value => value === outcome).length, 1);
+    assert.deepEqual(f.calls, ['text/plain', 'text/html']);
+    const recovery = f.owner.takeRecovery();
+    assert.equal(recovery.capture, f.input().capture);
+    assert.equal(recovery.reason, late === 'rejection' ? 'decode_failed' : 'dom.clipboard_timeout');
+    assert.equal(signals[0].result.failure.diagnostic.code, 'dom.clipboard_timeout');
+    assert.equal(f.owner.takeRecovery(), null);
+    assert.deepEqual(f.owner.resources(), zero);
+    assert.deepEqual(f.queries, []);
+    assert.deepEqual(f.submissions, []);
+    f.owner.destroy();
+  });
+}
+
+function expectPending(result) {
+  assert.equal(result.status, 'refused');
+  assert.equal(result.recovery, 'pending');
+  assert.equal(result.failure.diagnostic.code, 'dom.clipboard_timeout');
+  assert.equal(Object.isFrozen(result), true);
+}
+
+test('OSR-420 one signal per operation even if its callback takes the slot and starts another paste', async () => {
+  const decoders = [deferred(), deferred()], signals = [], transfers = [];
+  let index = 0, second;
+  const f = fixture({
+    decode: () => decoders[index++].promise,
+    onPasteRecoveryReady(result) {
+      signals.push(result);
+      transfers.push(f.owner.takeRecovery());
+      if (signals.length === 1) second = f.owner.paste(f.source);
+    },
+  });
+  const first = f.owner.paste(f.source);
+  f.expire();
+  expectPending(await first);
+  decoders[0].resolve(candidate());
+  await next();
+  assert.equal(signals.length, 1);
+  assert.strictEqual(signals[0], await first);
+  assert.equal(f.owner.resources().pending, 1);
+  f.owner.cancel('dom.mode_blocked');
+  f.expire();
+  assert.equal((await second).failure.diagnostic.code, 'dom.mode_blocked');
+  decoders[1].resolve(candidate());
+  await next();
+  assert.equal(signals.length, 2);
+  assert.strictEqual(signals[1], await second);
+  assert.notStrictEqual(signals[1], signals[0]);
+  assert.deepEqual(transfers.map(t => t.reason), ['dom.clipboard_timeout', 'dom.mode_blocked']);
+  assert.deepEqual(f.owner.resources(), zero);
+  assert.equal(f.notifications.length, 2);
+  assert.deepEqual(f.submissions, []);
+  f.owner.destroy();
+});
+
+test('OSR-420 destroy after timeout leaves the original exclusively to the receipt', async () => {
+  const signals = [];
+  const f = fixture({ onPasteRecoveryReady: value => signals.push(value) });
+  const pending = f.owner.paste(f.source);
+  f.expire();
+  expectPending(await pending);
+  f.owner.destroy();
+  const transfer = f.owner.transferRecovery();
+  assert.equal(transfer.status, 'pending');
+  f.decode.resolve(candidate());
+  assert.equal((await transfer.completion).capture, f.input().capture);
+  await next();
+  assert.deepEqual(signals, []);
+  assert.equal(f.notifications.length, 1);
+  assert.deepEqual(f.submissions, []);
+  assert.equal(f.owner.takeRecovery(), null);
+  assert.deepEqual(f.owner.resources(), zero);
+});
+
+test('OSR-420 timeout and decode in one turn deliver the outcome before readiness', async () => {
+  const order = [];
+  const f = fixture({
+    onPasteResult: () => order.push('result'),
+    async onPasteRecoveryReady() {
+      order.push('ready');
+      throw Error('asynchronous observer');
+    },
+  });
+  const pending = f.owner.paste(f.source);
+  f.expire();
+  f.decode.resolve(candidate());
+  expectPending(await pending);
+  order.push('returned');
+  await next();
+  assert.deepEqual(order, ['result', 'returned', 'ready']);
+  assert.equal(f.owner.releaseRecovery(), true);
+  assert.deepEqual(f.submissions, []);
+  f.owner.destroy();
+});
+
+test('OSR-420 taking a settled capture before notification cannot transfer readiness to a new failure', async () => {
+  const signals = [];
+  const f = fixture({ onPasteRecoveryReady: result => signals.push(result) });
+  const first = f.owner.paste(f.source);
+  f.expire();
+  f.decode.resolve(candidate());
+  expectPending(await first);
+  assert.equal(f.owner.takeRecovery().reason, 'dom.clipboard_timeout');
+  const second = await f.owner.paste({ types: [], files: { length: 0 }, items: [] });
+  assert.equal(second.recovery, 'retained');
+  await next();
+  assert.deepEqual(signals, []);
+  assert.equal(f.owner.takeRecovery().reason, 'no_selected_format');
+  assert.equal(f.notifications.length, 2);
+  f.owner.destroy();
+});
+
+test('OSR-420 reentrant destroy inside refusal suppresses callbacks and preserves the transfer', async () => {
+  const signals = [];
+  let transfer;
+  const f = fixture({
+    report() { f.owner.destroy(); transfer = f.owner.transferRecovery(); },
+    onPasteRecoveryReady: result => signals.push(result),
+  });
+  const pending = f.owner.paste(f.source);
+  f.expire();
+  expectPending(await pending);
+  f.decode.resolve(candidate());
+  assert.equal((await transfer.completion).capture, f.input().capture);
+  await next();
+  assert.deepEqual(signals, []);
+  assert.deepEqual(f.notifications, []);
+  assert.deepEqual(f.owner.resources(), zero);
+});
+
+test('OSR-420 a pending destroy transfer reserves the recovery across the completion microtask', async () => {
+  const f = fixture();
+  const first = f.owner.paste(f.source);
+  f.expire();
+  expectPending(await first);
+  f.owner.destroy();
+  const transfer = f.owner.transferRecovery();
+  assert.equal(transfer.status, 'pending');
+  f.decode.resolve(candidate());
+  // Decoder has retired, but the completion reaction has not yet consumed the slot.
+  await Promise.resolve();
+  assert.equal(f.owner.resources().retainedRecoveries, 1);
+  assert.equal(f.owner.releaseRecovery(), false);
+  assert.equal(f.owner.takeRecovery(), null);
+  assert.strictEqual((await transfer.completion).capture, f.input().capture);
+  assert.deepEqual(f.owner.resources(), zero);
+});
+
+test('OSR-420 immediate success, refusal and synchronous deadline need no second signal', async () => {
+  for (const kind of ['candidate', 'refusal', 'slow']) {
+    const signals = [];
+    const f = fixture({
+      decode() {
+        if (kind === 'slow') f.elapse(16000);
+        return Promise.resolve(kind === 'refusal' ? { status:'refused', diagnostics:[] } : candidate());
+      },
+      onPasteRecoveryReady: result => signals.push(result),
+    });
+    const outcome = await f.owner.paste(f.source);
+    assert.equal(outcome.recovery, kind === 'candidate' ? 'none' : 'retained');
+    assert.equal(f.owner.releaseRecovery(), kind !== 'candidate');
+    f.expire();
+    await next();
+    assert.deepEqual(signals, []);
+    assert.equal(f.notifications.length, 1);
+    assert.deepEqual(f.owner.resources(), zero);
+    f.owner.destroy();
+  }
+});
+
 test('PASTE11 destroy gives pending recovery transfer and keeps raw accounted until actual completion',async()=>{
  const f=fixture();const promise=f.owner.paste(f.source);f.owner.destroy();const transfer=f.owner.transferRecovery();assert.equal(transfer.status,'pending');assert.equal(f.owner.resources().retiredParsers,1);f.decode.resolve(candidate());const r=await promise;assert.equal(r.status,'refused');assert.equal(r.failure.diagnostic.code,'dom.disposed');const recovery=await transfer.completion;assert.equal(recovery.capture.representations['text/plain'].text,'e\u0301\r\n\ud800');assert.equal(f.notifications.length,0);assert.equal(f.submissions.length,0);assert.deepEqual(f.owner.resources(),zero);
 });

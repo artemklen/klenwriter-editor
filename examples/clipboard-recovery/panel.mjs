@@ -15,7 +15,7 @@ export function createPasteRecovery(container, chapterLabel) {
   panel.append(heading, status, actions);
   container.append(panel);
 
-  let owner, timer, transferred = null;
+  let owner, waiting = null, transferred = null;
   let closed = false;
 
   function button(label, action) {
@@ -31,15 +31,6 @@ export function createPasteRecovery(container, chapterLabel) {
       ? 'Chapter closed. Keep or discard the original paste.'
       : 'Paste stopped. Check the document, then keep or discard the original before pasting again.';
     actions.hidden = false;
-  }
-
-  // A timeout retires the decoder. Its result will not be inserted, but
-  // the original is still owned by that decoder until it actually settles.
-  function checkReady() {
-    if (closed) return;
-    timer = undefined;
-    if (owner.resources().clipboard.retainedRecoveries === 1) offer();
-    else timer = setTimeout(checkReady, 500);
   }
 
   function finish(message) {
@@ -68,7 +59,7 @@ export function createPasteRecovery(container, chapterLabel) {
     }
     copy.append(button('Clear saved copy', () => {
       copy.remove();
-      if (actions.hidden && timer === undefined && !panel.querySelector('pre')) {
+      if (actions.hidden && waiting === null && !panel.querySelector('pre')) {
         status.textContent = 'Saved copy cleared.';
       }
       status.focus({ preventScroll: true });
@@ -87,17 +78,19 @@ export function createPasteRecovery(container, chapterLabel) {
     onPasteResult(outcome) {
       // A blocked retry reports "none". It cannot replace the first decision.
       if (closed || outcome.recovery === 'none') return;
-      clearTimeout(timer);
-      if (outcome.recovery === 'retained') offer();
-      else {
-        status.textContent = 'Paste timed out. Waiting for the original to become available.';
-        checkReady();
-      }
+      if (outcome.recovery === 'retained') return offer();
+      waiting = outcome;
+      status.textContent = 'Paste stopped. Waiting for the original to become available.';
+    },
+    onPasteRecoveryReady(outcome) {
+      if (closed || outcome !== waiting) return;
+      waiting = null;
+      offer();
     },
     async retire(transfer) {
       if (closed) return;
       closed = true;
-      clearTimeout(timer);
+      waiting = null;
       owner = null;
       actions.hidden = true;
       if (!transfer) {

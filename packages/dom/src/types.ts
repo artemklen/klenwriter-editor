@@ -262,6 +262,9 @@ export interface ClipboardConfiguration {
   readonly write?: (payload: ClipboardPayload) => Promise<void>;
   readonly codec?: ClipboardCodec;
   readonly onPasteResult?: (outcome: ClipboardPasteOutcome) => void;
+  /** After a pending refusal, once the original slot can be taken or released.
+   * Receives the same outcome object. No replay or transfer of ownership. */
+  readonly onPasteRecoveryReady?: (outcome: ClipboardPasteOutcome) => void;
   readonly onResult?: (outcome: ClipboardOutcome) => void;
 }
 export interface ClipboardResourceCounts { readonly pending: number; readonly continuations: number; readonly retainedTextBytes: number; readonly retainedUtf16Units?: number; readonly retainedRecoveries?: number; readonly retiredParsers?: number }

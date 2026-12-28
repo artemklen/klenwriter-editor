@@ -240,8 +240,9 @@ class MountedOwner implements MountedEditor {
       for (const callback of ['onRecovery','onRefusal','authorizeMediaIdentity']) if (options[callback] !== undefined && typeof options[callback] !== 'function') throw new TypeError();
       if(options.clipboard!==undefined){
         const clipboard=fields(options.clipboard);
-        if(Object.keys(clipboard).some(key=>!['writeText','write','onResult','onPasteResult','codec'].includes(key)))throw new TypeError();
-        for(const key of ['writeText','write','onResult','onPasteResult'])if(clipboard[key]!==undefined&&typeof clipboard[key]!=='function')throw new TypeError();
+        const callbacks = ['writeText','write','onResult','onPasteResult','onPasteRecoveryReady'];
+        if(Object.keys(clipboard).some(key=>key!=='codec' && !callbacks.includes(key)))throw new TypeError();
+        for(const key of callbacks)if(clipboard[key]!==undefined&&typeof clipboard[key]!=='function')throw new TypeError();
         if(clipboard.codec!==undefined){const codec=fields(clipboard.codec);
           if(Object.keys(codec).some(key=>!['contextFormat','fragmentFormat','decode','encode','confirmPlainCopy'].includes(key))
             ||typeof codec.contextFormat!=='string'||codec.contextFormat.length>256||typeof codec.fragmentFormat!=='string'||codec.fragmentFormat.length>256
