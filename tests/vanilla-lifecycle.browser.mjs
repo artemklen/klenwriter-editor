@@ -587,7 +587,7 @@ async function mountLocaleUi(page, locale, withDialog = false) {
     const mountOptions = {
       ...options,
       locale,
-      ui: { slots, icons: { add: '#plus' }, profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }) },
+      ui: { slots, addFallback: 'document-end', icons: { add: '#plus' }, profile: () => ({ toolbar, insertions: [], blockActions: [], moves: () => [] }) },
     };
     const editor = api.mount(mountOptions);
     const ready = await editor.ready;

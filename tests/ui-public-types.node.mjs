@@ -135,6 +135,10 @@ type AuthorTools = Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'focusMod
 const toggles: AuthorTools = {focusMode:true,typewriter:true,find:true,outline:true};
 const icons: ActualUi.UiActionIcons = {strong:'/static/icons/lucide.svg#bold', add:'#plus', up:null};
 const decorated: Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'icons'> = {icons};
+type AddPolicy = Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'addFallback'>;
+const append: AddPolicy = {addFallback:'document-end'};
+// @ts-expect-error No implicit activation by a generic boolean flag.
+const ambiguous: AddPolicy = {addFallback:true};
 // @ts-expect-error Icon values are references, never HTML.
 const markup: ActualUi.UiActionIcons = {strong:'<svg></svg>'};
 // @ts-expect-error No live node or callback receives control ownership.
