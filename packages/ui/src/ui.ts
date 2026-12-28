@@ -61,7 +61,7 @@ type Pending = {
   request: MountedHostRequest; context: UiActionContext; scope: HTMLElement;
   emptyTab?: true;
   action: string | null; claimed: boolean; abort: AbortController | null;
-  close: ((reason: UiCloseReason) => void) | null; closed: boolean;
+  close: ((reason: UiCloseReason) => void) | null; closed: UiCloseReason | null;
 };
 type Availability = { available: boolean; reason: string; message?: UiText; diagnostic?: string; active: string | null; failure: UiFailure | null };
 type Control = {
@@ -709,7 +709,7 @@ class Ui implements EditorUi {
     if (!same(context.state.stamp, editor.capture()) || !same(context.context, editor.context())) {
       editor.hostRequests.release(captured.request); this.#showStale(); return null;
     }
-    return this.#pending = { request: captured.request, context, scope, action: null, claimed: false, abort: null, close: null, closed: false };
+    return this.#pending = { request: captured.request, context, scope, action: null, claimed: false, abort: null, close: null, closed: null };
   }
   #availability(commandDto: CommandDto | UiUnavailable, context: UiActionContext, toggle = false): Availability {
     if ('status' in commandDto) return { available: false, reason: commandDto.message[this.#locale], message: commandDto.message, active: null, failure: null };
@@ -1068,7 +1068,7 @@ class Ui implements EditorUi {
       if (control.scope === 'move') { this.#openPopup('move', undefined, keyboard); return; }
       const pending = this.#popup && control.scope === 'popup' ? this.#popup.pending : this.#capture(this.#scope(control));
       if (!pending) return;
-      if (control.action?.kind === 'host') { this.#openHost(control.action, pending); return; }
+      if (control.action?.kind === 'host') { this.#openHost(control.action, pending, control); return; }
       const item = control.choice?.command ?? (control.action ? this.#commandAction(control.action, pending.context) : null);
       if (!item) throw new UiError('ui.callback_failed');
       const owned = unavailable(item) ?? command(item), availability = this.#availability(owned, pending.context, control.action?.kind === 'toggle');
@@ -1162,15 +1162,42 @@ class Ui implements EditorUi {
     }, () => this.#closeHost(pending, 'destroyed'));
     this.#emit(Object.freeze({ status: 'submitted', action: actionId, submission: result.submission, focus: result.focus }));
   }
-  #openHost(item: UiHostAction, pending: Pending): void {
+  #triggerBounds(control: Control, item: UiHostAction, pending: Pending, returning = false) {
+    const options = this.#options;
+    if (!options || this.#destroyed || pending.closed || !pending.scope.isConnected || !options.editorElement.isConnected) return null;
+    if (returning ? this.#pending || !this.#ownedFocus(pending.scope) : this.#pending !== pending || pending.claimed) return null;
+    const toolbar = control.scope === 'toolbar', panel = toolbar ? this.#toolbar : this.#gutter;
+    const slot = toolbar ? options.slots.toolbar : options.slots.gutter;
+    const button = control.button;
+    if (control.action !== item || !control.availability.available || !button.isConnected || button.ownerDocument !== this.#document
+      || panel.parentElement !== slot || button.parentElement !== panel || button.matches(':disabled') || button.closest('[inert]')
+      || this.#window.getComputedStyle(button).visibility !== 'visible') return null;
+    const { left, top, right, bottom, width, height } = button.getBoundingClientRect();
+    if (![left, top, right, bottom, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null;
+    // Cancellation consumes the request. Only the original session and stamp
+    // may receive synchronous focus, before handing control back to the host.
+    const status = options.editor.hostRequests.status(returning ? undefined : pending.request);
+    if (status.status !== 'available' || !same(status.stamp, pending.context.state.stamp)
+      || !same(status.context, pending.context.context)) return null;
+    return Object.freeze({ left, top, right, bottom, width, height });
+  }
+  #openHost(item: UiHostAction, pending: Pending, control: Control): void {
     const definition = host(item)!;
     pending.action = item.id; pending.abort = new AbortController();
     try {
-      const close = this.#callback(() => definition.open(Object.freeze({ context: pending.context, signal: pending.abort!.signal,
+      const trigger = Object.freeze({
+        bounds: () => this.#triggerBounds(control, item, pending),
+        cancelAndFocus: () => this.#cancelHost(pending, () => {
+          if (!this.#triggerBounds(control, item, pending, true)) return;
+          if (control.scope === 'toolbar') this.#rove([...this.#toolbarControls.values()], control);
+          control.button.focus({ preventScroll: true });
+        }),
+      });
+      const close = this.#callback(() => definition.open(Object.freeze({ context: pending.context, signal: pending.abort!.signal, trigger,
         accept: (value: UiJson) => this.#acceptHost(item, pending, value), cancel: () => this.#cancelHost(pending) })));
       if (typeof close !== 'function') throw new UiError('ui.callback_failed');
       pending.close = close;
-      if (this.#destroyed || pending.closed) { pending.close = null; close(this.#destroyed ? 'destroyed' : 'invalidated'); }
+      if (this.#destroyed || pending.closed) { pending.close = null; close(pending.closed ?? 'destroyed'); }
     } catch (error) { const result = this.#error(error, item.id); this.#show(result); this.#emit(result); if (!pending.claimed) this.#releasePending('refused'); }
   }
   #acceptHost(item: UiHostAction, pending: Pending, value: unknown): void {
@@ -1193,19 +1220,24 @@ class Ui implements EditorUi {
       pending.claimed = false; this.#complete(pending, item.id, owned, false);
     } catch (error) { const result = this.#error(error, item.id); this.#show(result); this.#emit(result); this.#releasePending('refused'); }
   }
-  #cancelHost(pending: Pending): void {
+  #cancelHost(pending: Pending, returnToTrigger?: () => void): void {
     if (this.#destroyed || pending.claimed || this.#pending !== pending) return;
     const owned = this.#ownedFocus(pending.scope); pending.claimed = true; this.#pending = null;
-    const result = this.#options!.editor.hostRequests.cancel(pending.request, { focus: owned });
-    if (result.status === 'cancelled') this.#emit(Object.freeze({ status: 'cancelled', action: pending.action!, restore: result.restore }));
+    const result = this.#options!.editor.hostRequests.cancel(pending.request, { focus: owned && !returnToTrigger });
+    if (result.status === 'cancelled') {
+      if (returnToTrigger && owned && result.restore?.status === 'completed' && result.restore.response.status === 'ok') {
+        try { returnToTrigger(); } catch { /* Best effort. Never retry after close or skip host cleanup. */ }
+      }
+      this.#emit(Object.freeze({ status: 'cancelled', action: pending.action!, restore: result.restore }));
+    }
     else { this.#show(result); this.#emit(result); }
     this.#closeHost(pending, 'cancelled');
-    if (result.status !== 'cancelled' && owned && this.#document.activeElement === this.#document.body) this.#add.button.focus();
+    if (!returnToTrigger && result.status !== 'cancelled' && owned && this.#document.activeElement === this.#document.body) this.#add.button.focus();
     this.#scheduleRefresh();
   }
   #closeHost(pending: Pending, reason: UiCloseReason): void {
     if (pending.closed) return;
-    pending.closed = true; pending.abort?.abort(); pending.abort = null;
+    pending.closed = reason; pending.abort?.abort(); pending.abort = null;
     const close = pending.close; pending.close = null;
     if (close) try { close(reason); } catch { this.#show(failure('ui.callback_failed', pending.action)); }
   }

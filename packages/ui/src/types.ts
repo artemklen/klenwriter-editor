@@ -25,6 +25,20 @@ export interface UiCommandAction {readonly kind:'command'|'toggle';readonly id:s
  readonly label:UiText;readonly command:UiCommandFactory;readonly nativeDisabled?:true}
 export interface UiHostAction {readonly kind:'host';readonly id:string;
  readonly label:UiText;readonly __uiHostAction:unique symbol}
+/** A single opening of a host action. No editor DOM node is exposed. */
+export interface UiHostTrigger {
+ /** Fresh viewport CSS pixels, or null if the trigger or request is no longer live. */
+ bounds(): Readonly<Pick<DOMRectReadOnly, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>> | null;
+ /** Cancel from a focused menu and return to its button when still possible. */
+ cancelAndFocus(): void;
+}
+export interface UiHostConnection<T extends UiJson> {
+ readonly context: UiActionContext;
+ readonly signal: AbortSignal;
+ readonly trigger?: UiHostTrigger;
+ accept(value: T): void;
+ cancel(): void;
+}
 export type UiAction=UiCommandAction|UiHostAction;
 export type UiCloseReason='accepted'|'cancelled'|'refused'|'invalidated'|'destroyed';
 export interface UiMoveChoice {readonly id:string;
