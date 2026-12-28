@@ -319,6 +319,7 @@ impl Endpoint for KwdjEndpoint {
 
 #[cfg(test)]
 mod tests {
+    mod reference_link;
     mod replace_ranges;
     use super::*;
     use editor_bridge::{Distribution, DistributionSession};

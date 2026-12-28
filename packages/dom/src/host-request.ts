@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-import type { CommandDto, DeepReadonly, EditorControllerV2, HostMediaIdentity, HostRequest, HostServiceReply, SessionContextV2, StampDto, Submission } from '@klenwriter/editor-sdk';
+import type { CommandDto, DeepReadonly, EditorControllerV2, HostMediaIdentity, HostReferenceIdentity, HostRequest, HostServiceReply, SessionContextV2, StampDto, Submission } from '@klenwriter/editor-sdk';
 import { fields, ownConfiguration } from './ownership.js';
 import { domRefusal, isDomRefusal } from './refusal.js';
 import type { ExactBookmark, ResultFocusPermit, SelectionOwner } from './selection.js';
@@ -8,6 +8,7 @@ import type { DomView } from './view.js';
 
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 type CommandRequest=Extract<MountedMutation,{kind:'command'}>;
+type VerifiedIdentity = {kind:'media';assetId:string} | {kind:'reference';entityId:string};
 type Failure=DomRefusal|SelectionReadFailure;
 export interface HostDispatch { readonly result:Submission|Failure; readonly permit:ResultFocusPermit|null }
 interface Configuration {
@@ -20,7 +21,8 @@ interface Configuration {
   guard():DomRefusal|null;
   report(failure:DomRefusal):DomRefusal;
   mediaIdentityAuthority?():MountEditorOptions['authorizeMediaIdentity'];
-  dispatch(request:CommandRequest,handle:HostRequest,validate:()=>Failure|null,refusalTarget?:ExactBookmark,verifiedAssetId?:string):HostDispatch;
+  referenceIdentityAuthority?():MountEditorOptions['authorizeReferenceIdentity'];
+  dispatch(request:CommandRequest,handle:HostRequest,validate:()=>Failure|null,refusalTarget?:ExactBookmark,verifiedIdentity?:VerifiedIdentity):HostDispatch;
 }
 interface Entry {
   readonly request:MountedHostRequest;
@@ -69,7 +71,16 @@ export function runMountedMediaHostService<Request, Value extends HostMediaIdent
   options: MountedHostServiceOptions<Request, Value>,
 ): MountedHostServiceStart {
   const owner = hostOwners.get(requests);
-  return owner ? owner.runService(options, true) : domRefusal('dom.invalid_options','host_request',null);
+  return owner ? owner.runService(options, 'media') : domRefusal('dom.invalid_options','host_request',null);
+}
+
+/** Authorize one reference choice for the original selected range. */
+export function runMountedReferenceHostService<Request, Value extends HostReferenceIdentity>(
+  requests: MountedHostRequests,
+  options: MountedHostServiceOptions<Request, Value>,
+): MountedHostServiceStart {
+  const owner = hostOwners.get(requests);
+  return owner ? owner.runService(options, 'reference') : domRefusal('dom.invalid_options','host_request',null);
 }
 
 function queuedFocus(submission:Extract<Submission,{status:'queued'}>,counts:{focusContinuations:number},failure:DomRefusal):Promise<HostFocus>{
@@ -200,7 +211,7 @@ export class HostRequestOwner {
   complete(request:MountedHostRequest,command:CommandDto,options:{readonly focus?:'native_result'|'none'}={}):ReturnType<MountedHostRequests['complete']>{
     return this.#complete(request,command,options,false);
   }
-  #complete(request:MountedHostRequest,command:CommandDto,options:{readonly focus?:'native_result'|'none'},restoreRefusalFocus:boolean,verifiedAssetId?:string):ReturnType<MountedHostRequests['complete']>{
+  #complete(request:MountedHostRequest,command:CommandDto,options:{readonly focus?:'native_result'|'none'},restoreRefusalFocus:boolean,verifiedIdentity?:VerifiedIdentity):ReturnType<MountedHostRequests['complete']>{
     const entry=this.#claim(request);if(isDomRefusal(entry))return this.#report(entry);
     try{
       let owned:CommandDto,focus:'native_result'|'none';
@@ -213,7 +224,7 @@ export class HostRequestOwner {
       const checked=this.#exact(entry);if('status' in checked)return isDomRefusal(checked)?this.#report(checked):checked;
       const c=this.#configuration!,handle=entry.sdk!;
       const refusalTarget=restoreRefusalFocus && focus==='native_result'?checked:undefined;
-      const dispatched=c.dispatch({kind:'command',stamp:checked.stamp as StampDto,command:owned,history_hint:{kind:'isolated'}},handle,()=>{const exact=this.#exact(entry);return 'status' in exact?exact:null;},refusalTarget,verifiedAssetId);
+      const dispatched=c.dispatch({kind:'command',stamp:checked.stamp as StampDto,command:owned,history_hint:{kind:'isolated'}},handle,()=>{const exact=this.#exact(entry);return 'status' in exact?exact:null;},refusalTarget,verifiedIdentity);
       if(isDomRefusal(dispatched.result)){
         if(refusalTarget && dispatched.result.diagnostic.publication==='none' && this.#ownsServiceFocus(entry) && this.#currentServiceTarget(entry)){
           this.#applyFocus(entry,c.selection.bookmarkFocusPermit(entry.bookmark!),'none');
@@ -266,7 +277,7 @@ export class HostRequestOwner {
       || same(configuration.view()?.readSelection(),target.selection);
   }
 
-  runService<Request, Value>(options: MountedHostServiceOptions<Request, Value>, media = false): MountedHostServiceStart {
+  runService<Request, Value>(options: MountedHostServiceOptions<Request, Value>, identity?: 'media' | 'reference'): MountedHostServiceStart {
     if (!this.#configuration) return this.#failure('dom.disposed');
     let owned: MountedHostServiceOptions<Request, Value>;
     try {
@@ -318,7 +329,7 @@ export class HostRequestOwner {
     receiver.current = () => this.#live.get(request) === entry && this.#currentServiceTarget(entry);
     receiver.receive = reply => {
       let next: CommandDto;
-      let verifiedAssetId: string | undefined;
+      let verifiedIdentity: VerifiedIdentity | undefined;
       try {
         if (!this.#currentServiceTarget(entry)) { this.release(request); return; }
         if (reply === null) { cancel('failed'); return; }
@@ -334,18 +345,26 @@ export class HostRequestOwner {
         const value = ownConfiguration(data.value as Value);
         next = ownConfiguration(command(value));
         if (!this.#currentServiceTarget(entry)) { this.release(request); return; }
-        const authorizeMediaIdentity = media ? this.#configuration?.mediaIdentityAuthority?.() : undefined;
+        const authorizeReferenceIdentity = identity === 'reference' ? this.#configuration?.referenceIdentityAuthority?.() : undefined;
+        const authorizeMediaIdentity = identity === 'media' ? this.#configuration?.mediaIdentityAuthority?.() : undefined;
         if (authorizeMediaIdentity) {
           const { assetId } = fields(value);
           if (typeof assetId !== 'string' || !assetId || assetId.length > 64) { cancel('failed'); return; }
           const authorized = authorizeMediaIdentity(Object.freeze({ assetId }), context);
           if (!receiver.current?.()) { this.release(request); return; }
           if (authorized !== true) { cancel('unavailable'); return; }
-          verifiedAssetId = assetId;
+          verifiedIdentity = { kind:'media', assetId };
+        } else if (authorizeReferenceIdentity) {
+          const { entityId } = fields(value);
+          if (typeof entityId !== 'string' || entityId.length !== 36) { cancel('failed'); return; }
+          const authorized = authorizeReferenceIdentity(Object.freeze({ entityId }), context);
+          if (!receiver.current?.()) { this.release(request); return; }
+          if (authorized !== true) { cancel('unavailable'); return; }
+          verifiedIdentity = { kind:'reference', entityId };
         }
       } catch { cancel('failed'); return; }
       if (!detach()) return;
-      try { finish(this.#complete(request,next,{focus:focusScope === undefined ? 'none' : 'native_result'},restoreRefusalFocus,verifiedAssetId),false); }
+      try { finish(this.#complete(request,next,{focus:focusScope === undefined ? 'none' : 'native_result'},restoreRefusalFocus,verifiedIdentity),false); }
       catch { finish({status:'failed',restore:null},true); }
     };
     entry.retireService = () => {

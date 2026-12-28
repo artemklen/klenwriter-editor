@@ -137,6 +137,23 @@ impl BridgeAdapter<KwdjSdkProfile<'static>> for ClipboardAdapterV2 {
         command: &CommandDto,
     ) -> Result<clipboard::SdkIntent<NodeId>, DiagnosticDto> {
         super::require_insert_objects(command)?;
+        if command.id == KWDJ_COMMANDS[3].id {
+            // An internally tagged Serde enum also accepts positional arrays.
+            // Require an object with a string tag before decoding either form.
+            let payload: serde_json::Value = editor_bridge::decode(&command.payload_json)?;
+            match payload["kind"].as_str() {
+                Some("set_reference_link") => {
+                    let crate::wire_v2::KwdjReferenceLinkIntentV2::SetReferenceLink {
+                        reference_entity_id,
+                    } = editor_bridge::decode(&command.payload_json)?;
+                    return Ok(clipboard::SdkIntent::set_reference_link(
+                        reference_entity_id,
+                    ));
+                }
+                Some("set_link") => {}
+                _ => return Err(diagnostic("sdk.invalid_dto", "")),
+            }
+        }
         if command.id == CLIPBOARD_COMMAND_ID {
             let KwdjClipboardIntentV2::InsertFragment { fragment_json } =
                 editor_bridge::decode(&command.payload_json)?;

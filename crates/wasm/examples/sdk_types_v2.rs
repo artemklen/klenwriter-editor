@@ -48,6 +48,7 @@ fn main() {
         TableCellAlignV2,
         TableBlockTargetV2,
         KwdjTableInsertIntentV2,
+        KwdjReferenceLinkIntentV2,
         KwdjTableCaptionIntentV2,
         KwdjTableCellAlignIntentV2,
         KwdjTableColumnIntentV2,

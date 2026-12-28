@@ -644,6 +644,16 @@ pub enum KwdjTableInsertIntentV2 {
 )]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum KwdjReferenceLinkIntentV2 {
+    SetReferenceLink { reference_entity_id: String },
+}
+
+#[cfg_attr(
+    all(feature = "sdk-types", not(target_arch = "wasm32")),
+    derive(ts_rs::TS)
+)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum KwdjTableCaptionIntentV2 {
     SetTableCaption {
         node: String,

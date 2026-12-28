@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 use super::*;
 
-fn leaves(session: &mut DistributionSession) -> Vec<Value> {
+pub(super) fn leaves(session: &mut DistributionSession) -> Vec<Value> {
     let current = state(session);
     let mut children = |node: &Value| {
         let response = call(

@@ -402,6 +402,7 @@ mod binding {
     }
 
     pub enum Parts<'a, I> {
+        SetReferenceLink(&'a str),
         InsertBlock(SdkSlashTarget, Option<(&'a super::Selection<I>, &'a str)>),
         VerseIndent(VerseIndent),
         Native(&'a KwdjIntent<I>, &'a [TableCaption]),
@@ -430,6 +431,7 @@ mod binding {
         type Request<I> = SdkIntent<I>;
         fn parts<I>(request: &SdkIntent<I>) -> Parts<'_, I> {
             match &request.command {
+                SdkCommand::SetReferenceLink(id) => Parts::SetReferenceLink(id),
                 SdkCommand::InsertVerse => Parts::InsertBlock(SdkSlashTarget::Verse, None),
                 SdkCommand::AcceptSlash {
                     target,
@@ -472,6 +474,7 @@ where
     fn command_id<I: Copy + Eq + Ord>(intent: &Self::Intent<I>) -> &'static str {
         let intent = match Self::parts(intent) {
             Parts::Native(intent, _) => intent,
+            Parts::SetReferenceLink(_) => return KWDJ_COMMANDS[3].id,
             Parts::VerseIndent(VerseIndent::Increase) => return INCREASE_VERSE_INDENT_COMMAND_ID,
             Parts::VerseIndent(VerseIndent::Decrease) => return DECREASE_VERSE_INDENT_COMMAND_ID,
             Parts::InsertBlock(_, Some(_)) => return KWDJ_COMMANDS[13].id,
@@ -544,6 +547,13 @@ where
     ) -> Result<CommandPresentation, Self::Error> {
         let (intent, captions) = match Self::parts(intent) {
             Parts::Native(intent, captions) => (intent, captions),
+            Parts::SetReferenceLink(id) => {
+                if !self.clipboard_v2() || table_selection(view, state.selection.copied()).is_some()
+                {
+                    return Err(refusal(KwdjErrorCode::CommandUnsupportedContext).into());
+                }
+                return inline::set_reference_link(view, state, id, plan).map_err(Into::into);
+            }
             Parts::InsertBlock(target, query) => {
                 if !self.clipboard_v2() || table_selection(view, state.selection.copied()).is_some()
                 {

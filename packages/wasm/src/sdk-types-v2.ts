@@ -63,6 +63,8 @@ export type TableBlockTargetV2 = { "kind": "table", headers?: [string, string], 
 
 export type KwdjTableInsertIntentV2 = { "kind": "insert_block", target: TableBlockTargetV2, };
 
+export type KwdjReferenceLinkIntentV2 = { "kind": "set_reference_link", reference_entity_id: string, };
+
 export type KwdjTableCaptionIntentV2 = { "kind": "set_table_caption", node: string, caption: string | null, };
 
 export type KwdjTableCellAlignIntentV2 = { "kind": "set_table_cell_align", align: TableCellAlignV2, };

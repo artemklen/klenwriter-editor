@@ -725,6 +725,77 @@ fn ordinary_link<V: CandidateRead>(
     })
 }
 
+/// A manual reference marks only the chosen contiguous text. Never create a
+/// stored mark, replace a link or pass over a structural boundary.
+pub(super) fn set_reference_link<V: CandidateRead>(
+    view: &V,
+    state: CommandState<'_, V::Id>,
+    id: &str,
+    builder: &mut PlanBuilder<'_, V::Id>,
+) -> Result<CommandPresentation, KwdjError> {
+    // Reject UUID aliases before normalization. The candidate validator also
+    // checks the UUID variant/version and resolves it against reference facts.
+    units(builder.work(), 1)?;
+    bytes(builder.work(), 256)?;
+    if id.len() != 36 || !uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id) {
+        return Err(error(KwdjErrorCode::InvalidUuid));
+    }
+    let selection = required_selection(state)?;
+    if selection.anchor == selection.focus {
+        return Err(unsupported());
+    }
+    let a = text_point(view, selection.anchor, builder.work())?;
+    let b = text_point(view, selection.focus, builder.work())?;
+    if a.block != b.block {
+        return Err(unsupported());
+    }
+    let first = a.index.min(b.index);
+    let end =
+        (a.index + usize::from(a.leaf.is_some())).max(b.index + usize::from(b.leaf.is_some()));
+    let covered = view
+        .children(a.block)
+        .and_then(|children| children.get(first..end))
+        .ok_or_else(invalid)?;
+    units(builder.work(), covered.len())?;
+    if covered.iter().any(|leaf| {
+        view.node(*leaf)
+            .is_none_or(|node| node.primitive != Primitive::Text)
+    }) {
+        return Err(unsupported());
+    }
+    let range = ordered_range(view, selection, builder.work())?;
+    if range.is_empty
+        || range.spans.is_empty()
+        || range_active(
+            view,
+            &range,
+            "org.klenwriter.kwdj/link",
+            None,
+            true,
+            builder.work(),
+        )? != ActiveState::Off
+    {
+        return Err(unsupported());
+    }
+    let mark = Mark {
+        type_id: builder
+            .charged_copy_text("org.klenwriter.kwdj/reference_link")
+            .map_err(KwdjError::operational)?,
+        attributes: Attributes::from([(
+            "reference_entity_id".into(),
+            Attribute::String(
+                builder
+                    .charged_copy_text(id)
+                    .map_err(KwdjError::operational)?,
+            ),
+        )]),
+    };
+    patch(selection, MarkEdit::Upsert(mark), builder)?;
+    Ok(CommandPresentation {
+        active: Some(ActiveState::Off),
+    })
+}
+
 pub(super) fn set_link<V: CandidateRead>(
     view: &V,
     state: CommandState<'_, V::Id>,
