@@ -247,8 +247,8 @@
     },
     {
       "path": "packages/ui/dist/style.css",
-      "bytes": 13317,
-      "sha256": "71d9e65896ed7081e2f923fc66f01c1029fa9c407b483d6ec978f8604c91e1af"
+      "bytes": 13365,
+      "sha256": "7083124b72882d4ec0eb11f3b8bce248bfa15e1afc5612c0eec3284a11273c88"
     },
     {
       "path": "packages/ui/dist/types.js",
@@ -257,8 +257,8 @@
     },
     {
       "path": "packages/ui/dist/ui.js",
-      "bytes": 114474,
-      "sha256": "d4dd6525828e73212a5ea5a242f4cc1ec6e86273ad0d4da543e44767a4c5dfdb"
+      "bytes": 115352,
+      "sha256": "44944c19744e65f1ed6c3663cc976559470f31a7dfafa0f5406d51e262be0cf9"
     },
     {
       "path": "packages/kwdj/dist/container-label.js",
@@ -739,8 +739,8 @@
     {
       "current": {
         "path": "packages/ui/src/types.ts",
-        "bytes": 4796,
-        "sha256": "0e7e1e91fa704487cc54279e2fa3766f4ece57c3681b80ee068d588bf1eceb9b"
+        "bytes": 5002,
+        "sha256": "600d5ac1fd158c0b7ffba3e79cd8258c696cd0e54afe0e8cb6c0bd3e5f274566"
       },
       "previous": {
         "path": "packages/ui/src/types.ts",
@@ -749,7 +749,7 @@
       },
       "reverse": [
         28,
-        4269,
+        4475,
         "TUlUIE9SIEFwYWNoZS0yLjAKLy8gUHVibGljIG9wdGlvbmFsIFVJIHR5cGVzOyBzZW1hbnRpY3MgcmVtYWluIGluIHRoZSBtb3VudGVkIG5hdGl2ZSBlZGl0b3IuCmltcG9ydCB0eXBlIHsgQ29tbWFuZER0bywgRGVlcFJlYWRvbmx5LCBOb2RlVmlld0R0bywgU2VsZWN0aW9uRHRvLCBTZXNzaW9uQ29udGV4dFYyLCBTdGFtcER0bywgU3RhdGVEdG8sIFN1Ym1pc3Npb24gfSBmcm9tICJAa2xlbndyaXRlci9lZGl0b3Itc2RrIjsKaW1wb3J0IHR5cGUgeyBCb29rbWFya1Jlc3RvcmUsIERvbVJlZnVzYWwsIERyYWdEZXN0aW5hdGlvbiwgRHJhZ05vZGVIZWFkZXIsIEhvc3RGb2N1cywgSW50ZXJhY3Rpb25Nb2RlLCBNb3VudGVkRWRpdG9yLCBTZWxlY3Rpb25SZWFkRmFpbHVyZSB9IGZyb20gIkBrbGVud3JpdGVyL2VkaXRvci1kb20iOwpleHBvcnQgdHlwZSBVaUxvY2FsZT0ncnUnfCdlbic7CmV4cG9ydCB0eXBlIFVpVGV4dD1SZWFkb25seTx7cnU6c3RyaW5nO2VuOnN0cmluZ30+OwpleHBvcnQgdHlwZSBVaUpzb249bnVsbHxib29sZWFufG51bWJlcnxzdHJpbmd8cmVhZG9ubHkgVWlKc29uW118e3JlYWRvbmx5W2s6c3RyaW5nXTpVaUpzb259OwpleHBvcnQgaW50ZXJmYWNlIFVpVW5hdmFpbGFibGUge3JlYWRvbmx5IHN0YXR1czondW5hdmFpbGFibGUnO3JlYWRvbmx5IGNvZGU6c3RyaW5nOwogcmVhZG9ubHkgbWVzc2FnZTpVaVRleHR9CmV4cG9ydCBpbnRlcmZhY2UgVWlCbG9ja0NvbnRleHQge3JlYWRvbmx5IG5vZGU6RGVlcFJlYWRvbmx5PE5vZGVWaWV3RHRvPjsKIHJlYWRvbmx5IHBhcmVudDpEZWVwUmVhZG9ubHk8Tm9kZVZpZXdEdG8+O3JlYWRvbmx5IGluZGV4Om51bWJlcjsKIHJlYWRvbmx5IGFuY2VzdG9yczpyZWFkb25seSBEZWVwUmVhZG9ubHk8Tm9kZVZpZXdEdG8+W119CmV4cG9ydCBpbnRlcmZhY2UgVWlBY3Rpb25Db250ZXh0IHtyZWFkb25seSBjb250ZXh0OkRlZXBSZWFkb25seTxTZXNzaW9uQ29udGV4dFYyPjsKIHJlYWRvbmx5IHN0YXRlOkRlZXBSZWFkb25seTxTdGF0ZUR0bz47cmVhZG9ubHkgY2F0YWxvZzpyZWFkb25seSBzdHJpbmdbXTsKIHJlYWRvbmx5IGJsb2NrOlVpQmxvY2tDb250ZXh0fG51bGx9CmV4cG9ydCB0eXBlIFVpQ29tbWFuZEZhY3Rvcnk9KGNhcHR1cmVkOlVpQWN0aW9uQ29udGV4dCk9PkNvbW1hbmREdG98VWlVbmF2YWlsYWJsZTsKZXhwb3J0IGludGVyZmFjZSBVaUNvbW1hbmRBY3Rpb24ge3JlYWRvbmx5IGtpbmQ6J2NvbW1hbmQnfCd0b2dnbGUnO3JlYWRvbmx5IGlkOnN0cmluZzsKIHJlYWRvbmx5IGxhYmVsOlVpVGV4dDtyZWFkb25seSBjb21tYW5kOlVpQ29tbWFuZEZhY3Rvcnl9CmV4cG9ydCBpbnRlcmZhY2UgVWlIb3N0QWN0aW9uIHtyZWFkb25seSBraW5kOidob3N0JztyZWFkb25seSBpZDpzdHJpbmc7CiByZWFkb25seSBsYWJlbDpVaVRleHQ7cmVhZG9ubHkgX191aUhvc3RBY3Rpb246dW5pcXVlIHN5bWJvbH0KZXhwb3J0IHR5cGUgVWlBY3Rpb249VWlDb21tYW5kQWN0aW9ufFVpSG9zdEFjdGlvbjsKZXhwb3J0IHR5cGUgVWlDbG9zZVJlYXNvbj0nYWNjZXB0ZWQnfCdjYW5jZWxsZWQnfCdyZWZ1c2VkJ3wnaW52YWxpZGF0ZWQnfCdkZXN0cm95ZWQnOwpleHBvcnQgaW50ZXJmYWNlIFVpTW92ZUNob2ljZSB7cmVhZG9ubHkgaWQ6c3RyaW5nOwogcmVhZG9ubHkgZGlyZWN0aW9uOid1cCd8J2Rvd24nfCduZXN0J3wndW5uZXN0JztyZWFkb25seSBsYWJlbDpVaVRleHQ7CiByZWFkb25seSBjb21tYW5kOkNvbW1hbmREdG98VWlVbmF2YWlsYWJsZX0KZXhwb3J0IGludGVyZmFjZSBVaVNsYXNoUmFuZ2Uge3JlYWRvbmx5IHJhbmdlOkRlZXBSZWFkb25seTxTZWxlY3Rpb25EdG8+O3JlYWRvbmx5IGxpdGVyYWw6c3RyaW5nfQpleHBvcnQgaW50ZXJmYWNlIFVpU2xhc2hDaG9pY2Uge3JlYWRvbmx5IGlkOnN0cmluZztyZWFkb25seSBsYWJlbDpVaVRleHQ7CiByZWFkb25seSBrZXl3b3JkczpSZWFkb25seTx7cnU6cmVhZG9ubHkgc3RyaW5nW107ZW46cmVhZG9ubHkgc3RyaW5nW119PjsKIHJlYWRvbmx5IGNvbW1hbmQ6KGNhcHR1cmVkOlVpQWN0aW9uQ29udGV4dCxzbGFzaDpVaVNsYXNoUmFuZ2V8bnVsbCk9PkNvbW1hbmREdG98VWlVbmF2YWlsYWJsZX0KZXhwb3J0IGludGVyZmFjZSBVaVNsYXNoUHJvZmlsZSB7cmVhZG9ubHkgdGV4dEJsb2NrVHlwZXM6cmVhZG9ubHkgc3RyaW5nW107cmVhZG9ubHkgY2hvaWNlczpyZWFkb25seSBVaVNsYXNoQ2hvaWNlW119CmV4cG9ydCBpbnRlcmZhY2UgVWlEcmFnQ29udGV4dCB7cmVhZG9ubHkgY29udGV4dDpEZWVwUmVhZG9ubHk8U2Vzc2lvbkNvbnRleHRWMj47CiByZWFkb25seSBzdGFtcDpEZWVwUmVhZG9ubHk8U3RhbXBEdG8+O3JlYWRvbmx5IHNvdXJjZTpEcmFnTm9kZUhlYWRlcn0KZXhwb3J0IHR5cGUgVWlEcmFnRmFjdG9yeT0oY2FwdHVyZWQ6VWlEcmFnQ29udGV4dCxkZXN0aW5hdGlvbjpEcmFnRGVzdGluYXRpb24pPT5Db21tYW5kRHRvfFVpVW5hdmFpbGFibGU7CmV4cG9ydCBpbnRlcmZhY2UgVWlEcmFnUHJvZmlsZSB7cmVhZG9ubHkgbW92ZTpVaURyYWdGYWN0b3J5fQpleHBvcnQgaW50ZXJmYWNlIFVpUHJvZmlsZSB7cmVhZG9ubHkgdG9vbGJhcjpyZWFkb25seSBVaUFjdGlvbltdOwogcmVhZG9ubHkgaW5zZXJ0aW9uczpyZWFkb25seSBVaUNvbW1hbmRBY3Rpb25bXTsKIHJlYWRvbmx5IGJsb2NrQWN0aW9uczpyZWFkb25seSBVaUhvc3RBY3Rpb25bXTsKIHJlYWRvbmx5IHNsYXNoPzpVaVNsYXNoUHJvZmlsZTsKIHJlYWRvbmx5IGRyYWc/OlVpRHJhZ1Byb2ZpbGU7CiByZWFkb25seSBtb3ZlczooYzpVaUFjdGlvbkNvbnRleHQgJiB7cmVhZG9ubHkgYmxvY2s6VWlCbG9ja0NvbnRleHR9KT0+CiAgcmVhZG9ubHkgVWlNb3ZlQ2hvaWNlW118VWlVbmF2YWlsYWJsZX0KZXhwb3J0IHR5cGUgVWlGYWlsdXJlPURvbVJlZnVzYWx8U2VsZWN0aW9uUmVhZEZhaWx1cmV8UmVhZG9ubHk8e3N0YXR1czondWlfcmVmdXNlZCc7CiBjb2RlOid1aS5pbnZhbGlkX29wdGlvbnMnfCd1aS51bmF2YWlsYWJsZSd8J3VpLmNhbGxiYWNrX2ZhaWxlZCd8J3VpLmxpbWl0J3wndWkuZGlzcG9zZWQnOwogYWN0aW9uOnN0cmluZ3xudWxsfT47CmV4cG9ydCB0eXBlIFVpUmVzdWx0PVVpRmFpbHVyZXxSZWFkb25seTx7c3RhdHVzOidzdWJtaXR0ZWQnO2FjdGlvbjpzdHJpbmc7CiBzdWJtaXNzaW9uOlN1Ym1pc3Npb247Zm9jdXM6UHJvbWlzZTxIb3N0Rm9jdXM+fT58UmVhZG9ubHk8ewogc3RhdHVzOidjYW5jZWxsZWQnO2FjdGlvbjpzdHJpbmc7cmVzdG9yZTpCb29rbWFya1Jlc3RvcmV8bnVsbH0+Ow=="
       ]
     },
@@ -1190,8 +1190,8 @@
     },
     {
       "path": "packages/ui/src/ui.ts",
-      "bytes": 107000,
-      "sha256": "fbfe2fa57998691fca2861df85b7b1c880974284dea5fdcce1e9f9a56963810a"
+      "bytes": 107859,
+      "sha256": "34d0f7fe33d63920a54dcd8b98d488d81066b4c5c214733ff3be95123cee03d9"
     },
     {
       "path": "packages/kwdj/src/slash-candidates.generated.ts",
@@ -1230,8 +1230,8 @@
     },
     {
       "path": "packages/ui/src/style.css",
-      "bytes": 13317,
-      "sha256": "71d9e65896ed7081e2f923fc66f01c1029fa9c407b483d6ec978f8604c91e1af"
+      "bytes": 13365,
+      "sha256": "7083124b72882d4ec0eb11f3b8bce248bfa15e1afc5612c0eec3284a11273c88"
     },
     {
       "path": "packages/ui/src/typewriter-owner.ts",

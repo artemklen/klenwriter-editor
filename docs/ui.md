@@ -304,7 +304,9 @@ anchor даёт geometry_unsupported; focus может быть null. `visible` 
 Пределы: 256rawrectangles,128distinct inspected ancestors,1024selected objects.
 Heterogeneous clipping, transforms, CSS zoom, vertical writing, rounded clipping
 и iframe могут быть unsupported. Page zoom измеряется в CSS coordinates.
-Toolbar располагается рядом с видимым native selection/caret, когда над ним
+### Размещение панелей
+
+По умолчанию обе панели используют режим `auto`. Toolbar располагается рядом с видимым native selection/caret, когда над ним
 или под ним достаточно места. Собственный flow box сохраняется, поэтому
 позиционирование не сдвигает документ. При unsupported/busy/stale geometry,
 невидимом выделении или нехватке места сохраняется исходный sticky/normal-flow
@@ -317,6 +319,31 @@ cleanup не задерживается; release вне UI допускает в
 обычном refresh без нового глобального pointer listener.
 Stylesheet внешний; finite CSSOM positioning
 проверяется под strict CSP, без unsafe-inline и переноса UA-style exception на UI.
+
+В `createEditorUi` и в настройках `ui` Vanilla можно выбрать размещение
+для каждой панели отдельно. Например, оставьте инструменты в строке формы,
+а меню блока разрешите перемещать вслед за текущим блоком.
+
+```ts
+const ui = createEditorUi({
+  editor, editorElement, slots, locale: 'ru', profile,
+  placement: { toolbar: 'flow', gutter: 'auto' },
+});
+```
+
+Для обеих панелей в раскрываемых инструментах главы задайте
+`placement: { toolbar: 'flow', gutter: 'flow' }`. В режиме `flow` панель
+занимает место в слоте хоста. UI не измеряет её якорь для размещения
+и не записывает смещения. Toolbar также перестаёт прилипать к краю окна.
+Размеры, сетку и закрепление шапки задаёт хост. Пропущенное поле сохраняет
+`auto`. Настройки читаются при создании UI.
+
+Определение блока под указателем, перетаскивание и меню команд по-прежнему
+используют собственную геометрию. При смешанном размещении плавающая
+панель инструментов учитывает границы соседних элементов, чтобы избежать
+перекрытия. Команды, клавиатурная навигация и доступные имена сохраняются.
+
+### Проверки
 
 `npm run test:ui` выполняет frozen data check, actual native/packaged WASM semantic
 vectors, controlled owner policy tests, declaration consumer и mounted

@@ -137,6 +137,12 @@ const icons: ActualUi.UiActionIcons = {strong:'/static/icons/lucide.svg#bold', a
 const decorated: Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'icons'> = {icons};
 type AddPolicy = Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'addFallback'>;
 const append: AddPolicy = {addFallback:'document-end'};
+const placement: ActualUi.UiPanelPlacement = {toolbar:'flow'};
+const layout: Pick<Parameters<typeof ActualUi.createEditorUi>[0], 'placement'> = {placement};
+// @ts-expect-error An arbitrary CSS position is not a panel policy.
+const sticky: ActualUi.UiPanelPlacement = {gutter:'sticky'};
+// @ts-expect-error Add and its menu do not use toolbar placement.
+const extra: ActualUi.UiPanelPlacement = {entry:'flow'};
 // @ts-expect-error No implicit activation by a generic boolean flag.
 const ambiguous: AddPolicy = {addFallback:true};
 // @ts-expect-error Icon values are references, never HTML.

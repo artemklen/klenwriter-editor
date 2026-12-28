@@ -6,6 +6,11 @@ export type UiLocale='ru'|'en';
 export type UiText=Readonly<{ru:string;en:string}>;
 /** Action ID to host SVG symbol. Local fragments or same-origin, root-relative sprites only. */
 export type UiActionIcons = Readonly<Record<string, `#${string}` | `/${string}.svg#${string}` | null | undefined>>;
+/** Each panel follows its anchor when possible by default. Flow keeps it in its host slot. */
+export interface UiPanelPlacement {
+ readonly toolbar?: 'auto' | 'flow';
+ readonly gutter?: 'auto' | 'flow';
+}
 export type UiJson=null|boolean|number|string|readonly UiJson[]|{readonly[k:string]:UiJson};
 export interface UiUnavailable {readonly status:'unavailable';readonly code:string;
  readonly message:UiText}
