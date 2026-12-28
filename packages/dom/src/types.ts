@@ -159,6 +159,11 @@ export interface SelectionBookmark {
 export interface SelectionReadFailure { readonly status: 'sdk_failure'; readonly response: Response }
 export type BookmarkCapture = { readonly status: 'captured'; readonly bookmark: SelectionBookmark } | DomRefusal | SelectionReadFailure;
 export type BookmarkRestore = Submission | DomRefusal | SelectionReadFailure;
+/** A synchronous snapshot for an immediate host command, without a retained bookmark. */
+export type ShortcutCapture =
+  | Readonly<{ status: 'captured'; stamp: DeepReadonly<StampDto>; selection: DeepReadonly<SelectionDto> }>
+  | Readonly<{ status: 'cancelled'; reason: 'aborted' | 'repeat' | 'inactive' }>
+  | DomRefusal | SelectionReadFailure;
 /** Identity of the exact saved chapter, supplied independently by the host. */
 export interface WritingPositionKey {
   readonly chapterId: string;
@@ -182,6 +187,8 @@ export interface SelectedTableCell {
   readonly align: 'left' | 'center' | 'right' | null;
 }
 export interface MountedSelectionController {
+  /** Once per live editor keydown. May synchronize selection before returning the command stamp. */
+  captureForShortcut?(event: KeyboardEvent, options?: { readonly signal?: AbortSignal }): ShortcutCapture;
   /** Authored row and first effective column of the current native focus cell. */
   tableCell?(): Readonly<SelectedTableCell> | null;
   /** Capture a collapsed text caret after the host has saved the document. */
