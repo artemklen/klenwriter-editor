@@ -143,15 +143,17 @@ function applyMode(
   }
 }
 
+type MountScope = 'alpha' | 'kwdj';
+
 interface PreparedMount {
   readonly options: MountEditorInput;
   readonly flags: InteractionFlags;
   readonly locale: UiLocale;
   readonly ui: unknown;
-  readonly allowedNodeTypes: readonly string[];
+  readonly allowedNodeTypes: readonly string[] | undefined;
 }
 
-function prepareMount(options: VanillaMountInput): PreparedMount {
+function prepareMount(options: VanillaMountInput, scope: MountScope): PreparedMount {
   const {
     readOnly: readOnlyOption, disabled: disabledOption, locale: localeDescriptor, ui: uiDescriptor, ...descriptors
   } = Object.getOwnPropertyDescriptors(options);
@@ -162,14 +164,24 @@ function prepareMount(options: VanillaMountInput): PreparedMount {
   const mode = descriptors.mode?.value;
   const nativeOptions = dataValue(descriptors.editor?.value, 'options');
   const profile = dataValue(dataValue(nativeOptions, 'profile'), 'profile_id');
-  const allowedNodeTypes = typeof profile === 'string' && Object.hasOwn(alphaBlockTypes, profile)
-    ? alphaBlockTypes[profile as keyof typeof alphaBlockTypes]
-    : [];
+  let allowedNodeTypes: readonly string[] | undefined;
+  if (scope === 'kwdj') {
+    const definition = dataValue(descriptors.renderers?.value, 'definition');
+    const binding = dataValue(dataValue(definition, 'binding'), 'profile');
+    if (profile !== 'org.klenwriter.kwdj' || dataValue(binding, 'profile_id') !== profile) {
+      throw new TypeError('Expected KWDJ options and renderers');
+    }
+    // DOM still checks catalog identity, registry, profile version and every rendered node.
+  } else {
+    allowedNodeTypes = typeof profile === 'string' && Object.hasOwn(alphaBlockTypes, profile)
+      ? alphaBlockTypes[profile as keyof typeof alphaBlockTypes]
+      : [];
+  }
   const flags: InteractionFlags = {
     readOnly: readOnly ?? (mode === 'readOnly' || dataValue(nativeOptions, 'access') === 'read_only'),
     disabled: disabled ?? (mode === 'disabled'),
   };
-  if (!readOnlyOption && !disabledOption && !localeDescriptor && !uiDescriptor) {
+  if (scope === 'alpha' && !readOnlyOption && !disabledOption && !localeDescriptor && !uiDescriptor) {
     return { options, flags, locale, ui, allowedNodeTypes };
   }
 
@@ -208,6 +220,19 @@ function createChrome(editor: MountedEditor, prepared: PreparedMount): EditorUi 
 
 function attachChrome(editor: MountedEditor, state: InteractionState, prepared: PreparedMount): void {
   let retired = false;
+  const replaceDocument = editor.replace.bind(editor);
+  Object.defineProperty(editor, 'replace', {
+    configurable: true,
+    writable: true,
+    async value(input: Uint8Array) {
+      try {
+        return await replaceDocument(input);
+      } finally {
+        // A refused replacement can retire host requests without a revision event.
+        state.chrome?.ui.refresh();
+      }
+    },
+  });
   const destroyEditor = editor.destroy.bind(editor);
   Object.defineProperty(editor, 'destroy', {
     configurable: true,
@@ -246,13 +271,25 @@ function attachChrome(editor: MountedEditor, state: InteractionState, prepared: 
   Object.defineProperty(editor, 'uiReady', { value: uiReady });
 }
 
+/** Admit only alphaBlockTypes on open and replacement. */
 export function mount(options: VanillaMountInput): VanillaEditor;
 // Keep the mutable options shape for existing Parameters<typeof mount> wrappers.
 export function mount(options: VanillaMountOptions): VanillaEditor;
 export function mount(options: VanillaMountInput): VanillaEditor {
+  return mountVanilla(options, 'alpha');
+}
+
+/** Open the full KWDJ profile with the supplied renderer catalog and matching registry. */
+export function mountKwdj(options: VanillaMountInput): VanillaEditor;
+export function mountKwdj(options: VanillaMountOptions): VanillaEditor;
+export function mountKwdj(options: VanillaMountInput): VanillaEditor {
+  return mountVanilla(options, 'kwdj');
+}
+
+function mountVanilla(options: VanillaMountInput, scope: MountScope): VanillaEditor {
   let prepared: PreparedMount;
   try {
-    prepared = prepareMount(options);
+    prepared = prepareMount(options, scope);
   } catch {
     return refuseInvalidMount();
   }

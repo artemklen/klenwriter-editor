@@ -12,8 +12,15 @@ to serve WASM and the JavaScript helpers at the site root or under a path such a
 
 To test a local build, follow the
 [candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
-with the example from the same checkout. The instructions below use the
-published release and its matching example files.
+with the example from the same checkout. The
+[1.6.0 example](../examples/vanilla-quickstart/app.mjs) uses `mountKwdj`.
+Choose **Open chapter sample**, edit a verse line and a table cell, then
+**Save**. Refresh the page and choose **Reopen saved**. The edited lines,
+indent and table should all return. Use the [package guide](workspace.md)
+to match the renderer and registry for a chapter with table captions.
+
+The instructions below use published 1.5.0 packages and their matching
+example. In that version, use `mountEditor` for a full KWDJ chapter.
 
 ## Start with npm
 
@@ -41,7 +48,7 @@ npm start
 
 Choose **Open image sample** to display a centered illustration with an editable caption. The host maps its asset ID to the local `hills.png` file.
 
-The app uses `mount` and `export` from `@klenwriter/editor`. It waits for `ready` before exporting, and calls `destroy` before it mounts the saved bytes. The development server serves the WASM binary and its JavaScript alongside the app. Save stores the JSON in local storage for the page's origin. Keep the address and port the same when testing reload.
+The 1.5.0 app uses `mount` and `export` from `@klenwriter/editor`. It waits for `ready` before exporting, and calls `destroy` before it mounts the saved bytes. The development server serves the WASM binary and its JavaScript alongside the app. Save stores the JSON in local storage for the page's origin. Keep the address and port the same when testing reload.
 
 ## Install in a clean directory
 

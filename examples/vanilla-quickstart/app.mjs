@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-import { destroy, export as exportDocument, mount } from '@klenwriter/editor';
+import { destroy, export as exportDocument, mountKwdj } from '@klenwriter/editor';
 import '@klenwriter/editor/style.css';
 import { createKwdjRenderers } from '@klenwriter/editor-kwdj/dom';
 import { loadSdkV2, sdkAbiV2, sdkBuildId } from '@klenwriter/editor-sdk';
@@ -25,7 +25,7 @@ async function open(input) {
     const closed = sdk.status === 'queued' ? await sdk.completion : sdk.response;
     if (closed.status !== 'ok') throw new Error(JSON.stringify(closed));
   }
-  editor = mount({
+  editor = mountKwdj({
     element,
     renderers,
     editor: {
@@ -63,6 +63,23 @@ function bind(selector, run) {
   });
 }
 
+bind('#chapter-sample', async () => {
+  await open(JSON.stringify({
+    schema: 'klenwriter.document', schema_version: 1, profile: 'poetry',
+    content: [
+      { type: 'verse', content: [
+        { type: 'verse_line', content: [{ type: 'text', text: 'Mist drifts across the lake.' }] },
+        { type: 'verse_line', attrs: { indent: 2 }, content: [{ type: 'text', text: 'One boat remains.' }] },
+      ] },
+      { type: 'table', content: [{ type: 'table_row', content: [
+        { type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First draft' }] }] },
+        { type: 'table_cell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'June' }] }] },
+      ] }] },
+    ],
+  }));
+  await snapshot();
+  return 'Opened chapter sample';
+});
 bind('#image-sample', async () => {
   await open(JSON.stringify({
     schema: 'klenwriter.document', schema_version: 1, profile: 'prose',

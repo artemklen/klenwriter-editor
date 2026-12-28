@@ -1,15 +1,16 @@
 # Choose a browser editor
 
-Start with the document types your application stores. An application that
-accepts a mix of prose, verse and tables can use the same DOM entry point for
-all three. The Angular directive exposes that DOM editor to a component.
+For an application that stores prose, verse and tables, use Vanilla
+`mountKwdj` (starting with 1.6.0) or DOM `mountEditor` for all three.
+On 1.5.0, use the DOM entry point for mixed chapters. The Angular directive
+exposes the same DOM editor to a component.
 
 | Document | Plain JavaScript | Angular | KWDJ registry |
 | --- | --- | --- | --- |
-| Simple paragraph | Vanilla `mount` or DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
-| Verse with verse lines | DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
-| Table without a caption | DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
-| Table with a caption | DOM `mountEditor` | `[kwEditor]` | 1.1.0 |
+| Simple paragraph | Vanilla `mount`, `mountKwdj` or DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
+| Verse with verse lines | Vanilla `mountKwdj` or DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
+| Table without a caption | Vanilla `mountKwdj` or DOM `mountEditor` | `[kwEditor]` | 1.0.0 |
+| Table with a caption | Vanilla `mountKwdj` or DOM `mountEditor` | `[kwEditor]` | 1.1.0 |
 
 The registry column gives the minimum profile for each example. Keep the
 profile already selected for an existing document. The npm package version,
@@ -17,11 +18,12 @@ KWDJ profile and stored document schema have separate [version numbers](identity
 
 ## Packages to import
 
-- **Vanilla** — use `mount` from `@klenwriter/editor` with the KWDJ renderers
-  and SDK below. Check the [admitted nodes](../packages/vanilla/README.md#alpha-node-types).
-  A verse or table returns `dom.renderer_missing` even with the KWDJ catalog.
-  Destroy the refused host, keep the original bytes and open them with the DOM adapter.
-  [Vanilla example](quickstart-vanilla.md)
+- **Vanilla** — import [`mountKwdj`](../packages/vanilla/README.md#full-kwdj) from
+  `@klenwriter/editor` and use the KWDJ renderers and SDK below.
+  The original `mount` keeps its [alpha list](../packages/vanilla/README.md#alpha-node-types)
+  on open and replacement. A table or verse returns `dom.renderer_missing`.
+  Keep the original bytes, destroy the refused host and pass those bytes to
+  `mountKwdj` or `mountEditor`. See the [Vanilla example](quickstart-vanilla.md).
 - **DOM** — import `mountEditor` from `@klenwriter/editor-dom`, the renderer
   and registry from `@klenwriter/editor-kwdj`, and the loader from
   `@klenwriter/editor-sdk`. The SDK brings in the [WASM assets](../packages/wasm/README.md).
@@ -77,9 +79,14 @@ export async function openDocument(element, input) {
 }
 ```
 
+For Vanilla 1.6.0, import `mountKwdj` and `@klenwriter/editor/style.css` from the
+Vanilla package in place of the DOM imports. Call `mountKwdj` with the same
+object as `mountEditor`. Both use the supplied renderer and registry on
+`replace()`. Open a fresh host to switch profiles.
+
 Starting with 1.6.0, TypeScript hosts can pass
 `renderers.definition.binding.profile` directly to `mountEditor`, Vanilla
-`mount` and SDK `createEditor`. For a separate options object, use
+`mount`, `mountKwdj` and SDK `createEditor`. For a separate options object, use
 `satisfies CreateEditorInputV2['options']` from `@klenwriter/editor-sdk`.
 Use `MountEditorInput` or `VanillaMountInput` for the corresponding mount
 configuration. Angular has a [configuration helper](quickstart-angular.md#let-the-angular-directive-own-the-toolbar).
