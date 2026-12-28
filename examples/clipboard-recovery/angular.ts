@@ -18,6 +18,10 @@ export function chapterPaste(container: HTMLElement, label: string, options: Kle
           panel.onPasteResult(outcome);
           clipboard?.onPasteResult?.(outcome);
         },
+        onPasteRecoveryReady(outcome) {
+          panel.onPasteRecoveryReady(outcome);
+          return clipboard?.onPasteRecoveryReady?.(outcome);
+        },
       },
     } satisfies KlenwriterEditorOptions,
     ready(directive: KlenwriterEditorDirective) {

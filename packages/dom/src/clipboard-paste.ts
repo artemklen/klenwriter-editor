@@ -11,6 +11,7 @@ export interface ClipboardTarget {
   readonly selection: DeepReadonly<SelectionDto>; readonly intent: bigint;
 }
 interface Operation {
+  readonly id: symbol;
   target: ClipboardTarget | null; capture: ClipboardCapture | null; diagnostics: readonly string[];
   cancelled: DomCode | null; deadline: number | null; phase: 'capture' | 'decode' | 'native'; timer: number | null;
   settled: Promise<void>; finish: () => void;
@@ -22,7 +23,8 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
   readonly captureTarget: () => ClipboardTarget | DomRefusal; readonly copyBusy: () => boolean;
 }) {
   const win = options.element.ownerDocument.defaultView!;
-  let live: Operation | null = null, retained: ClipboardRecovery | null = null, destroyed = false;
+  let live: Operation | null = null, destroyed = false, transferPending = false;
+  let retained: { owner: symbol; value: ClipboardRecovery } | null = null;
   const now = () => (win.performance ?? globalThis.performance).now();
   const failure = (code: DomCode, publication: 'none' | 'unknown' = 'none') => domRefusal(code, 'clipboard', options.capture(), null, null, publication);
   const result = (status: ClipboardPasteOutcome['status'], refusal: ClipboardPasteOutcome['failure'], operation?: Operation,
@@ -31,8 +33,8 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
       recovery: operation?.capture ? operation.phase === 'decode' ? 'pending' : 'retained' : 'none'});
   function retain(operation: Operation, reason: string) {
     if (!operation.capture) return;
-    retained = Object.freeze({format: 'clipboard-recovery/1', capture: operation.capture, reason,
-      diagnostics: operation.diagnostics, stamp: operation.target?.stamp ?? null, context: operation.target?.context ?? null});
+    retained = { owner: operation.id, value: Object.freeze({format: 'clipboard-recovery/1', capture: operation.capture, reason,
+      diagnostics: operation.diagnostics, stamp: operation.target?.stamp ?? null, context: operation.target?.context ?? null}) };
     operation.capture = null;
   }
   function current(operation: Operation): DomRefusal | null {
@@ -47,8 +49,8 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
   }
   function notify(value: ClipboardPasteOutcome) {
     Object.freeze(value);
+    if (!destroyed && isDomRefusal(value.failure)) { try { options.report(value.failure); } catch { /* Receipt is final. */ } }
     if (!destroyed) {
-      if (isDomRefusal(value.failure)) { try { options.report(value.failure); } catch { /* Receipt is final. */ } }
       try { options.onPasteResult?.(value); } catch { /* Host observation cannot alter publication. */ }
     }
     return value;
@@ -104,7 +106,7 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
     const guard = options.guard('paste'); if (guard) return Promise.resolve(notify(result('refused', guard)));
     const target = options.captureTarget(); if (isDomRefusal(target)) return Promise.resolve(notify(result('refused', target)));
     let finish!: () => void;
-    const operation: Operation = {target, capture: null, diagnostics: Object.freeze([]), cancelled: null, deadline: null, phase: 'capture', timer: null,
+    const operation: Operation = {id: Symbol(), target, capture: null, diagnostics: Object.freeze([]), cancelled: null, deadline: null, phase: 'capture', timer: null,
       settled: new Promise<void>(resolve => { finish = resolve; }), finish: () => finish()};
     live = operation;
     // Sole DataTransfer access. This completes synchronously before any await/import/callback.
@@ -130,13 +132,36 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
       operation.timer = win.setTimeout(() => { operation.cancelled ??= 'dom.clipboard_timeout'; operation.timer = null;
         resolve(result('refused', failure(operation.cancelled), operation)); }, DEADLINE_MS);
     });
-    return Promise.race([decodeAndInsert(operation, input), timeout]).then(notify);
+    const outcome = Promise.race([decodeAndInsert(operation, input), timeout]).then(notify);
+    // Observe the winning receipt first, even if the decoder settled in the
+    // same turn. A previous owner cannot signal a newer retained capture.
+    if (options.onPasteRecoveryReady) {
+      void outcome.then(async receipt => {
+        if (destroyed || receipt.recovery !== 'pending') return;
+        await operation.settled;
+        if (!destroyed && retained?.owner === operation.id) return options.onPasteRecoveryReady?.(receipt);
+      }).catch(() => { /* The observer cannot alter the outcome or consume the slot by throwing. */ });
+    }
+    return outcome;
     } catch { return refuse('dom.clipboard_decode_failed', 'preflight_failed'); }
   }
   function cancel(code: DomCode) { if (live) live.cancelled ??= code; }
-  function takeRecovery(): ClipboardRecovery | null { const value = retained; retained = null; return value; }
+  function takeRecovery(): ClipboardRecovery | null {
+    if (transferPending) return null;
+    const value = retained?.value ?? null;
+    retained = null;
+    return value;
+  }
   function transfer(): ClipboardRecoveryTransfer {
-    if (live) return Object.freeze({status: 'pending', completion: live.settled.then(takeRecovery)});
+    if (live) {
+      // Reserve the slot for the destroy receipt, including the interval between
+      // decoder cleanup and this promise reaction.
+      transferPending = true;
+      return Object.freeze({status: 'pending', completion: live.settled.then(() => {
+        transferPending = false;
+        return takeRecovery();
+      })});
+    }
     return Object.freeze({status: 'transferred', recovery: takeRecovery()});
   }
   return {
@@ -147,6 +172,6 @@ export function attachPaste(options: ClipboardOwnerConfiguration & {
     busy: () => live !== null,
     destroy() { destroyed = true; cancel('dom.disposed'); },
     resources: () => Object.freeze({pending: live ? 1 : 0, continuations: live ? 1 : 0,
-      retainedUtf16Units: live?.capture?.retainedUtf16Units ?? retained?.capture.retainedUtf16Units ?? 0,
+      retainedUtf16Units: live?.capture?.retainedUtf16Units ?? retained?.value.capture.retainedUtf16Units ?? 0,
       retainedRecoveries: retained ? 1 : 0, retiredParsers: live?.phase === 'decode' && live.cancelled ? 1 : 0})};
 }

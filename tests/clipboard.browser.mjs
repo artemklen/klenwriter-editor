@@ -913,6 +913,82 @@ for (const close of [false, true]) {
   });
 }
 
+const readySignal = { same: true, pending: 0, retainedRecoveries: 1, retiredParsers: 0 };
+async function timeoutPaste(page, id, beforeDeadline) {
+  await page.clock.install();
+  await call(page, 'startPaste', id, { 'text/plain': 'delayed original' });
+  await page.waitForFunction(id => window.clipboardHost.asyncState(id).deferred, id);
+  if (beforeDeadline) await beforeDeadline();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.clock.fastForward(15100);
+  const outcome = await call(page, 'finish', id);
+  expect(outcome).toMatchObject({ recovery: 'pending', status: 'refused', submission: null });
+  expect(await call(page, 'asyncState', id)).toMatchObject({
+    recoverySignals: [], pasteResults: 1,
+    resources: { clipboard: { pending: 1, retiredParsers: 1, retainedRecoveries: 0 } },
+  });
+  return outcome;
+}
+
+for (const keep of [false, true]) {
+  test('OSR-420 no polling before explicit ' + (keep ? 'take' : 'discard') + ' after a deadline', async ({ page }) => {
+    const { id, panel } = await mountRecovery(page, 'Explicit choice', { decode: 'deferred-once', throwResult: true });
+    const before = await call(page, 'inspect', id);
+    const outcome = await timeoutPaste(page, id);
+    expect(outcome.failure.diagnostic.code).toBe('dom.clipboard_timeout');
+    const action = panel.getByRole('button', { name: keep ? 'Keep original' : 'Discard' });
+    expect(await action.isVisible()).toBe(false);
+    expect((await call(page, 'paste', id, { 'text/plain': 'busy' })).failure.diagnostic.code).toBe('dom.busy');
+    await call(page, 'resolveDecode', id);
+    // Browser timers and animation frames remain stopped throughout delivery.
+    expect(await call(page, 'asyncState', id)).toMatchObject({ recoverySignals: [readySignal], pasteResults: 2 });
+    expect(await action.isVisible()).toBe(true);
+    expect((await call(page, 'paste', id, { 'text/plain': 'again' })).failure.diagnostic.code).toBe('dom.clipboard_recovery_pending');
+    const pending = await call(page, 'inspect', id);
+    expect(pending.sourceReads.map(r => r.calls)).toEqual([['text/plain'], [], []]);
+    expect(pending.state.history).toEqual(before.state.history);
+    expect(pending.canonical).toBe(before.canonical);
+    expect(JSON.stringify(pending)).not.toContain('delayed original');
+    await page.clock.resume();
+    await action.press('Enter');
+    expect(await panel.locator('pre').allTextContents()).toEqual(keep ? ['delayed original'] : []);
+    await nextPaste(page, id);
+    expect(await call(page, 'asyncState', id)).toMatchObject({ recoverySignals: [readySignal], pasteResults: 4 });
+  });
+}
+
+test('OSR-420 replace cancels the paste but the retained original keeps its own target', async ({ page }) => {
+  const { id } = await call(page, 'mount', { decode: 'deferred' });
+  await call(page, 'select', id, plainSelection, plainDom);
+  const before = await call(page, 'inspect', id);
+  const replacement = doc([p('Fresh chapter')]);
+  const outcome = await timeoutPaste(page, id, async () => {
+    expect(response(await call(page, 'replace', id, replacement)).status).toBe('ok');
+  });
+  expect(outcome.failure.diagnostic.code).toBe('dom.stale_selection');
+  await call(page, 'resolveDecode', id);
+  expect(await call(page, 'asyncState', id)).toMatchObject({ recoverySignals: [readySignal], pasteResults: 1 });
+  const saved = await call(page, 'takeRecovery', id);
+  expect(saved.stamp).toEqual(before.state.stamp);
+  expect(saved.reason).toBe('dom.stale_selection');
+  expect(saved.capture.representations['text/plain'].text).toBe('delayed original');
+  expect(await call(page, 'takeRecovery', id)).toBeNull();
+  const after = await call(page, 'inspect', id);
+  expect(canonical(after)).toEqual(replacement);
+  expect(after.state.history.undo_entries).toBe('0');
+});
+
+test('OSR-420 destroy suppresses readiness and hands the original to the pending transfer', async ({ page }) => {
+  const { id } = await call(page, 'mount', { decode: 'deferred' });
+  await call(page, 'select', id, plainSelection, plainDom);
+  await timeoutPaste(page, id);
+  expect((await call(page, 'destroy', id)).transferStatus).toBe('pending');
+  await call(page, 'resolveDecode', id);
+  const final = await call(page, 'dispose', id);
+  expect(final.clipboardTransfer.capture.representations['text/plain'].text).toBe('delayed original');
+  expect(await call(page, 'asyncState', id)).toMatchObject({ recoverySignals: [], pasteResults: 1 });
+});
+
 test('OSR-386 destroy while retained, two independent mounts and explicit discard', async ({ page }) => {
   const a = await mountRecovery(page, 'First');
   await call(page, 'paste', a.id, mediaPaste);

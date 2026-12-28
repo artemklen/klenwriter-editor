@@ -4,5 +4,6 @@ import type { ClipboardPasteOutcome, DestroyReceipt, MountedEditor } from '@klen
 export function createPasteRecovery(container: HTMLElement, chapterLabel: string): {
   bind(mounted: MountedEditor): void;
   onPasteResult(outcome: ClipboardPasteOutcome): void;
+  onPasteRecoveryReady(outcome: ClipboardPasteOutcome): void;
   retire(transfer: DestroyReceipt['clipboardRecovery']): Promise<void>;
 };

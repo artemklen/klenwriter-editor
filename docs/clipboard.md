@@ -350,7 +350,11 @@ import { createPasteRecovery } from './panel.mjs';
 const panel = createPasteRecovery(appSidebar, chapterLabel);
 const mounted = mountEditor({
   element, editor, renderers,
-  clipboard: { codec, onPasteResult: panel.onPasteResult },
+  clipboard: {
+    codec,
+    onPasteResult: panel.onPasteResult,
+    onPasteRecoveryReady: panel.onPasteRecoveryReady,
+  },
   onRecovery: handleDocumentAndImeRecovery,
 });
 panel.bind(mounted);
@@ -372,8 +376,30 @@ composition use `onRecovery` and the separate `receipt.recovery` packet.
 | Paste outcome | What the host does |
 | --- | --- |
 | `retained` | Offer a choice. Until then the first capture blocks new pastes. |
-| `pending` | The decoder still owns the data. Check `mounted.resources().clipboard.retainedRecoveries === 1` until ready or teardown. No second result is emitted. Zero retained units can also mean an incomplete capture. |
+| `pending` | The decoder still owns the data. Wait for `onPasteRecoveryReady` or teardown. |
 | `none` | Leave any existing choice intact. A blocked retry supplies no new capture. |
+
+Since 1.6, a host can use the optional `clipboard.onPasteRecoveryReady` callback
+to remove its polling timer. `onPasteResult` still runs once per reported attempt.
+For a pending refusal, save that outcome. When the decoder actually settles and
+the capture is available, the readiness callback receives **the same frozen
+object** once. Compare by identity. Its original `recovery` field stays
+`'pending'`. The signal does not carry the source text or retry the command.
+The author can now choose whether to take or discard the capture. An incomplete
+capture can be ready even when the retained text length is zero.
+
+A mode change or document replacement can cancel the paste before its deadline.
+Check `recovery` even when the first failure code differs from
+`dom.clipboard_timeout`. A late candidate cannot edit the replacement. Recovery
+keeps the original target. Keep the decision with the original chapter.
+The outcome records why the paste stopped. The recovery also records how the
+decoder finished. If it throws after the timeout, the outcome still reports
+`dom.clipboard_timeout` and `takeRecovery()?.reason` is `decode_failed`.
+
+No readiness signal is sent for immediate refusals, after someone takes or
+releases the slot, or after destruction. A decoder that never returns keeps the
+slot occupied. On teardown, use `destroy().clipboardRecovery` instead. A pending
+transfer reserves the original for its completion promise.
 
 For Angular, create one [chapterPaste](../examples/clipboard-recovery/angular.ts)
 per directive with the options above, including a codec, and an app-owned sidebar.
