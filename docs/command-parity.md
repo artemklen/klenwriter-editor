@@ -12,7 +12,8 @@ implemented authoring remain distinct.
 | Paragraph, H2/H3; preserve H1–H6/layout | Typed Paragraph/Heading transform; explicit valid heading level, compatible align/indent/inline payload retained | Toolbar/keyboard42/43, mounted45 |
 | Strong/emphasis and pressed state | Uniform range toggle, collapsed future typing, On/Off/Mixed presentation | DOM shortcuts/input41, bubble42/43 |
 | Strike/code/sub/super/text color/highlight preservation | Closed KWDJ mark validation and generic ToggleMark payload; incompatible code/mark combinations refuse whole action | Optional controls42/43; historical Angular exposed only strong/emphasis |
-| Ordinary link set/unset, safe URL/title, reference protection | Typed SetLink/UnsetLink, authoritative validators and protected reference refusal | Opt-in host dialog for the original selected range via `runKwdjLinkDialog`. The reference picker is tracked separately. |
+| Ordinary link set/unset, safe URL/title, reference protection | Typed SetLink/UnsetLink, authoritative validators and protected reference refusal | Opt-in host dialog for the original selected range via `runKwdjLinkDialog`. |
+| Manual reference to a world entity | SDK2 marks the selected text with a verified entity UUID | [Reference picker](#manual-references) via `runKwdjReferencePicker` |
 | Paragraph Enter selected/start/middle/end/empty | Atomic split with layout/marks and exact resulting caret | Native browser routing41/45 |
 | Heading Enter start/middle/end/empty | Empty paragraph before, split heading, terminal paragraph, or empty-heading conversion | Native browser routing41/45 |
 | Code Enter/Shift+Enter | Literal LF, language preserved | Native browser routing41/45 |
@@ -73,6 +74,77 @@ Run a fresh availability query before executing. A mismatch, unsupported
 parent or denied host request leaves the query intact. Keep image and
 gallery pickers in the host. A submitted command still needs a successful
 completion before the host reports a change.
+
+## Manual references
+
+Select a name in one paragraph, heading or verse line. Run the picker while
+the original selection still belongs to the editor. The host can open a dialog
+inside a connected `focusScope` and return the chosen entity's canonical
+lowercase UUID. Search, names, access checks and the active universe belong to
+the host. Return only `{ entityId }` as the successful value. The text stays
+as written, even when the author's spelling differs from the entity's name.
+
+Supply known IDs in `profile_options_json.identities.references` as
+`{ id, status: 'exists' }`. If a chapter can mention an entity for the first
+time, install a verifier when mounting. This example assumes the host's
+`chooseAndVerifyEntity` checks the returned ID and universe against a trusted
+record, respects the signal and returns `null` on cancellation.
+
+```ts
+import { mountEditor } from '@klenwriter/editor-dom';
+import { runKwdjReferencePicker } from '@klenwriter/editor-kwdj/dom';
+
+const approvals = new WeakMap<AbortSignal, string>();
+const editor = mountEditor({
+  ...mountOptions,
+  authorizeReferenceIdentity({ entityId }, { signal }) {
+    const expected = approvals.get(signal);
+    approvals.delete(signal);
+    return !signal.aborted && expected === entityId;
+  },
+});
+
+// Invoke from the host's selection action once the editor is ready.
+function linkEntity(focusScope: HTMLElement) {
+  return runKwdjReferencePicker(editor.hostRequests, {
+    focusScope,
+    services: {
+      async pickReference(_request, { signal }) {
+        const entityId = await chooseAndVerifyEntity(focusScope, signal);
+        if (signal.aborted || entityId === null) return { status: 'cancelled' };
+        approvals.set(signal, entityId);
+        return { status: 'ok', value: { entityId } };
+      },
+    },
+  });
+}
+```
+
+For a `started` request, await `completion`. A `submitted` outcome carries a
+submission with a response or queued completion. Check for `ok` and `changed`,
+then await `focus` before removing the dialog. Keep the scope connected until
+focus settles. A cancelled or unavailable choice leaves history unchanged.
+A changed selection, replacement, mode change or destruction retires a pending
+request. Late results cannot apply to a different range.
+
+SDK2 uses the existing `org.klenwriter.kwdj/command/set-link` ID with payload
+`{ kind: 'set_reference_link', reference_entity_id: id }`. Ordinary URL actions
+still refuse to overwrite references. The picker creates one isolated Undo
+entry. A collapsed selection, a hard break, an inline atom, a block boundary
+or an existing link in the range prevents the change. One mark can span
+several formatted text leaves. The reference stores only the UUID.
+
+The mount callback verifies each picker result when configured. A new fact
+survives a successful command for the lifetime of that session, including Undo
+and Redo. Native refusal rolls it back. Direct commands can reuse verified
+facts, so hosts with command policies should inspect the payload kind and
+check permissions again when saving. Reopen with facts for the saved
+references. Each list holds up to 256 identities.
+
+A manual reference applies to that occurrence alone. For example, selecting
+the first “Мира” in “Мира Мира Мира” leaves the other two occurrences free.
+CMS auto-linking skips the marked range and may link the next matching name,
+even to the same entity. The picker makes no chapter-wide association.
 
 ## Media block parity
 

@@ -17,10 +17,19 @@ async function run(page, scenario) {
     const text = (text, marks) => marks ? {marks,text,type:'text'} : {text,type:'text'};
     const para = content => ({content,type:'paragraph'});
     const link = (href, title) => ({attrs:title === undefined ? {href} : {href,title},type:'link'});
-    const source = schema([para([text('Docs suffix')])]);
+    const reference = scenario.startsWith('reference-');
+    const source = schema([para([text(reference ? 'Мира Мира Мира' : 'Docs suffix')])]);
+    const entityId = '11111111-1111-4111-8111-111111111111';
+    const approved = [], signals = new Set();
+    const authority = reference && !['reference-known','reference-unknown'].includes(scenario)
+      ? {authorizeReferenceIdentity(identity,{signal}) {
+          approved.push({identity,live:signals.has(signal) && !signal.aborted});
+          return !scenario.endsWith('-denied') && identity.entityId === entityId;
+        }} : {};
+    const references = scenario.startsWith('reference-known') ? [{id:entityId,status:'exists'}] : [];
     const options = {abi:'editor-sdk/2',build_id:module.manifest.build_id,profile:packet.kwdjProfile,
       admission:'validate',access:'editable',registry_json:packet.kwdjRegistryJson,
-      profile_options_json:JSON.stringify({identities:{media:[],references:[]},limits:null})};
+      profile_options_json:JSON.stringify({identities:{media:[],references},limits:null})};
     const element = document.createElement('div'), scope = document.createElement('section');
     const button = document.createElement('button'), other = document.createElement('button');
     scope.setAttribute('role','dialog');
@@ -29,7 +38,7 @@ async function run(page, scenario) {
     button.textContent='Apply'; other.textContent='Continue'; scope.append(button);
     document.body.append(element,scope,other);
     let onRefusal;
-    const mount = (element,input=source) => dom.mountEditor({element,renderers:profile.kwdjBasicRenderers,
+    const mount = (element,input=source) => dom.mountEditor({element,renderers:profile.kwdjBasicRenderers,...authority,
       editor:{input:new TextEncoder().encode(input),options,loader:async()=>module},onRefusal:failure=>onRefusal?.(failure)});
     const editor = mount(element);
     const ok = response => { if (response.status !== 'ok') throw Error(JSON.stringify(response)); return response.value; };
@@ -45,7 +54,17 @@ async function run(page, scenario) {
     const checkpoint = async () => {
       const bytes = await canonical(editor), browser = document.getSelection();
       const active = document.activeElement;
+      // A mark can split a leaf at the anchor. Measure both boundaries in
+      // the editor's text so that adjacent DOM positions compare equally.
+      const offset = (node, index) => {
+        if(!element.contains(node))return null;
+        const range=document.createRange();
+        range.selectNodeContents(element);
+        range.setEnd(node,index);
+        return range.toString().length;
+      };
       return {canonical:bytes,state:structuredClone(state()),selected:browser.toString(),
+        directed:[offset(browser.anchorNode,browser.anchorOffset),offset(browser.focusNode,browser.focusOffset)],
         offsets:[browser.anchorOffset,browser.focusOffset],focus:active===element?'editor':active===button?'dialog':'outside',
         domLink:element.querySelector('a')?.getAttribute('href') ?? null,pending:editor.resources().hostRequests.pending};
     };
@@ -72,6 +91,79 @@ async function run(page, scenario) {
       };
       const set = (href,title) => ({status:'ok',value:{kind:'set',link:title===undefined?{href}:{href,title}}});
       const create = {kind:'create'};
+      if(reference) {
+        const reply = {status:'ok',value:{entityId}};
+        const command = id => kwdj.kwdjCommand({kind:'set_reference_link',reference_entity_id:id});
+        const direct = async id => completed(editor.submit({kind:'command',stamp:editor.capture(),
+          command:command(id),history_hint:{kind:'isolated'}}));
+        const pick = (answer, customCommand) => {
+          const service = (input,{signal}) => {
+            observed.push({input,signal});signals.add(signal);button.focus();
+            return answer();
+          };
+          const started = customCommand
+            ? dom.runMountedReferenceHostService(editor.hostRequests,{request:create,service,command:customCommand,focusScope:scope})
+            : profile.runKwdjReferencePicker(editor.hostRequests,{services:{pickReference:service},focusScope:scope});
+          if(started.status!=='started')throw Error(JSON.stringify(started));
+          return started.completion;
+        };
+        const outcome = async promise => {
+          const result = await promise;
+          return result.status==='submitted' ? {response:await completed(result.submission),focus:await result.focus} : {status:result.status};
+        };
+        if(['reference-new','reference-known'].includes(scenario)){
+          const add = await outcome(pick(async()=>reply));
+          const created = await checkpoint();
+          const rendered = element.querySelector('.editor-reference-placeholder')?.textContent;
+          const protectedEdit = await run(create,set('/do-not-overwrite'));
+          const protectedRange = await checkpoint();
+          await submit({kind:'history',direction:'undo'});
+          const undone = await checkpoint();
+          await submit({kind:'history',direction:'redo'});
+          const redone = await checkpoint();
+          const replaced = await completed(await editor.replace(new TextEncoder().encode(created.canonical)));
+          return {before,add,created,rendered,protectedEdit,protectedRange,undone,redone,
+            replaced:replaced.status,reopened:await canonical(editor),approved,request:observed[0].input,entityId};
+        }
+        if(['reference-unknown','reference-denied','reference-known-denied'].includes(scenario)){
+          const add = await outcome(pick(async()=>reply));
+          return {before,add,after:await checkpoint(),events,approved};
+        }
+        if(scenario==='reference-invalid'){
+          const attempts = [];
+          for(const answer of [
+            async()=>({status:'cancelled'}),async()=>({status:'unavailable'}),async()=>{throw Error('host error');},
+            ...['not-an-id',entityId.replace('-4','-0'),entityId.replace('-8','-7'),'A'+entityId.slice(1),entityId+'\n']
+              .map(id=>async()=>({status:'ok',value:{entityId:id}})),
+            async()=>({status:'ok',value:{entityId,href:'/forbidden'}}),
+          ]) attempts.push({result:await outcome(pick(answer)),after:await checkpoint()});
+          return {before,attempts,events,approved};
+        }
+        if(scenario==='reference-rollback'){
+          const otherId = '22222222-2222-4222-8222-222222222222';
+          const mismatch = await outcome(pick(async()=>reply,()=>command(otherId)));
+          const ordinary = await outcome(pick(async()=>reply,()=>kwdj.kwdjCommand({kind:'set_link',href:'/wrong',title:null})));
+          const otherResult = await direct(otherId);
+          await submit({kind:'set_selection',selection:{anchor:point(2),focus:point(2)}});
+          const collapsed = await outcome(pick(async()=>reply));
+          await submit({kind:'set_selection',selection:before.state.selection});
+          const leaked = await direct(entityId);
+          return {before,after:await checkpoint(),approved,events,mismatch,ordinary,otherResult,collapsed,leaked};
+        }
+        let finish;
+        const pending = pick(()=>new Promise(resolve=>{finish=resolve;}));
+        other.focus();
+        if(scenario==='reference-move') await submit({kind:'set_selection',selection:{anchor:point(6),focus:point(6)}});
+        else if(scenario==='reference-replace') ok(await completed(await editor.replace(new TextEncoder().encode(schema([para([text('Другая глава')])])))));
+        else if(scenario==='reference-mode') editor.setInteractionMode('readOnly');
+        else editor.destroy();
+        const current = scenario==='reference-destroy' ? null : await checkpoint();
+        finish(reply);
+        const retired = (await pending).status;
+        await Promise.resolve();
+        return {retired,current,after:current && await checkpoint(),aborted:observed[0].signal.aborted,
+          externalFocus:document.activeElement===other,approved};
+      }
       if(scenario==='success') {
         const original = '/guide?view=short#toc', changed = 'https://example.test/docs?lang=ru#intro';
         const add = await run(create,set(original));
@@ -143,6 +235,70 @@ async function run(page, scenario) {
   expect(external).toEqual([]);
   return result;
 }
+
+for(const kind of ['new','known']) test('OSR-364 reference picker marks only selected text and reopens a '+kind+' identity',async({page})=>{
+  const r=await run(page,'reference-'+kind);
+  expect(r.request).toEqual({kind:'create'});
+  expect(r.approved).toEqual(kind==='new'?[{identity:{entityId:r.entityId},live:true}]:[]);
+  expect(r.add.response.value?.effect).toBe('changed');
+  expect(r.add.focus.status).toBe('restored');
+  expect(r.rendered).toBe('Мира');
+  expect(r.created.selected).toBe('Мира');
+  for(const row of [r.before,r.created,r.undone,r.redone]) expect(row.directed).toEqual([4,0]);
+  expect(r.created.domLink).toBeNull();
+  expect(r.created.state.history.undo_entries).toBe('1');
+  expect(r.created.pending).toBe(0);
+  expect(JSON.parse(r.created.canonical).content).toEqual([{type:'paragraph',content:[
+    {type:'text',text:'Мира',marks:[{type:'reference_link',attrs:{reference_entity_id:r.entityId}}]},
+    {type:'text',text:' Мира Мира'},
+  ]}]);
+  expect(r.protectedEdit.outcome.response.status).toBe('refused');
+  expect(r.protectedRange).toEqual(r.created);
+  expect(r.undone.canonical).toBe(r.before.canonical);
+  expect(r.redone.canonical).toBe(r.created.canonical);
+  expect(r.replaced).toBe('ok');
+  expect(r.reopened).toBe(r.created.canonical);
+  await test.info().attach('reference-kwdj',{contentType:'application/json',body:r.created.canonical});
+});
+
+test('OSR-364 an unverified or denied reference does not change the selection or history',async({page})=>{
+  const unknown=await run(page,'reference-unknown'),denied=await run(page,'reference-denied');
+  const deniedExisting=await run(page,'reference-known-denied');
+  expect(unknown.add.response.status).toBe('refused');
+  for(const r of [denied,deniedExisting]){
+    expect(r.add.status).toBe('unavailable');
+    expect(r.approved).toHaveLength(1);
+  }
+  for(const r of [unknown,denied,deniedExisting]){expect(r.after).toEqual(r.before);expect(r.events).toEqual([]);}
+});
+
+test('OSR-364 refusal, exception and malformed choices never reach reference authority',async({page})=>{
+  const r=await run(page,'reference-invalid');
+  expect(r.attempts.map(row=>row.result.status)).toEqual(['cancelled','unavailable',...Array(7).fill('failed')]);
+  for(const row of r.attempts)expect(row.after).toEqual(r.before);
+  expect(r.approved).toEqual([]);
+  expect(r.events).toEqual([]);
+});
+
+test('OSR-364 approval is bound to the reference payload and rolled back on a native refusal',async({page})=>{
+  const r=await run(page,'reference-rollback');
+  expect(r.approved).toHaveLength(3);
+  for(const result of [r.mismatch.response,r.ordinary.response,r.otherResult,r.collapsed.response,r.leaked])expect(result.status).toBe('refused');
+  expect(r.after.canonical).toBe(r.before.canonical);
+  expect(r.after.state.history).toEqual(r.before.state.history);
+  expect(r.after.pending).toBe(0);
+  expect(r.events).not.toContain('document');
+});
+
+for(const kind of ['move','replace','mode','destroy']) test('OSR-364 stale choice retired on '+kind,async({page})=>{
+  const r=await run(page,'reference-'+kind);
+  expect(r.retired).toBe('retired');
+  expect(r.aborted).toBe(true);
+  expect(r.approved).toEqual([]);
+  expect(r.externalFocus).toBe(true);
+  expect(r.after).toEqual(r.current);
+  if(kind==='replace')expect(r.after.canonical).toContain('Другая глава');
+});
 
 test('OSR-155 link host creates, edits and removes the actual selected link with exact reopen and Undo', async ({page}) => {
   const r=await run(page,'success');

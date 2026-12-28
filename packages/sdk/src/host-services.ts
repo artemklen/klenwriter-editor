@@ -40,6 +40,8 @@ export type HostLinkChoice =
   | Readonly<{ kind: 'set'; link: HostLink }>
   | Readonly<{ kind: 'remove' }>;
 
+export type HostReferencePickerRequest = Readonly<{ kind: 'create' }>;
+
 export interface HostReferenceIdentity {
   readonly entityId: string;
 }
@@ -53,5 +55,6 @@ export interface HostServices {
   readonly pickMedia?: HostService<HostMediaPickerRequest, HostMediaIdentity>;
   readonly mediaMetadata?: HostService<HostMediaIdentity, HostMediaMetadata>;
   readonly editLink?: HostService<HostLinkRequest, HostLinkChoice>;
+  readonly pickReference?: HostService<HostReferencePickerRequest, HostReferenceIdentity>;
   readonly lookupReference?: HostService<HostReferenceIdentity, HostReferenceMetadata>;
 }

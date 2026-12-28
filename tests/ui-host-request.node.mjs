@@ -40,11 +40,11 @@ function harness(authorizeMediaIdentity){
   const config={element:()=>host,view:()=>view,controller:()=>controller,capture:()=>copy(state.stamp),context:()=>copy(context),selection,guard,
     report:failure=>{reports.push(failure);return failure;},
     mediaIdentityAuthority: () => authorizeMediaIdentity,
-    dispatch(request,handle,validate,refusalTarget,verifiedAssetId){
+    dispatch(request,handle,validate,refusalTarget,verifiedIdentity){
       beforeValidate?.();const failure=validate();if(failure)return {result:failure,permit:null};
       const frame=selection.beginSubmission(request,false);
       assert.equal(sdkLive.get(handle.id),handle,'the exact SDK request is forwarded');sdkLive.delete(handle.id);requests.push(copy(request));
-      authorizedMedia.push(verifiedAssetId);
+      authorizedMedia.push(verifiedIdentity?.kind === 'media' ? verifiedIdentity.assetId : undefined);
       let result;
       if(behavior==='queued'){
         result=Object.freeze({status:'queued',completion:new Promise(resolve=>{pendingResolve=resolve;})});

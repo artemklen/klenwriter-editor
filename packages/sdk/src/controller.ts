@@ -5,7 +5,7 @@ import { copyInput, DataError, freezeData, HARD_REQUEST_BYTES, ownData, plainFie
 import type { OwnedData } from './data.js';
 import { decodeResponse, decodeResponseV2 } from './response.js';
 import { decodeSessionContext } from './context.js';
-import { nextKwdjMediaFacts, verifyKwdjMediaCommand } from './media-identity.js';
+import { nextKwdjIdentityFacts, verifyKwdjMediaCommand, verifyKwdjReferenceCommand } from './media-identity.js';
 
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type Response = DeepReadonly<SdkResponse>;
@@ -50,13 +50,17 @@ type AnyCreateEditorOptions = CreateEditorOptions | CreateEditorOptionsV2;
 type AnyCreateEditorInput = CreateEditorOptions | CreateEditorInputV2;
 export interface HostRequest { readonly id: string; readonly stamp: DeepReadonly<StampDto> }
 export type HostCapture = { readonly status: 'captured'; readonly request: HostRequest } | { readonly status: 'refused'; readonly response: Response };
-type MediaCommandRequest = Extract<StampedMutationV2, { kind: 'command' }>;
+type IdentityCommandRequest = Extract<StampedMutationV2, { kind: 'command' }>;
 /** Opt-in owner capability. The caller verifies the media ID before completing the request. */
 export interface KwdjMediaIdentityEditor {
   readonly controller: EditorControllerV2;
-  readonly completeHostMediaRequest: (request: HostRequest, mutation: MediaCommandRequest, verifiedAssetId: string) => Submission;
+  readonly completeHostMediaRequest: (request: HostRequest, mutation: IdentityCommandRequest, verifiedAssetId: string) => Submission;
   /** Current owned profile options for a temporary admission using the same facts. */
   readonly profileOptionsJson: () => string | null;
+}
+/** The owner must verify each ID against the active host context before completing a request. */
+export interface KwdjIdentityEditor extends KwdjMediaIdentityEditor {
+  readonly completeHostReferenceRequest: (request: HostRequest, mutation: IdentityCommandRequest, verifiedEntityId: string) => Submission;
 }
 type Listener = (event: DeepReadonly<EventDto>) => void;
 type Pending = { owned: OwnedData<OwnedMutation>; resolve: (result: ResponseV2) => void };
@@ -77,7 +81,7 @@ export class EditorController {
   #abi: 'editor-sdk/1' | 'editor-sdk/2' = 'editor-sdk/1';
   #context: SessionContextV2 | null = null;
   #state: DeepReadonly<StateDto> | null = null;
-  #allowKwdjMediaIdentityRefresh = false;
+  #allowKwdjIdentityRefresh = false;
   #kwdjProfileOptionsJson: string | null = null;
   #original: Uint8Array | null = null;
   #pending: Pending[] = [];
@@ -145,12 +149,21 @@ export class EditorController {
   static createWithKwdjMediaIdentityRefresh(configuration: CreateEditorOptionsV2): KwdjMediaIdentityEditor;
   /** Mint the optional media capability alongside a newly owned editable Session. */
   static createWithKwdjMediaIdentityRefresh(configuration: CreateEditorInputV2): KwdjMediaIdentityEditor {
+    const { controller, completeHostMediaRequest, profileOptionsJson } = EditorController.createWithKwdjIdentityRefresh(configuration);
+    return Object.freeze({ controller, completeHostMediaRequest, profileOptionsJson });
+  }
+
+  /** Mint scoped KWDJ identity capabilities. Ordinary submissions cannot update facts. */
+  static createWithKwdjIdentityRefresh(configuration: CreateEditorInputV2): KwdjIdentityEditor {
     const controller = new EditorController(configuration);
-    controller.#allowKwdjMediaIdentityRefresh = true;
-    const media: KwdjMediaIdentityEditor = { controller: controller as unknown as EditorControllerV2,
-      completeHostMediaRequest: (request, mutation, verifiedAssetId) => controller.#completeHostMediaRequest(request, mutation, verifiedAssetId),
-      profileOptionsJson: () => controller.#kwdjProfileOptionsJson };
-    return Object.freeze(media);
+    controller.#allowKwdjIdentityRefresh = true;
+    const owner: KwdjIdentityEditor = {
+      controller: controller as unknown as EditorControllerV2,
+      completeHostMediaRequest: (request, mutation, id) => controller.#completeHostIdentityRequest(request, mutation, 'media', id),
+      completeHostReferenceRequest: (request, mutation, id) => controller.#completeHostIdentityRequest(request, mutation, 'references', id),
+      profileOptionsJson: () => controller.#kwdjProfileOptionsJson,
+    };
+    return Object.freeze(owner);
   }
 
   get lifecycle(): Lifecycle { return this.#lifecycle; }
@@ -245,7 +258,7 @@ export class EditorController {
     } catch (error) { return this.#completed(this.#refusal(error instanceof DataError ? error.code : 'sdk.invalid_input')); }
   }
 
-  #completeHostMediaRequest(request: HostRequest, mutation: MediaCommandRequest, assetId: string): Submission {
+  #completeHostIdentityRequest(request: HostRequest, mutation: IdentityCommandRequest, kind: 'media' | 'references', id: string): Submission {
     const entry = this.#hostRequest(request);
     if (!entry) return this.#completed(this.#refusal('sdk.stale_request'));
     let processing = false;
@@ -258,9 +271,10 @@ export class EditorController {
       const optionsJson = this.#kwdjProfileOptionsJson;
       if (optionsJson === null) return this.#completed(this.#refusal('sdk.invalid_request_kind'));
       const owned = ownData(mutation, this.#limits.requestBytes);
-      verifyKwdjMediaCommand(owned.value, assetId);
+      if (kind === 'media') verifyKwdjMediaCommand(owned.value, id);
+      else verifyKwdjReferenceCommand(owned.value, id);
       if (!stampEqual(owned.value.stamp, entry.stamp)) return this.#completed(this.#refusal('sdk.stale_request'));
-      const update = nextKwdjMediaFacts(optionsJson, assetId, owned.value.stamp, this.#limits.requestBytes);
+      const update = nextKwdjIdentityFacts(optionsJson, kind, id, owned.value.stamp, this.#limits.requestBytes);
       const prepared = this.capture();
       if (!prepared || this.#destroyRequested || this.#hostRequests.get(entry.id) !== entry || !stampEqual(prepared, entry.stamp)) {
         return this.#completed(this.#refusal('sdk.stale_request'));
@@ -273,7 +287,7 @@ export class EditorController {
       this.#processing = true;
       processing = true;
       if (update) {
-        const failure = this.#applyKwdjMediaFacts(update.requestJson);
+        const failure = this.#applyKwdjIdentityFacts(update.requestJson);
         if (failure) return this.#completed(failure);
         if (this.#destroyRequested || this.#lifecycle !== 'ready') return this.#completed(this.#unavailable());
         this.#kwdjProfileOptionsJson = update.profileOptionsJson;
@@ -281,7 +295,7 @@ export class EditorController {
       const result = this.#execute(owned);
       if (update && result.status === 'refused') {
         if (result.diagnostic.may_have_committed) return this.#completed(this.#fatal('sdk.invalid_response', true));
-        const failure = this.#applyKwdjMediaFacts(update.rollbackJson);
+        const failure = this.#applyKwdjIdentityFacts(update.rollbackJson);
         if (failure) return this.#completed(failure.status === 'fatal' ? failure : this.#fatal('sdk.invalid_response', true));
         this.#kwdjProfileOptionsJson = optionsJson;
       }
@@ -295,7 +309,7 @@ export class EditorController {
     }
   }
 
-  #applyKwdjMediaFacts(requestJson: string): Response | null {
+  #applyKwdjIdentityFacts(requestJson: string): Response | null {
     const response = this.#wire(requestJson, true);
     if (response.status === 'fatal') return response;
     if (response.status === 'refused') {
@@ -364,7 +378,7 @@ export class EditorController {
         this.#settleReady(result); return;
       }
       if (this.#abi === 'editor-sdk/2') this.#context = decodeSessionContext((raw as RawSdkSessionV2).context(), module.manifest.build_id, options.value.profile);
-      if (this.#allowKwdjMediaIdentityRefresh && this.#context?.profile.profile_id === 'org.klenwriter.kwdj'
+      if (this.#allowKwdjIdentityRefresh && this.#context?.profile.profile_id === 'org.klenwriter.kwdj'
         && options.value.access === 'editable' && 'profile_options_json' in options.value) {
         this.#kwdjProfileOptionsJson = options.value.profile_options_json;
       }

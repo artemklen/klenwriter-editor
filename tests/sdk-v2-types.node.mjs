@@ -73,7 +73,13 @@ import type { CreateEditorOptions, OpenOptions, OpenOptionsV2, SessionContextV2,
 import { runMountedHostService } from ${JSON.stringify(dom)};
 import type { MountedHostRequests } from ${JSON.stringify(dom)};
 import { kwdjCommand, type KwdjVerseIndentIntentV2, type KwdjTableCaptionIntentV2, type KwdjTableInsertIntentV2, type KwdjIntentDto } from ${JSON.stringify(kwdj)};
-import { runKwdjLinkDialog, runKwdjMediaPicker } from ${JSON.stringify(kwdjDom)};
+import { runKwdjLinkDialog, runKwdjMediaPicker, runKwdjReferencePicker } from ${JSON.stringify(kwdjDom)};
+const reference:import(${JSON.stringify(kwdj)}).KwdjReferenceLinkIntentV2={kind:'set_reference_link',reference_entity_id:'11111111-1111-4111-8111-111111111111'};
+kwdjCommand(reference);
+// @ts-expect-error A reference does not carry a host label or URL.
+kwdjCommand({...reference,href:'/profile'});
+// @ts-expect-error SDK1 retains its original link authoring shape.
+const legacyReference:KwdjIntentDto=reference;
 const indent:KwdjVerseIndentIntentV2={kind:'increase_verse_indent'};
 declare const slash:import(${JSON.stringify(kwdj)}).KwdjAcceptSlashIntentV2;
 const verse:import(${JSON.stringify(kwdj)}).KwdjVerseInsertIntentV2={kind:'insert_block',target:{kind:'verse'}};
@@ -155,6 +161,9 @@ const services:HostServices={
       : {status:'ok',value:{kind:'set',link:{href:'/example'}}};
   },
   async lookupReference({entityId}) {return {status:'ok',value:{entityId,label:'Example'}};},
+  async pickReference({kind},{signal}) {
+    return signal.aborted || kind !== 'create' ? {status:'cancelled'} : {status:'ok',value:{entityId:reference.reference_entity_id}};
+  },
 };
 declare const mounted:MountedHostRequests;
 const held = mounted.capture();
@@ -172,6 +181,10 @@ const media=runKwdjMediaPicker(mounted,{
 });
 if(media.status==='started'){media.cancel();void media.completion;}
 const link=runKwdjLinkDialog(mounted,{request:{kind:'edit',current:{href:'/guide'}},services});
+const picker=runKwdjReferencePicker(mounted,{services});
+if(picker.status==='started'){picker.cancel();void picker.completion;}
+// @ts-expect-error A URL or display label cannot authorize a reference.
+runKwdjReferencePicker(mounted,{services:{async pickReference(){return {status:'ok',value:{href:'/entity'}};}}});
 if(link.status==='started'){link.cancel();void link.completion;}
 // @ts-expect-error A link edit must carry the existing value for the dialog.
 runKwdjLinkDialog(mounted,{request:{kind:'edit'},services});

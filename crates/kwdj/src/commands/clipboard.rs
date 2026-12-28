@@ -322,6 +322,7 @@ pub enum SdkSlashTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SdkCommand<I> {
+    SetReferenceLink(String),
     InsertVerse,
     AcceptSlash {
         target: SdkSlashTarget,
@@ -342,6 +343,13 @@ pub(super) enum SdkCommand<I> {
 }
 
 impl<I> SdkIntent<I> {
+    /// Mark one existing text range using a host-verified reference identity.
+    pub fn set_reference_link(reference_entity_id: String) -> Self {
+        Self {
+            command: SdkCommand::SetReferenceLink(reference_entity_id),
+        }
+    }
+
     /// Insert one empty line in a new verse, without transforming existing text.
     pub fn insert_verse() -> Self {
         Self {

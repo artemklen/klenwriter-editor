@@ -14,8 +14,9 @@ export { bindKwdjContainerLabel } from './container-label.js';
 export type { KwdjContainerLabelOptions } from './container-label.js';
 export { runKwdjMediaPicker } from './media-host.js';
 export type { KwdjMediaMetadata, KwdjMediaPickerOptions, KwdjMediaTarget } from './media-host.js';
-export { runKwdjLinkDialog } from './link-host.js';
-export type { KwdjLinkDialogOptions } from './link-host.js';
+import { isReferenceId } from './link-host.js';
+export { runKwdjLinkDialog, runKwdjReferencePicker } from './link-host.js';
+export type { KwdjLinkDialogOptions, KwdjReferencePickerOptions } from './link-host.js';
 
 const prefix = 'org.klenwriter.kwdj/';
 const referenceLink = `${prefix}reference_link`;
@@ -199,7 +200,7 @@ marks[`${prefix}link`] = { attributes: ['href', 'title'], present: m => {
 } };
 marks[referenceLink] = { attributes: ['reference_entity_id'], present: mark => {
   const id = attrString(mark.attributes.reference_entity_id);
-  return id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)
+  return isReferenceId(id)
     ? { tag: 'span', classes: ['editor-reference-placeholder'] }
     : refused(mark.type_id);
 } };
@@ -323,6 +324,9 @@ function coveredCommand(id: string, payload: Record<string, unknown>, tableCapti
   const name = id.slice(`${prefix}command/`.length);
   if (!id.startsWith(`${prefix}command/`)) return false;
   if (name === 'media') return coveredMedia(payload);
+  if (name === 'set-link' && payload.kind === 'set_reference_link') {
+    return closed(payload, ['kind', 'reference_entity_id']) && isReferenceId(payload.reference_entity_id);
+  }
   if (payload.kind !== name.replaceAll('-', '_')) return false;
   switch (name) {
     case 'increase-verse-indent': case 'decrease-verse-indent':
