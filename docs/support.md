@@ -1,23 +1,18 @@
 # Compatibility and limitations
 
-## KlenWriter Editor 1.6.0 candidate
+## KlenWriter Editor 1.6.0
 
-Use the [local archives](release-candidate.md) to test `1.6.0`.
-The [upgrade notes](versioning.md#testing-160) cover host integration.
-Installed-browser results for earlier versions apply only to those builds.
-
-## KlenWriter Editor 1.5.0
-
-[`1.5.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0)
+[`1.6.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.6.0)
 is the latest stable release under the [maintenance policy](support-policy.md).
-It targets the desktop environments below. There is no separately maintained
-older line. The `1.3.1` build was internal.
+Maintenance and security fixes target this release. There is no separately
+maintained older line. The `1.3.1` build was internal.
 
 Use the [Vanilla](quickstart-vanilla.md) or [Angular](quickstart-angular.md)
-quickstart to try published packages from npm. To test a [local candidate](release-candidate.md),
+quickstart to try published packages from npm. For an existing application,
+follow the [upgrade notes](versioning.md#testing-160). To test a [local candidate](release-candidate.md),
 use the matching [package map](../package-map.json), native crates, npm
-archives and prebuilt WASM together. See [release manifests and acceptance records](https://github.com/artemklen/klenwriter-editor/releases)
-for each published build.
+archives and prebuilt WASM together. See [GitHub Releases](https://github.com/artemklen/klenwriter-editor/releases)
+for release manifests and registry checksums.
 
 ## Desktop browser targets
 

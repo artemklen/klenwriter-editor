@@ -4,9 +4,9 @@ Open a KWDJ document, insert a character through the typed editor command, and e
 
 ## Run with crates.io
 
-From the root of the [1.5.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.5.0),
-use Rust `1.97.1` to run the example. Its [Cargo manifest](https://github.com/artemklen/klenwriter-editor/blob/v1.5.0/examples/native-quickstart/Cargo.toml)
-pins the editor crates to `1.5.0`.
+From the root of the [1.6.0 source tree](https://github.com/artemklen/klenwriter-editor/tree/v1.6.0),
+use Rust `1.97.1` to run the example. Its [Cargo manifest](https://github.com/artemklen/klenwriter-editor/blob/v1.6.0/examples/native-quickstart/Cargo.toml)
+pins the editor crates to `1.6.0`.
 
 ```sh
 cargo +1.97.1 run --manifest-path examples/native-quickstart/Cargo.toml --example quickstart
@@ -20,7 +20,7 @@ dependencies, including `klenwriter-editor-registry`, from crates.io.
 
 ```bash
 work="$(mktemp -d)" && cd "$work" && mkdir examples || exit 1
-base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/native-quickstart
+base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/08d0fd5c3523ed1918683767d625b4a26deaa349/examples/native-quickstart
 for file in Cargo.toml examples/quickstart.rs; do
   curl -fsSL "$base/$file" -o "$file" || exit 1
 done
@@ -36,7 +36,7 @@ loads the prebuilt WASM and SDK v2 without Cargo.
 
 ## Package and run
 
-To test the local `1.6.0` candidate, use the [example](../examples/native-quickstart/Cargo.toml)
+To test a local candidate, use the [example](../examples/native-quickstart/Cargo.toml)
 from the same checkout. The archive helper needs Python 3.12 or later.
 Prepare the locked public Cargo dependencies once with
 `cargo +1.97.1 fetch --locked` from the repository root. The helper runs offline.
