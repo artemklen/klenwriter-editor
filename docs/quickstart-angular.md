@@ -35,7 +35,7 @@ the peer, compiler pins, example or release checks.
 
 ## Test a local build
 
-To test the local `1.6.0` build, follow the
+To test a local build, follow the
 [candidate installation check](release-candidate.md#install-and-exercise-the-candidate)
 with the example from the same checkout. The instructions below use the
 published release and its matching example files.
@@ -43,17 +43,17 @@ published release and its matching example files.
 ## Start with npm
 
 Run this block from a directory where you can create a new folder. It installs
-the published `1.5.0` packages together. The explicit package arguments replace
+the published `1.6.0` packages together. The explicit package arguments replace
 the example's local archive paths in `package.json`.
 To use the release archive instead, follow the [bundle instructions](#install-in-a-clean-directory).
 
 ```bash
 mkdir angular-quickstart && cd angular-quickstart || exit 1
-base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/f25db263ef254e524aae05aa1eae7c7a0a4c48aa/examples/angular-quickstart
+base=https://raw.githubusercontent.com/artemklen/klenwriter-editor/08d0fd5c3523ed1918683767d625b4a26deaa349/examples/angular-quickstart
 for file in package.json angular.json tsconfig.json index.html main.ts; do
   curl -fsSL "$base/$file" -o "$file" || exit 1
 done
-npm install --ignore-scripts --save-exact @klenwriter/editor{-angular,-dom,-kwdj,-sdk,-ui,-wasm}@1.5.0 || exit 1
+npm install --ignore-scripts --save-exact @klenwriter/editor{-angular,-dom,-kwdj,-sdk,-ui,-wasm}@1.6.0 || exit 1
 npm run build || exit 1
 npm start
 ```
@@ -66,10 +66,12 @@ npm start
 
 The standalone component bootstraps with `provideZonelessChangeDetection()` and imports `KlenwriterEditorDirective`. The `[kwEditor]` input supplies the initial document, renderer and SDK configuration. The `(editorRevision)` output publishes native document revisions. Save uses `snapshot` and `release_snapshot` on the ready editor handle. Reopen passes the saved bytes to `replace`, which validates the document before replacing the view. Angular destroys the editor when it removes the directive. The Angular build serves the prebuilt WASM, glue and snippets next to the application bundle.
 
-The example attaches `createEditorUi` from `@klenwriter/editor-ui` when the directive is ready.
-The toolbar, gutter and entry slots sit outside the editable element. The Bold button submits
-the KWDJ `toggle_mark` command for `strong`. The component refreshes the UI after `replace`
-and destroys it on teardown. The global DOM and UI styles are listed in `angular.json`.
+The [example component](https://github.com/artemklen/klenwriter-editor/blob/v1.6.0/examples/angular-quickstart/main.ts)
+passes a factory and three slots to `[kwEditorUi]`. The directive calls the
+factory to create the toolbar and releases the controls on teardown.
+The factory uses `createKwdjUiProfile` to offer **Bold**, which submits the
+KWDJ `toggle_mark` command for `strong`. The component calls `binding.refreshUi()`
+in `finally` after `replace`. The global DOM and UI styles are listed in `angular.json`.
 
 ## Let the Angular directive own the toolbar
 
@@ -81,9 +83,9 @@ the profile and its extension descriptors into a mutable `KlenwriterEditorOption
 configuration. Keep the result stable across renders. Existing bindings,
 dependency injection and view queries retain the same types.
 
-The 1.6.0 source example uses optional `[kwEditorUi]` and `[kwEditorLocale]`
-inputs. The pinned 1.5.0 example above still attaches its own UI. For a
-canvas without controls, omit both inputs and the UI import.
+The example sets `kwEditorLocale="en"`. To change languages at runtime,
+bind `[kwEditorLocale]` to a signal as shown below. For a canvas without
+controls, omit `[kwEditorUi]`, `[kwEditorLocale]` and the UI import.
 
 Add three distinct, non-nested slots outside the editor. Keep them connected
 for the lifetime of the controls. Define the factory once in the component.
@@ -156,18 +158,18 @@ protected readonly uiSlots = () => ({
 ## Install in a clean directory
 
 To install the six editor packages from the release bundle, download the
-[1.5.0 archive](https://github.com/artemklen/klenwriter-editor/releases/download/v1.5.0/klenwriter-editor-1.5.0-f25db263ef25.tar.gz)
+[1.6.0 archive](https://github.com/artemklen/klenwriter-editor/releases/download/v1.6.0/klenwriter-editor-1.6.0-08d0fd5c3523.tar.gz)
 into a fresh directory. Run these commands there with tar, jq and shasum.
 They verify the archive and manifest, then use the recorded source revision
 to fetch the matching example files.
 
 ```sh
-bundle_file=klenwriter-editor-1.5.0-f25db263ef25.tar.gz
-bundle_sha256=fc827947c0d53135ee9c458c55b5417ecf9d27e0cf68055b396ac617059eda71
+bundle_file=klenwriter-editor-1.6.0-08d0fd5c3523.tar.gz
+bundle_sha256=de69193fc414958da581f24e13299262b5058db8780a3530d428e8ab706bd765
 printf '%s  %s\n' "$bundle_sha256" "$bundle_file" | shasum -a 256 -c - || exit 1
 tar -xzf "$bundle_file" || exit 1
 bundle="$PWD/candidate"
-manifest_sha256=5002280f97d05fd79b23f8d23cfda870c355a294ee54e2bb30359d9ae51607ea
+manifest_sha256=18927f879fe17cc1bc7ec4b835d56e8b92c622856ebcfaaf165ee5e7f16cad95
 printf '%s  %s\n' "$manifest_sha256" "$bundle/release-manifest.json" | shasum -a 256 -c - || exit 1
 revision=$(jq -er '.source.commit' "$bundle/release-manifest.json") || exit 1
 source=https://raw.githubusercontent.com/artemklen/klenwriter-editor
@@ -179,7 +181,7 @@ for file in package.json angular.json tsconfig.json index.html main.ts; do
 done
 
 for name in editor-angular editor-dom editor-kwdj editor-sdk editor-ui editor-wasm; do
-  archive="klenwriter-$name-1.5.0.tgz"
+  archive="klenwriter-$name-1.6.0.tgz"
   digest=$(jq -er --arg path "npm/$archive" \
     '.artifacts[] | select(.kind == "npm" and .path == $path) | .sha256' \
     "$bundle/release-manifest.json") || exit 1

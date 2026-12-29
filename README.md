@@ -14,13 +14,12 @@ local document handling.
 
 | If your document contains | Start with |
 | --- | --- |
-| Simple paragraphs | [Vanilla `mount`](docs/quickstart-vanilla.md) or the DOM adapter |
-| Verse, tables or mixed chapters | [Vanilla `mountKwdj` (1.6.0) or DOM `mountEditor`](docs/workspace.md) |
+| Simple paragraphs | [Vanilla `mount`](packages/vanilla/README.md#alpha-node-types), [`mountKwdj`](docs/quickstart-vanilla.md) or the DOM adapter |
+| Verse, tables or mixed chapters | [Vanilla `mountKwdj`](docs/quickstart-vanilla.md#edit-save-and-reopen) or [DOM `mountEditor`](docs/workspace.md) |
 | A table with a caption | [Either full entry point with the KWDJ 1.1.0 renderer and registry](docs/workspace.md#open-a-table-with-a-caption) |
 
 In Angular, use the [`kwEditor` directive](docs/quickstart-angular.md) with the
 same DOM profile. The original Vanilla `mount` keeps its [smaller set of nodes](packages/vanilla/README.md#alpha-node-types).
-On 1.5.0, use the DOM adapter for full KWDJ.
 See the [package guide](docs/workspace.md) for public imports, the optional
 toolbar and the versioned dependency table.
 
@@ -46,7 +45,7 @@ The distribution name is **KlenWriter Editor**. It uses
 versions are recorded in the [package map](package-map.json).
 [Distribution identity](docs/identity.md).
 
-The current stable release is [`1.5.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.5.0).
+The current stable release is [`1.6.0`](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.6.0).
 Try the published packages with the [Vanilla](docs/quickstart-vanilla.md)
 or [Angular](docs/quickstart-angular.md) npm quickstart. Both guides also
 cover installation from the release bundle. The [Rust quickstart](docs/quickstart-rust.md)
@@ -56,18 +55,22 @@ Use the web packages, native crates, prebuilt WASM and KWDJ corpus from the
 same release. The internal `1.3.1` build was reserved for CMS testing.
 Its changes shipped in `1.4.0`.
 
-[Version 1.5.0](CHANGELOG.md#150) adds [chapter search controls](docs/find.en.md),
-a [replacement preview](docs/replace.en.md) and [writing position restoration](docs/selection.md).
-Hosts can [insert tables and convert paragraphs to verse](docs/command-parity.md).
+[Version 1.6.0](CHANGELOG.md#160) adds a [shared KWDJ toolbar](docs/ui.md),
+[manual references](docs/command-parity.md#manual-references) and
+[paragraph alignment and first-line indentation](docs/command-parity.md#paragraph-layout).
+Vanilla can open mixed chapters with `mountKwdj`, and the Angular directive
+can manage the toolbar. See the [upgrade notes](docs/versioning.md#testing-160).
 Existing KWDJ documents need no migration.
+
+[Version 1.5.0](CHANGELOG.md#150) added [chapter search controls](docs/find.en.md),
+a [replacement preview](docs/replace.en.md) and [writing position restoration](docs/selection.md).
+It also introduced commands to [insert tables and convert paragraphs to verse](docs/command-parity.md).
 
 See the [1.4.0 changes](CHANGELOG.md#140) for verse indentation, visible
 table captions and updated replacement behavior.
 
-The [1.6.0 candidate](CHANGELOG.md#160) adds a shared KWDJ toolbar,
-manual references and paragraph layout controls. To try it locally,
-[build and check its archives](docs/release-candidate.md) from the same
-revision. Find published bundles and their checksums on
+To test a local candidate, [build and check its archives](docs/release-candidate.md)
+from the same revision. Find published bundles and their checksums on
 [GitHub Releases](https://github.com/artemklen/klenwriter-editor/releases).
 
 The headless SDK supports compatible ABI1 and explicit ABI2 in one prebuilt

@@ -1,9 +1,10 @@
 # Choose a browser editor
 
-For an application that stores prose, verse and tables, use Vanilla
-`mountKwdj` (starting with 1.6.0) or DOM `mountEditor` for all three.
-On 1.5.0, use the DOM entry point for mixed chapters. The Angular directive
-exposes the same DOM editor to a component.
+The [1.6.0 release](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.6.0)
+supports prose, verse and tables through Vanilla `mountKwdj` and DOM
+`mountEditor`. The Angular directive exposes the same DOM editor to a
+component. Hosts upgrading from 1.5.0 can keep using the DOM entry point
+for mixed chapters.
 
 | Document | Plain JavaScript | Angular | KWDJ registry |
 | --- | --- | --- | --- |
@@ -125,9 +126,9 @@ dependencies. `npm run check:workspace` checks the result.
 ### Check the clipboard parser after an upgrade
 
 The published `@klenwriter/editor-kwdj@1.5.0` contains `parse5@8.0.1`.
-Reinstalling 1.5.0 keeps that parser. For the fix, choose a later Editor
-release whose KWDJ manifest includes the update described in
-[ADR-006](adr/006-clipboard-parser-boundary.md).
+Reinstalling 1.5.0 keeps that parser. Upgrade to
+[`@klenwriter/editor-kwdj@1.6.0`](https://www.npmjs.com/package/@klenwriter/editor-kwdj/v/1.6.0)
+for the parser update described in [ADR-006](adr/006-clipboard-parser-boundary.md).
 
 Update the Editor packages together and refresh the application lockfile.
 For a host such as KlenWriter CMS, run these commands in the application
@@ -140,7 +141,7 @@ npm audit --omit=dev
 ```
 
 Follow the branch under `@klenwriter/editor-kwdj`, including any deduplicated
-entries. This checkout pins `parse5@8.1.1` and builds with `entities@9.0.0`.
+entries. The 1.6.0 browser bundle includes `parse5@8.1.1` and `entities@9.0.0`.
 Other dependencies may install their own copies. Check that
 [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
 is absent from the Editor branch. Inspect any other reported paths separately.

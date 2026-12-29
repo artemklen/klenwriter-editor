@@ -36,8 +36,10 @@ this map. Generic names carry no mandatory KWDJ storage semantics.
 
 ## Registry checks and publisher authorization
 
-See [versioning](versioning.md) for the current stable release, its manifest
-and the checksums of published packages. Each new release requires
+The [stable 1.6.0 release](https://github.com/artemklen/klenwriter-editor/releases/tag/v1.6.0)
+includes all 11 Rust crates and seven npm packages in the table.
+See [versioning](versioning.md) for the release manifest and the checksums
+of the archives retrieved from crates.io and npm. Each new release requires
 [version-specific authorization](release-candidate.md) and fresh checks of
 publisher rights and availability.
 
@@ -64,16 +66,16 @@ records HTTP 404 on 2026-10-19. Neither observation reserved any names.
 - Package SemVer describes a distribution's API and artifacts. The
   [versioning policy](versioning.md) explains how each coordinated package
   release is related to the independent ABI and stored profile versions.
-- The host/session API uses `editor-sdk/1` (OSR-63), with `publicHostApiRevision: 1`.
-  Generated Rust DTO declarations, exact profile/extension manifests and an actual
-  source build identity belong to this ABI. General registry composition remains
-  OSR-64. A native server RPC protocol is not defined: `nativeWireProtocolRevision`
-  stays null. Neither revision is inferred from package SemVer or stored schema.
-- `org.klenwriter.kwdj` and stored `klenwriter.document` schema version1 belong to
-  the KWDJ codec. A package rename/version bump does not change stored documents.
-  The profile package SemVer is separate from that persisted schema version.
-- wasm-bindgen's generated JS/WASM ABI is pinned to `0.2.129`; it is not the editor
-  wire protocol revision or the separate `editor-sdk/1` lifecycle ABI.
+- The prebuilt WASM supports [`editor-sdk/1`](sdk-v1.md) and
+  [`editor-sdk/2`](extensions.md). The package map keeps `publicHostApiRevision`
+  at `1` and lists both revisions in `supportedPublicHostApiRevisions`.
+  Negotiation uses the ABI, build identity and exact profile and extension
+  versions. The native server RPC slot `nativeWireProtocolRevision` stays null.
+- Both `org.klenwriter.kwdj` profiles (`1.0.0` and `1.1.0`) use the
+  `klenwriter.document` schema version `1`. Package and profile versions
+  advance independently of the stored schema.
+- The generated JS/WASM bindings use wasm-bindgen `0.2.129`. Its ABI has
+  its own version, separate from the editor SDK and codec wire revisions.
 
 ## Development-consumer migration
 
@@ -91,13 +93,15 @@ the Rust alias can remain `editor_kwdj`. Do not relabel the old git pin or claim
 that an immutable commit has acquired the new package name. Frozen M0 snapshots
 and their hashes remain historical evidence.
 
-Rollback: revert the OSR-54 manifests/imports/tooling/name-map change and lockfiles.
-KWDJ bytes and schema1 need no storage migration. Registry publishing is gated,
-so this rollback does not require withdrawing a public package.
+Before publication, the OSR-54 rollback plan covered manifests, imports,
+tooling, the package map and lockfiles. KWDJ schema 1 needed no storage
+migration. For a published version, follow the
+[release recovery procedure](release-rollback.md).
 
 ## License and packaging evidence
 
-The current source uses [MIT + NO CLAUDE (MITNC-1.0)](../LICENSE), based on
+Starting with 1.5.0, the project's original code and documentation use
+[MIT + NO CLAUDE (MITNC-1.0)](../LICENSE), based on
 [the-shop/mitnc at c60939f](https://github.com/the-shop/mitnc/blob/c60939f0d38bcd3368c16680de33d2cf96adb87a/LICENSE).
 Copyright (c) 2026 Artem Klen and contributors. The custom SPDX identifier
 is `LicenseRef-MITNC-1.0`. Cargo packages point to `LICENSE` with
